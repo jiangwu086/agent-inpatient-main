@@ -1,0 +1,83 @@
+name: agent-inpatient
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: inpatient-postgres
+    environment:
+      POSTGRES_DB: inpatient
+      POSTGRES_USER: inpatient
+      POSTGRES_PASSWORD: inpatient_dev_pwd
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U inpatient -d inpatient"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    container_name: inpatient-redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  business-app:
+    build:
+      context: ./business-app
+      dockerfile: Dockerfile
+    container_name: inpatient-business-app
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/inpatient
+      SPRING_DATASOURCE_USERNAME: inpatient
+      SPRING_DATASOURCE_PASSWORD: inpatient_dev_pwd
+      SPRING_DATA_REDIS_HOST: redis
+      AI_ENGINE_BASE_URL: http://ai-engine:8000
+    ports:
+      - "8080:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  ai-engine:
+    build:
+      context: ./ai-engine
+      dockerfile: Dockerfile
+    container_name: inpatient-ai-engine
+    environment:
+      LLM_BASE_URL: http://host.docker.internal:8001/v1
+      LLM_API_KEY: dummy
+      LLM_MODEL: Qwen2.5-32B-Instruct
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    container_name: inpatient-frontend
+    ports:
+      - "80:80"
+    depends_on:
+      - business-app
+    restart: unless-stopped
+
+volumes:
+  pg_data:
+  redis_data:
