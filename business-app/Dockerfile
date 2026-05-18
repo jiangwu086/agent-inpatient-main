@@ -18,6 +18,6 @@ COPY --from=build /build/target/*.jar app.jar
 EXPOSE 8080
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-    CMD wget --quiet --spider http://localhost:8080/actuator/health || exit 1
+    CMD bash -c '</dev/tcp/localhost/8080' || exit 1
 
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

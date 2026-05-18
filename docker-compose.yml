@@ -9,7 +9,7 @@ services:
       POSTGRES_USER: inpatient
       POSTGRES_PASSWORD: inpatient_dev_pwd
     ports:
-      - "5432:5432"
+      - "15432:5432"   # 宿主机 15432 避免与本机已有 postgres 冲突
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -23,7 +23,7 @@ services:
     image: redis:7-alpine
     container_name: inpatient-redis
     ports:
-      - "6379:6379"
+      - "16379:6379"   # 宿主机 16379 避免冲突
     volumes:
       - redis_data:/data
     healthcheck:
@@ -46,7 +46,7 @@ services:
       SPRING_DATA_REDIS_HOST: redis
       AI_ENGINE_BASE_URL: http://ai-engine:8000
     ports:
-      - "8080:8080"
+      - "18080:8080"   # 宿主机 18080
     depends_on:
       postgres:
         condition: service_healthy
@@ -64,7 +64,7 @@ services:
       LLM_API_KEY: dummy
       LLM_MODEL: Qwen2.5-32B-Instruct
     ports:
-      - "8000:8000"
+      - "18000:8000"   # 宿主机 18000，避免与本机其他 Python 服务冲突
     restart: unless-stopped
 
   frontend:
@@ -73,7 +73,7 @@ services:
       dockerfile: Dockerfile
     container_name: inpatient-frontend
     ports:
-      - "80:80"
+      - "18800:80"   # 宿主机 18800
     depends_on:
       - business-app
     restart: unless-stopped
