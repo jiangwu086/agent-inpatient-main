@@ -736,11 +736,80 @@ function ReportCard({ run, running, expanded, onClick }: {
 
 /* ─── 左主区（档案视图）─── */
 function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.MutableRefObject<HTMLDivElement | null> }) {
+  // 计算住院日历：D1 = 入院日，...DN = 当前日
+  const admissionDate = new Date(patient.admittedAt);
+  const totalDays = Math.max(1, patient.lengthOfStayDays);
+  const days = Array.from({ length: totalDays }, (_, i) => {
+    const d = new Date(admissionDate);
+    d.setDate(admissionDate.getDate() + i);
+    const dateStr = d.toISOString().slice(0, 10);
+    return { day: i + 1, date: dateStr, label: `${d.getMonth() + 1}/${d.getDate()}` };
+  });
+
+  const [selectedDay, setSelectedDay] = useState<'all' | number>('all');
+  const dayDate = selectedDay !== 'all' ? days[selectedDay - 1]?.date : null;
+
+  // 按日期过滤辅助函数
+  const onDay = (iso?: string) => {
+    if (!iso || !dayDate) return false;
+    return iso.startsWith(dayDate);
+  };
+
+  // 过滤时变化的"动态数据"
+  const filteredMeds = selectedDay === 'all'
+    ? (patient.medications ?? []).filter((m: any) => !m.stoppedAt)
+    : (patient.medications ?? []).filter((m: any) => {
+        const started = m.startedAt?.slice(0, 10);
+        const stopped = m.stoppedAt?.slice(0, 10);
+        // 当天有效：开始 <= dayDate <= stop (或仍在用)
+        return started <= dayDate! && (!stopped || stopped >= dayDate!);
+      });
+  const filteredLabs   = selectedDay === 'all' ? (patient.labResults ?? []) : (patient.labResults ?? []).filter((p: any) => onDay(p.measuredAt));
+  const filteredMicro  = selectedDay === 'all' ? (patient.microbiology ?? []) : (patient.microbiology ?? []).filter((m: any) => onDay(m.collectedAt));
+  const filteredImaging = selectedDay === 'all' ? (patient.imagings ?? []) : (patient.imagings ?? []).filter((img: any) => onDay(img.examinedAt));
+  const filteredNotes  = selectedDay === 'all' ? (patient.progressNotes ?? []) : (patient.progressNotes ?? []).filter((n: any) => n.date === dayDate);
+  const filteredIO     = selectedDay === 'all' ? (patient.intakeOutput ?? []) : (patient.intakeOutput ?? []).filter((io: any) => io.date === dayDate);
+
   return (
     <div ref={scrollRef as any} style={{
       flex: 1, overflowY: 'auto', padding: '10px 14px',
       scrollbarGutter: 'stable',
     }}>
+      {/* 住院时间轴 */}
+      <div style={{
+        position: 'sticky', top: 0, zIndex: 5,
+        marginBottom: 10, padding: '8px 12px',
+        background: 'rgba(248, 250, 252, 0.92)',
+        backdropFilter: 'blur(10px)',
+        borderRadius: 8,
+        boxShadow: '0 0 0 1px rgba(15, 23, 42, 0.04)',
+        display: 'flex', alignItems: 'center', gap: 6, overflowX: 'auto',
+      }}>
+        <span style={{
+          fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase',
+          color: '#71717a', marginRight: 4, flexShrink: 0,
+        }}>住院时间轴</span>
+        <button
+          onClick={() => setSelectedDay('all')}
+          style={dayChip(selectedDay === 'all')}
+        >全部</button>
+        {days.map((d) => (
+          <button
+            key={d.day}
+            onClick={() => setSelectedDay(d.day)}
+            style={dayChip(selectedDay === d.day)}
+          >
+            <span style={{ fontWeight: 600 }}>D{d.day}</span>
+            <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, marginLeft: 4, color: selectedDay === d.day ? '#ffffff' : '#71717a' }}>{d.label}</span>
+          </button>
+        ))}
+        {selectedDay !== 'all' && (
+          <span style={{ marginLeft: 'auto', fontSize: 11, color: '#71717a', flexShrink: 0 }}>
+            选中 <strong style={{ color: '#0f172a', fontFamily: "'JetBrains Mono'" }}>{dayDate}</strong>
+          </span>
+        )}
+      </div>
+
       <HisBox id="sec-basic" source="HIS" title="病案首页 / 入院信息">
         <HisGrid items={[
           { k: '姓名',     v: `${patient.name} (${patient.gender === 'male' ? '男' : '女'})`, bold: true },
@@ -815,12 +884,16 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
         </HisBox>
       )}
 
-      {(patient.medications ?? []).length > 0 && (
-        <HisBox id="sec-meds" source="HIS" title={`当前医嘱（${(patient.medications ?? []).filter((m: any) => !m.stoppedAt).length}）`}>
+      {filteredMeds.length > 0 && (
+        <HisBox id="sec-meds" source="HIS" title={
+          selectedDay === 'all'
+            ? `当前医嘱（${filteredMeds.length}）`
+            : `D${selectedDay} 在用医嘱（${filteredMeds.length}）`
+        }>
           <table className="his-table">
             <thead><tr><th style={{ width: 110 }}>药品</th><th style={{ width: 60 }}>剂量</th><th style={{ width: 50 }}>频次</th><th style={{ width: 60 }}>途径</th><th style={{ width: 80 }}>起始</th><th>目的</th></tr></thead>
             <tbody>
-              {patient.medications!.filter((m: any) => !m.stoppedAt).map((m: any, i: number) => (
+              {filteredMeds.map((m: any, i: number) => (
                 <tr key={i}>
                   <td className={m.isHighRisk ? 'danger' : ''}>
                     <strong>{m.drug}</strong>
@@ -838,9 +911,9 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
         </HisBox>
       )}
 
-      {(patient.labResults ?? []).length > 0 && (
+      {filteredLabs.length > 0 && (
         <div id="sec-labs">
-          {patient.labResults!.map((panel: any, idx: number) => (
+          {filteredLabs.map((panel: any, idx: number) => (
             <HisBox key={idx} source="LIS" title={`${panel.panel} · ${fmtDate(panel.measuredAt)}${panel.sampleType ? ' · ' + panel.sampleType : ''}`}>
               <table className="his-table">
                 <thead><tr><th style={{ width: 130 }}>项目</th><th style={{ width: 90 }}>简称</th><th style={{ width: 110 }}>结果</th><th style={{ width: 80 }}>单位</th><th>参考</th></tr></thead>
@@ -864,12 +937,12 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
         </div>
       )}
 
-      {(patient.microbiology ?? []).length > 0 && (
+      {filteredMicro.length > 0 && (
         <HisBox id="sec-micro" source={['LIS', 'Skill']} title="微生物 / 病原学">
           <table className="his-table">
             <thead><tr><th style={{ width: 140 }}>样本</th><th style={{ width: 80 }}>方法</th><th style={{ width: 90 }}>采集</th><th>结果</th></tr></thead>
             <tbody>
-              {patient.microbiology!.map((m: any, i: number) => (
+              {filteredMicro.map((m: any, i: number) => (
                 <tr key={i}>
                   <td><strong>{m.sample}</strong></td>
                   <td>{m.method ?? '—'}</td>
@@ -882,10 +955,10 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
         </HisBox>
       )}
 
-      {(patient.imagings ?? []).length > 0 && (
+      {filteredImaging.length > 0 && (
         <HisBox id="sec-imaging" source="PACS" title="影像 / 检查报告">
-          {patient.imagings!.map((img: any, i: number) => (
-            <div key={i} style={{ padding: '8px 14px', borderBottom: i < patient.imagings!.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
+          {filteredImaging.map((img: any, i: number) => (
+            <div key={i} style={{ padding: '8px 14px', borderBottom: i < filteredImaging.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                 <strong style={{ fontSize: 12 }}>{img.type} · {img.site}</strong>
                 <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmtDate(img.examinedAt)}</span>
@@ -897,10 +970,10 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
         </HisBox>
       )}
 
-      {(patient.progressNotes ?? []).length > 0 && (
+      {filteredNotes.length > 0 && (
         <HisBox id="sec-progress" source="EMR" title="病程记录">
-          {patient.progressNotes!.map((n: any, i: number) => (
-            <div key={i} style={{ padding: '8px 14px', borderBottom: i < patient.progressNotes!.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
+          {filteredNotes.map((n: any, i: number) => (
+            <div key={i} style={{ padding: '8px 14px', borderBottom: i < filteredNotes.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                 <span style={{ fontSize: 12, fontWeight: 600 }}>{n.date} · <span style={{ color: '#2563eb', fontWeight: 500 }}>{n.type}</span></span>
                 <span style={{ fontSize: 11, color: '#71717a' }}>{n.by}</span>
@@ -911,12 +984,12 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
         </HisBox>
       )}
 
-      {(patient.intakeOutput ?? []).length > 0 && (
-        <HisBox id="sec-io" source="护理" title="近期出入量">
+      {filteredIO.length > 0 && (
+        <HisBox id="sec-io" source="护理" title={selectedDay === 'all' ? '近期出入量' : `D${selectedDay} 出入量`}>
           <table className="his-table">
             <thead><tr><th style={{ width: 90 }}>日期</th><th>入量</th><th>出量</th><th>尿量</th><th>平衡</th></tr></thead>
             <tbody>
-              {patient.intakeOutput!.map((io: any, i: number) => {
+              {filteredIO.map((io: any, i: number) => {
                 const bal = io.intake - io.output;
                 return (
                   <tr key={i}>
@@ -1440,6 +1513,21 @@ const tdVal: React.CSSProperties = {
 
 function cnNum(n: number) {
   return ['一','二','三','四','五','六','七','八','九','十'][n - 1] ?? String(n);
+}
+
+function dayChip(active: boolean): React.CSSProperties {
+  return {
+    padding: '4px 10px',
+    border: 'none', cursor: 'pointer',
+    borderRadius: 6,
+    background: active ? '#2563eb' : '#ffffff',
+    color: active ? '#ffffff' : '#3f3f46',
+    boxShadow: active ? 'none' : '0 0 0 1px rgba(15,23,42,0.06)',
+    fontSize: 12,
+    flexShrink: 0,
+    transition: 'all 120ms',
+    whiteSpace: 'nowrap',
+  };
 }
 
 /* 把 fullOutput 文本解析成章节结构 */
