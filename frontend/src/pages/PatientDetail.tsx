@@ -1,5 +1,6 @@
 // 患者详情 v3 · 核心是 AI 报告 + 可执行智能体，档案次要
-import { Button, Space, Avatar, Tabs, Input, Tooltip, Segmented, Checkbox, Drawer, Modal, Progress } from 'antd';
+import { Button, Space, Avatar, Tabs, Input, Tooltip, Segmented, Checkbox, Drawer, Modal, Progress, DatePicker } from 'antd';
+import dayjs, { Dayjs } from 'dayjs';
 import {
   ArrowLeftOutlined, DownloadOutlined, PlayCircleOutlined,
   CheckCircleFilled, ExclamationCircleFilled, ClockCircleOutlined, AlertOutlined,
@@ -915,31 +916,14 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
       padding: '10px 14px 60vh 14px',  // bottom padding 让最后几节也能滚到顶部
       scrollbarGutter: 'stable',
     }}>
-      {/* 住院时间轴（不 sticky，跟随滚动）*/}
-      <div style={{
-        marginBottom: 10,
-        display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap',
-      }}>
-        <button
-          onClick={() => setSelectedDay('all')}
-          style={dayChip(selectedDay === 'all')}
-        >全部</button>
-        {days.map((d) => (
-          <button
-            key={d.day}
-            onClick={() => setSelectedDay(d.day)}
-            style={dayChip(selectedDay === d.day)}
-          >
-            <span style={{ fontWeight: 600 }}>D{d.day}</span>
-            <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, marginLeft: 4, color: selectedDay === d.day ? '#ffffff' : '#71717a' }}>{d.label}</span>
-          </button>
-        ))}
-        {selectedDay !== 'all' && (
-          <span style={{ marginLeft: 8, fontSize: 11, color: '#71717a' }}>
-            选中 <strong style={{ color: '#0f172a', fontFamily: "'JetBrains Mono'" }}>{dayDate}</strong>
-          </span>
-        )}
-      </div>
+      {/* 住院时间轴 —— 默认显示最近 7 天 + DatePicker 选历史日期 */}
+      <DateTimeline
+        days={days}
+        selectedDay={selectedDay}
+        setSelectedDay={setSelectedDay}
+        admissionDate={admissionDate}
+        totalDays={totalDays}
+      />
 
       <HisBox id="sec-basic" source="HIS" title="病案首页 / 入院信息">
         <HisGrid items={[
@@ -1675,6 +1659,83 @@ const tdVal: React.CSSProperties = {
 
 function cnNum(n: number) {
   return ['一','二','三','四','五','六','七','八','九','十'][n - 1] ?? String(n);
+}
+
+/* 住院日时间轴：默认最近 7 天 + DatePicker 选历史 */
+function DateTimeline({ days, selectedDay, setSelectedDay, admissionDate, totalDays }: {
+  days: { day: number; date: string; label: string }[];
+  selectedDay: 'all' | number;
+  setSelectedDay: (v: 'all' | number) => void;
+  admissionDate: Date;
+  totalDays: number;
+}) {
+  const SHOW = 7;  // 默认展示窗口
+  // 如果总天数 ≤ 7 或选中在最近 7 天内，显示最近 7 天；否则以选中日为中心展示
+  let windowStart = Math.max(0, totalDays - SHOW);
+  if (typeof selectedDay === 'number' && selectedDay - 1 < windowStart) {
+    windowStart = Math.max(0, selectedDay - 4);
+  }
+  const visibleDays = days.slice(windowStart, windowStart + SHOW);
+  const hasMoreBefore = windowStart > 0;
+
+  // 限制 DatePicker 的可选范围
+  const minDate = dayjs(admissionDate);
+  const maxDate = dayjs(admissionDate).add(totalDays - 1, 'day');
+  const selectedDateValue: Dayjs | null = typeof selectedDay === 'number'
+    ? dayjs(days[selectedDay - 1].date)
+    : null;
+
+  return (
+    <div style={{
+      marginBottom: 10,
+      display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap',
+    }}>
+      <button
+        onClick={() => setSelectedDay('all')}
+        style={dayChip(selectedDay === 'all')}
+      >全部</button>
+
+      {/* 早于窗口的日期入口（仅长住院时显示）*/}
+      {hasMoreBefore && (
+        <Tooltip title={`早于 D${windowStart + 1}（${visibleDays[0].label}）的日期请用右侧日期选择器`}>
+          <button style={{ ...dayChip(false), color: '#71717a', cursor: 'help' }}>
+            …D{windowStart} 之前
+          </button>
+        </Tooltip>
+      )}
+
+      {visibleDays.map((d) => (
+        <button
+          key={d.day}
+          onClick={() => setSelectedDay(d.day)}
+          style={dayChip(selectedDay === d.day)}
+        >
+          <span style={{ fontWeight: 600 }}>D{d.day}</span>
+          <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, marginLeft: 4, color: selectedDay === d.day ? '#ffffff' : '#71717a' }}>{d.label}</span>
+        </button>
+      ))}
+
+      <DatePicker
+        size="small"
+        placeholder="选具体日期"
+        value={selectedDateValue}
+        format="YYYY-MM-DD"
+        disabledDate={(current) => current && (current.isBefore(minDate, 'day') || current.isAfter(maxDate, 'day'))}
+        onChange={(d) => {
+          if (!d) { setSelectedDay('all'); return; }
+          const dayNum = d.diff(minDate, 'day') + 1;
+          if (dayNum >= 1 && dayNum <= totalDays) setSelectedDay(dayNum);
+        }}
+        style={{ marginLeft: 4 }}
+      />
+
+      {selectedDay !== 'all' && (
+        <span style={{ marginLeft: 4, fontSize: 11, color: '#71717a' }}>
+          选中 <strong style={{ color: '#0f172a', fontFamily: "'JetBrains Mono'" }}>{days[selectedDay - 1]?.date}</strong>
+        </span>
+      )}
+    </div>
+  );
 }
 
 function dayChip(active: boolean): React.CSSProperties {
