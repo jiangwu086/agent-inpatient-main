@@ -1,415 +1,481 @@
-// 工作台 v4 · 合并任务 · 一站式工作中心
-import { Button, Tabs, Tooltip, Table, Select } from 'antd';
+// 工作台 v5 · 三栏 Inbox · 药师全天的主战场
+import { Button, Select, Input, Avatar, Tooltip } from 'antd';
 import { useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
-  ArrowRightOutlined, ClockCircleOutlined,
-  CheckCircleFilled, FileTextOutlined,
-  PlayCircleOutlined, ReadOutlined, MonitorOutlined,
-  ApartmentOutlined, MedicineBoxOutlined, ExportOutlined, EyeInvisibleOutlined,
+  ArrowRightOutlined, CheckCircleFilled, FileTextOutlined, MonitorOutlined,
+  ApartmentOutlined, MedicineBoxOutlined, ReadOutlined, ThunderboltFilled,
+  ClockCircleOutlined, WarningFilled, CloseOutlined, EditOutlined, CheckOutlined,
+  RollbackOutlined, StopOutlined, SearchOutlined,
 } from '@ant-design/icons';
-import { todoTasks, currentUser, executionBatches, reports } from '@/mock';
-import { Surface, StatusPill, RiskBadge, ViewToggle } from '@/components/ui';
-import { useViewMode } from '@/hooks/useViewMode';
+import { todoTasks, currentUser } from '@/mock';
+import { StatusPill, RiskBadge } from '@/components/ui';
 
-// ── Task 类型配置 ──
-type TaskType =
-  | 'prescription_review' | 'monitoring' | 'consultation' | 'mdt'
-  | 'reconciliation' | 'individualized' | 'adr_followup' | 'critical_value'
-  | 'discharge_education' | 'chronic_followup' | 'outpatient_consult' | 'pharmacy_clinic'
-  | 'report_review';
+type TaskType = (typeof todoTasks)[number]['type'];
 
-const typeConf: Record<TaskType, { label: string; tone: any; color: string; agent: string }> = {
-  prescription_review:  { label: '审方',     tone: 'accent',  color: '#0f766e', agent: '医嘱审核 #5' },
-  monitoring:           { label: '监护',     tone: 'info',    color: '#2563eb', agent: '药学监护 #2' },
-  consultation:         { label: '会诊',     tone: 'info',    color: '#7c3aed', agent: '药学会诊 #3' },
-  mdt:                  { label: 'MDT',      tone: 'info',    color: '#7c3aed', agent: 'MDT 会诊 #4' },
-  reconciliation:       { label: '用药重整', tone: 'neutral', color: '#0369a1', agent: '用药重整 #8' },
-  individualized:       { label: '方案优化', tone: 'neutral', color: '#0369a1', agent: '个体化 #6' },
-  adr_followup:         { label: 'ADR',      tone: 'danger',  color: '#dc2626', agent: 'ADR #22' },
-  critical_value:       { label: '危急值',   tone: 'danger',  color: '#dc2626', agent: '危急值响应' },
-  discharge_education:  { label: '出院教育', tone: 'warning', color: '#d97706', agent: '出院教育 #25' },
-  chronic_followup:     { label: '慢病随访', tone: 'success', color: '#16a34a', agent: '慢病管理 #26' },
-  outpatient_consult:   { label: '门诊咨询', tone: 'success', color: '#16a34a', agent: '门诊咨询 #24' },
-  pharmacy_clinic:      { label: '药学门诊', tone: 'success', color: '#16a34a', agent: '专科门诊 #29' },
-  report_review:        { label: '审报告',   tone: 'accent',  color: '#0f766e', agent: 'AI 生成报告待审' },
+const typeConf: Record<TaskType, { label: string; color: string }> = {
+  prescription_review:  { label: '审方',     color: '#0f766e' },
+  monitoring:           { label: '监护',     color: '#2563eb' },
+  consultation:         { label: '会诊',     color: '#7c3aed' },
+  mdt:                  { label: 'MDT',      color: '#7c3aed' },
+  reconciliation:       { label: '用药重整', color: '#0369a1' },
+  individualized:       { label: '方案优化', color: '#0369a1' },
+  adr_followup:         { label: 'ADR',      color: '#dc2626' },
+  critical_value:       { label: '危急值',   color: '#dc2626' },
+  discharge_education:  { label: '出院教育', color: '#d97706' },
+  chronic_followup:     { label: '慢病随访', color: '#16a34a' },
+  outpatient_consult:   { label: '门诊咨询', color: '#16a34a' },
+  pharmacy_clinic:      { label: '药学门诊', color: '#16a34a' },
+  report_review:        { label: '审报告',   color: '#0369a1' },
 };
 
-function fmt(s: string) {
-  return new Date(s).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+const buckets = [
+  { key: 'all',       label: '全部',     icon: <ThunderboltFilled />,   types: null as TaskType[] | null },
+  { key: 'review',    label: '审方',     icon: <MedicineBoxOutlined />, types: ['prescription_review'] as TaskType[] },
+  { key: 'monitor',   label: '用药监护', icon: <MonitorOutlined />,     types: ['monitoring', 'critical_value', 'adr_followup'] as TaskType[] },
+  { key: 'ward',      label: '查房会诊', icon: <ApartmentOutlined />,   types: ['consultation', 'mdt'] as TaskType[] },
+  { key: 'discharge', label: '出院相关', icon: <FileTextOutlined />,    types: ['discharge_education', 'reconciliation'] as TaskType[] },
+  { key: 'report',    label: '审报告',   icon: <ReadOutlined />,        types: ['report_review'] as TaskType[] },
+];
+
+function slaText(due?: string) {
+  if (!due) return null;
+  const mins = Math.floor((new Date(due).getTime() - Date.now()) / 60000);
+  if (mins <= 0) return { text: '已超时', tone: 'overdue' as const, mins };
+  if (mins < 120) return { text: `${Math.floor(mins / 60)}h${mins % 60}m`, tone: 'urgent' as const, mins };
+  return { text: `${Math.floor(mins / 60)}h${mins % 60}m`, tone: 'normal' as const, mins };
 }
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const [view, setView] = useViewMode('dashboard-tasks', 'cards');
-  const [tab, setTab] = useState<'today' | 'all' | 'done'>('today');
-  const [selectedFilters, setSelectedFilters] = useState<Record<string, string[]>>({});
+  const [bucketKey, setBucketKey] = useState('all');
+  const [riskFilter, setRiskFilter] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
+  const [selectedId, setSelectedId] = useState<number | null>(todoTasks[0]?.id ?? null);
 
-  const today = new Date();
-  const hour = today.getHours();
-  const greeting = hour < 11 ? '早上好' : hour < 14 ? '中午好' : hour < 18 ? '下午好' : '晚上好';
+  const greeting = (() => {
+    const h = new Date().getHours();
+    return h < 11 ? '早上好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
+  })();
 
-  // 紧急任务
-  const urgent = todoTasks.filter((t) => {
-    if (!t.slaDueAt) return false;
-    return new Date(t.slaDueAt).getTime() - Date.now() < 7200000;
-  });
-  const firstUrgent = urgent[0];
+  const bucket = buckets.find((b) => b.key === bucketKey) ?? buckets[0];
 
-  // 任务桶 —— 按药师业务分类聚合，数字从 todoTasks 真实计算
-  const buckets: { key: string; label: string; types: TaskType[]; icon: JSX.Element; color: string }[] = [
-    { key: 'review',    label: '审方',     types: ['prescription_review'],                   icon: <MedicineBoxOutlined />, color: '#0f766e' },
-    { key: 'monitor',   label: '用药监护', types: ['monitoring', 'critical_value', 'adr_followup'], icon: <MonitorOutlined />, color: '#2563eb' },
-    { key: 'ward',      label: '查房会诊', types: ['consultation', 'mdt'],                   icon: <ApartmentOutlined />, color: '#7c3aed' },
-    { key: 'discharge', label: '出院相关', types: ['discharge_education', 'reconciliation'], icon: <FileTextOutlined />,   color: '#d97706' },
-    { key: 'report',    label: '审报告',   types: ['report_review'],                         icon: <ReadOutlined />,       color: '#0369a1' },
-  ];
-  const bucketStats = buckets.map((b) => {
-    const inBucket = todoTasks.filter((t) => b.types.includes(t.type as TaskType));
-    const pending  = inBucket.filter((t) => t.status === 'pending').length;
-    const done     = inBucket.filter((t) => t.status === 'completed').length;
-    return { ...b, pending, done, total: pending + done };
-  });
-  const totalPending = bucketStats.reduce((s, b) => s + b.pending, 0);
-  const totalDone    = bucketStats.reduce((s, b) => s + b.done, 0);
+  const filtered = useMemo(() => {
+    return todoTasks
+      .filter((t) => bucket.types == null || bucket.types.includes(t.type))
+      .filter((t) => riskFilter.length === 0 || (t.riskLevel && riskFilter.includes(t.riskLevel)))
+      .filter((t) => {
+        if (!search) return true;
+        const s = search.toLowerCase();
+        return t.title.toLowerCase().includes(s)
+          || (t.patientName ?? '').toLowerCase().includes(s)
+          || (t.bedNo ?? '').includes(search);
+      })
+      .sort((a, b) => {
+        const sa = slaText(a.slaDueAt)?.mins ?? Infinity;
+        const sb = slaText(b.slaDueAt)?.mins ?? Infinity;
+        return sa - sb;
+      });
+  }, [bucketKey, riskFilter, search]);
 
-  // ── Filter ──
-  const filteredTasks = todoTasks.filter((t) => {
-    const types = selectedFilters.type ?? [];
-    if (types.length > 0 && !types.includes(t.type)) return false;
-    const risks = selectedFilters.risk ?? [];
-    if (risks.length > 0 && (!t.riskLevel || !risks.includes(t.riskLevel))) return false;
-    return true;
-  });
+  const selected = todoTasks.find((t) => t.id === selectedId) ?? filtered[0];
+  const selectedSla = slaText(selected?.slaDueAt);
 
-  // 按 tab 切换
-  const tasksForTab = tab === 'today'
-    ? filteredTasks.filter((t) => t.status === 'pending')
-    : tab === 'all'
-      ? filteredTasks
-      : filteredTasks.filter((t) => t.status === 'completed');
+  // 键盘快捷键 j/k 上下移动选中项
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === 'INPUT' || (e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
+      const idx = filtered.findIndex((t) => t.id === selectedId);
+      if (e.key === 'j' && idx < filtered.length - 1) setSelectedId(filtered[idx + 1].id);
+      if (e.key === 'k' && idx > 0) setSelectedId(filtered[idx - 1].id);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selectedId, filtered]);
 
-  const typeCounts = Object.entries(typeConf).map(([type, conf]) => ({
-    type: type as TaskType,
-    conf,
-    count: todoTasks.filter((t) => t.type === type).length,
-  })).filter((s) => s.count > 0);
+  const bucketCount = (b: typeof buckets[number]) =>
+    b.types == null
+      ? todoTasks.filter((t) => t.status !== 'completed').length
+      : todoTasks.filter((t) => b.types!.includes(t.type) && t.status !== 'completed').length;
+
+  const overdueCount = todoTasks.filter((t) => {
+    const s = slaText(t.slaDueAt);
+    return s?.tone === 'overdue';
+  }).length;
+  const urgentCount = todoTasks.filter((t) => {
+    const s = slaText(t.slaDueAt);
+    return s?.tone === 'urgent';
+  }).length;
 
   return (
-    <div>
-      {/* ========== Hero 区 ========== */}
+    <div style={{
+      margin: -24,  // 抵消 AppLayout 的 padding，三栏铺满
+      height: 'calc(100vh - 52px)',  // 减去顶部 header 高度
+      display: 'flex', flexDirection: 'column',
+      background: '#ffffff',
+      borderTop: '1px solid rgba(9,9,11,0.06)',
+    }}>
+      {/* ===== 顶部薄条 hero ===== */}
       <div style={{
-        marginBottom: 16, padding: '24px 28px',
-        background: 'linear-gradient(135deg, #0f766e 0%, #134e4a 100%)',
-        borderRadius: 10, color: '#ffffff',
+        height: 44, padding: '0 20px', flexShrink: 0,
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        background: '#fafaf9', borderBottom: '1px solid rgba(9,9,11,0.06)',
       }}>
-        <div>
-          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#5eead4', marginBottom: 6 }}>
-            {today.toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric', weekday: 'long' })}
-          </div>
-          <div style={{ fontSize: 26, fontWeight: 600, letterSpacing: '-0.02em', marginBottom: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <span style={{ fontSize: 13, fontWeight: 600, color: '#09090b' }}>
             {greeting}，{currentUser.displayName.replace('张', '')}药师
-          </div>
-          {urgent.length > 0 ? (
-            <div style={{ fontSize: 15, color: '#a7f3d0' }}>
-              你有 <strong style={{ color: '#ffffff', fontFamily: "'JetBrains Mono'" }}>{urgent.length}</strong> 件紧急任务待处理
-              {firstUrgent && <span> · 最紧急的是 <strong style={{ color: '#ffffff' }}>{firstUrgent.patientName} 的{firstUrgent.title}</strong></span>}
-            </div>
-          ) : (
-            <div style={{ fontSize: 15, color: '#a7f3d0' }}>
-              <CheckCircleFilled style={{ marginRight: 6 }} />
-              今日紧急任务已全部完成
-            </div>
-          )}
+          </span>
+          <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>
+            {new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit' })}
+          </span>
         </div>
-        {firstUrgent && (
-          <Button size="large" type="primary" onClick={() => firstUrgent.link && navigate(firstUrgent.link)}
-            style={{
-              background: '#ffffff', color: '#0f766e', border: 'none',
-              fontWeight: 600, height: 44, padding: '0 24px',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
-            }}
-            icon={<PlayCircleOutlined />}>
-            立即处理最紧急的
-          </Button>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 12 }}>
+          {overdueCount > 0 && (
+            <span style={{ color: '#dc2626', fontWeight: 500 }}>
+              <WarningFilled style={{ marginRight: 4 }} />超时 {overdueCount}
+            </span>
+          )}
+          {urgentCount > 0 && (
+            <span style={{ color: '#d97706', fontWeight: 500 }}>
+              <ClockCircleOutlined style={{ marginRight: 4 }} />紧急 {urgentCount}
+            </span>
+          )}
+          <span style={{ color: '#71717a' }}>
+            本月审方 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>247</strong>
+          </span>
+          <span style={{ color: '#71717a' }}>
+            采纳率 <strong style={{ color: '#16a34a', fontFamily: "'JetBrains Mono'" }}>89%</strong>
+          </span>
+        </div>
       </div>
 
-      {/* ========== 待办分类（任务桶） ========== */}
-      <Surface padding={0} style={{ marginBottom: 16 }}>
-        <div style={{ padding: '12px 20px', borderBottom: '1px solid rgba(9,9,11,0.06)' }}>
-          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 2 }}>
-            待办分类
+      {/* ===== 三栏主体 ===== */}
+      <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+        {/* ─── 左栏：分类导航 ─── */}
+        <div style={{
+          width: 220, flexShrink: 0,
+          borderRight: '1px solid rgba(9,9,11,0.06)',
+          background: '#fafaf9',
+          overflowY: 'auto',
+        }}>
+          <div style={{ padding: '14px 16px 8px', fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#a1a1aa' }}>
+            待办
           </div>
-          <div style={{ fontSize: 12, color: '#71717a' }}>
-            今日待处理 <span style={{ fontFamily: "'JetBrains Mono'", color: '#dc2626', fontWeight: 600 }}>{totalPending}</span>
-            {' · 已完成 '}
-            <span style={{ fontFamily: "'JetBrains Mono'", color: '#16a34a', fontWeight: 600 }}>{totalDone}</span>
-            {' · 点击分类过滤下方任务列表'}
-          </div>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${bucketStats.length}, 1fr)`, gap: 0 }}>
-          {bucketStats.map((b, i) => {
-            const pct = b.total > 0 ? Math.round((b.done / b.total) * 100) : 0;
-            const allDone = b.total > 0 && b.pending === 0;
-            const filterActive = b.types.some((t) => (selectedFilters.type ?? []).includes(t));
+          {buckets.map((b) => {
+            const active = b.key === bucketKey;
+            const count = bucketCount(b);
             return (
-              <div key={b.key}
-                onClick={() => {
-                  const cur = new Set(selectedFilters.type ?? []);
-                  if (filterActive) b.types.forEach((t) => cur.delete(t));
-                  else b.types.forEach((t) => cur.add(t));
-                  setSelectedFilters({ ...selectedFilters, type: Array.from(cur) });
-                }}
+              <button
+                key={b.key}
+                onClick={() => setBucketKey(b.key)}
                 style={{
-                  padding: '16px 14px',
-                  borderRight: i < bucketStats.length - 1 ? '1px solid rgba(9,9,11,0.04)' : 'none',
-                  cursor: 'pointer',
-                  transition: 'background 120ms cubic-bezier(0.2,0.8,0.2,1)',
-                  background: filterActive ? '#f0fdfa' : 'transparent',
-                }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-                  <div style={{
-                    width: 28, height: 28, borderRadius: 5,
-                    background: allDone ? '#dcfce7' : '#fafaf9',
-                    color: allDone ? '#16a34a' : b.color,
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 13, flexShrink: 0,
-                  }}>{allDone ? <CheckCircleFilled /> : b.icon}</div>
-                  <div style={{ fontSize: 13, fontWeight: 600, color: '#09090b' }}>{b.label}</div>
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 6 }}>
-                  <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: b.pending > 0 ? '#09090b' : '#a1a1aa' }}>
-                    {b.pending}
-                  </span>
-                  <span style={{ fontSize: 11, color: '#71717a' }}>待处理</span>
-                </div>
-
-                <div style={{ height: 3, background: '#f4f4f5', borderRadius: 2, overflow: 'hidden', marginBottom: 6 }}>
-                  <div style={{
-                    width: `${pct}%`, height: '100%',
-                    background: allDone ? '#16a34a' : b.color,
-                    transition: 'width 400ms cubic-bezier(0.2,0.8,0.2,1)',
-                  }} />
-                </div>
-
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#a1a1aa', fontFamily: "'JetBrains Mono'" }}>
-                  <span>已完成 {b.done}</span>
-                  <span>今日 {b.total}</span>
-                </div>
-              </div>
+                  width: '100%', padding: '7px 16px',
+                  display: 'flex', alignItems: 'center', gap: 10,
+                  background: active ? '#ffffff' : 'transparent',
+                  border: 'none', borderLeft: active ? '2px solid #0f766e' : '2px solid transparent',
+                  color: active ? '#0f766e' : '#3f3f46', cursor: 'pointer',
+                  fontSize: 13, fontWeight: active ? 600 : 400,
+                  textAlign: 'left',
+                  transition: 'all 120ms',
+                }}
+              >
+                <span style={{ fontSize: 13, color: active ? '#0f766e' : '#71717a' }}>{b.icon}</span>
+                <span style={{ flex: 1 }}>{b.label}</span>
+                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: count > 0 ? (active ? '#0f766e' : '#71717a') : '#cbd5e1' }}>
+                  {count}
+                </span>
+              </button>
             );
           })}
-        </div>
-      </Surface>
 
-      {/* ========== 任务列表区（合并自原 /tasks）========== */}
-      <Surface padding={0}>
-        {/* Tab 切换 + ViewToggle */}
-        <div style={{
-          padding: '8px 20px', borderBottom: '1px solid rgba(9,9,11,0.06)',
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        }}>
-          <Tabs
-            activeKey={tab}
-            onChange={(k) => setTab(k as any)}
-            tabBarStyle={{ margin: 0 }}
-            items={[
-              { key: 'today', label: <>今日待办 <span style={{ fontFamily: "'JetBrains Mono'", color: '#dc2626', marginLeft: 4 }}>{todoTasks.filter((t) => t.status === 'pending').length}</span></> },
-              { key: 'all',   label: <>全部任务 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{todoTasks.length}</span></> },
-              { key: 'done',  label: <>已完成 <span style={{ fontFamily: "'JetBrains Mono'", color: '#16a34a', marginLeft: 4 }}>18</span></> },
-            ]}
-          />
-          <ViewToggle value={view} onChange={setView} />
-        </div>
-
-        {/* Filter 下拉 (多选 AND) */}
-        <div style={{ padding: '12px 20px', borderBottom: '1px solid rgba(9,9,11,0.06)', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <Select
-            mode="multiple" allowClear placeholder="类型"
-            value={selectedFilters.type ?? []}
-            onChange={(v) => setSelectedFilters({ ...selectedFilters, type: v })}
-            style={{ minWidth: 180 }} maxTagCount="responsive"
-            options={typeCounts.map((s) => ({ value: s.type, label: `${s.conf.label} (${s.count})` }))}
-          />
-          <Select
-            mode="multiple" allowClear placeholder="风险"
-            value={selectedFilters.risk ?? []}
-            onChange={(v) => setSelectedFilters({ ...selectedFilters, risk: v })}
-            style={{ minWidth: 160 }} maxTagCount="responsive"
-            options={[
-              { value: 'high',   label: `高危 (${todoTasks.filter((t) => t.riskLevel === 'high').length})` },
-              { value: 'medium', label: `中危 (${todoTasks.filter((t) => t.riskLevel === 'medium').length})` },
-              { value: 'low',    label: `关注 (${todoTasks.filter((t) => t.riskLevel === 'low').length})` },
-            ]}
-          />
-        </div>
-
-        {/* 任务列表 */}
-        <div style={{ padding: 14 }}>
-          <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
-            显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{tasksForTab.length}</strong> 条任务
-            {Object.values(selectedFilters).flat().length > 0 && (
-              <span style={{ marginLeft: 8 }}>
-                · 已过滤
-                <button
-                  onClick={() => setSelectedFilters({})}
-                  style={{
-                    marginLeft: 8, border: 'none', background: 'transparent',
-                    color: '#0f766e', cursor: 'pointer', fontWeight: 500, fontSize: 12,
-                  }}
-                >清空筛选</button>
-              </span>
-            )}
+          <div style={{ padding: '14px 16px 8px', marginTop: 8, fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#a1a1aa' }}>
+            SLA
+          </div>
+          <div style={{ padding: '4px 16px', display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+            <span style={{ color: '#dc2626' }}><WarningFilled style={{ marginRight: 6, fontSize: 11 }} />超时</span>
+            <span style={{ fontFamily: "'JetBrains Mono'", color: overdueCount > 0 ? '#dc2626' : '#cbd5e1', fontWeight: 600 }}>{overdueCount}</span>
+          </div>
+          <div style={{ padding: '4px 16px', display: 'flex', justifyContent: 'space-between', fontSize: 13 }}>
+            <span style={{ color: '#d97706' }}><ClockCircleOutlined style={{ marginRight: 6, fontSize: 11 }} />2h 内</span>
+            <span style={{ fontFamily: "'JetBrains Mono'", color: urgentCount > 0 ? '#d97706' : '#cbd5e1', fontWeight: 600 }}>{urgentCount}</span>
           </div>
 
-          {view === 'cards' && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
-              {tasksForTab.map((t) => {
-                const tc = typeConf[t.type as TaskType];
-                const minsLeft = t.slaDueAt ? Math.floor((new Date(t.slaDueAt).getTime() - Date.now()) / 60000) : null;
-                const urgentT = minsLeft != null && minsLeft < 120 && minsLeft > 0;
-                const overdue = minsLeft != null && minsLeft <= 0;
-                return (
-                  <Surface key={t.id} hoverable onClick={() => t.link && navigate(t.link)} padding={12}
-                    style={overdue ? { borderColor: 'rgba(220,38,38,0.35)' } : urgentT ? { borderColor: 'rgba(217,119,6,0.3)' } : undefined}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
-                      <StatusPill tone={tc?.tone} dot>{tc?.label ?? t.type}</StatusPill>
-                      {t.riskLevel && <RiskBadge level={t.riskLevel} />}
-                      {overdue && <StatusPill tone="danger" dot>已超时</StatusPill>}
-                      {urgentT && !overdue && <StatusPill tone="warning" dot>SLA 临近</StatusPill>}
-                      <code style={{ marginLeft: 'auto', fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>#{t.id}</code>
-                    </div>
-                    <div style={{ fontSize: 13, fontWeight: 600, color: '#09090b', marginBottom: 3 }}>{t.title}</div>
-                    <p style={{ margin: '0 0 8px', fontSize: 12, color: '#71717a', lineHeight: 1.5 }}>{t.description}</p>
-                    {(t.patientName || t.bedNo) && (
-                      <div style={{ display: 'flex', gap: 8, padding: '6px 8px', background: '#fafaf9', borderRadius: 4, marginBottom: 8, fontSize: 11 }}>
-                        {t.patientName && <span><strong>{t.patientName}</strong></span>}
-                        {t.bedNo && <span style={{ fontFamily: "'JetBrains Mono'", color: '#71717a' }}>床 {t.bedNo}</span>}
-                      </div>
-                    )}
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 8, borderTop: '1px solid rgba(9,9,11,0.04)' }}>
-                      <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>
-                        <ClockCircleOutlined style={{ fontSize: 10, marginRight: 3 }} />{fmt(t.createdAt)}
-                        {t.slaDueAt && minsLeft != null && (
-                          <span style={{ marginLeft: 8, color: overdue ? '#dc2626' : urgentT ? '#d97706' : '#71717a' }}>
-                            SLA {minsLeft > 0 ? `${Math.floor(minsLeft / 60)}h${minsLeft % 60}m` : '超时'}
-                          </span>
-                        )}
-                      </span>
-                      <Button size="small" type={urgentT || overdue ? 'primary' : 'default'} icon={<ArrowRightOutlined />}>处理</Button>
-                    </div>
-                  </Surface>
-                );
-              })}
-            </div>
-          )}
+          <div style={{ padding: '14px 16px 8px', marginTop: 8, fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#a1a1aa' }}>
+            快捷入口
+          </div>
+          {[
+            { label: '我的患者', count: 8, link: '/patients' },
+            { label: '我的群组', count: 5, link: '/cohorts' },
+            { label: '本周报告', count: 12, link: '/reports' },
+            { label: '执行历史', count: '—', link: '/agents/execution-history' },
+          ].map((q) => (
+            <button key={q.label}
+              onClick={() => navigate(q.link)}
+              style={{
+                width: '100%', padding: '6px 16px',
+                display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                background: 'transparent', border: 'none',
+                color: '#3f3f46', cursor: 'pointer', fontSize: 13, textAlign: 'left',
+              }}
+            >
+              <span>{q.label}</span>
+              <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#a1a1aa' }}>{q.count}</span>
+            </button>
+          ))}
+        </div>
 
-          {view === 'list' && (
-            <Table dataSource={tasksForTab} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
-              onRow={(t) => ({ onClick: () => t.link && navigate(t.link), style: { cursor: t.link ? 'pointer' : 'default' } })}
-              columns={[
-                { title: '类型', dataIndex: 'type', width: 90, render: (t) => <StatusPill tone={typeConf[t as TaskType]?.tone} dot>{typeConf[t as TaskType]?.label ?? t}</StatusPill> },
-                { title: '风险', dataIndex: 'riskLevel', width: 70, render: (r: any) => r ? <RiskBadge level={r} /> : <span style={{ color: '#cbd5e1' }}>—</span> },
-                {
-                  title: '任务 / 描述', width: 280, ellipsis: true,
-                  render: (_, t: any) => (
-                    <div>
-                      <div style={{ fontWeight: 500, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</div>
-                      <div style={{ fontSize: 11, color: '#71717a', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.description}</div>
-                    </div>
-                  ),
-                },
-                {
-                  title: '患者', width: 130,
-                  render: (_, t: any) => t.patientName ? (
-                    <div>
-                      <div style={{ fontWeight: 500, fontSize: 12 }}>{t.patientName}</div>
-                      {t.bedNo && <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>床 {t.bedNo} · MRN {t.patientMrn}</div>}
-                    </div>
-                  ) : <span style={{ color: '#cbd5e1' }}>—</span>,
-                },
-                { title: '科室', dataIndex: 'deptName', width: 130, ellipsis: true, render: (v) => v ? <span style={{ fontSize: 12 }}>{v}</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
-                { title: '诊断', dataIndex: 'primaryDiagnosis', width: 140, ellipsis: true, render: (v) => v ? <span style={{ fontSize: 12, color: '#3f3f46' }}>{v}</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
-                { title: '主治', dataIndex: 'attendingPhysician', width: 70, render: (v) => v ?? <span style={{ color: '#cbd5e1' }}>—</span> },
-                {
-                  title: 'SLA', width: 90, render: (_, t: any) => {
-                    if (!t.slaDueAt) return <span style={{ color: '#cbd5e1' }}>—</span>;
-                    const mins = Math.floor((new Date(t.slaDueAt).getTime() - Date.now()) / 60000);
-                    const overdue = mins <= 0;
-                    const urgentT = mins < 120;
-                    return <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: overdue ? '#dc2626' : urgentT ? '#d97706' : '#71717a' }}>{overdue ? '超时' : `${Math.floor(mins / 60)}h${mins % 60}m`}</span>;
-                  },
-                },
-                {
-                  title: '操作', width: 60, align: 'right' as const,
-                  render: (_, t: any) => (
-                    <a onClick={(e) => { e.stopPropagation(); if (t.link) navigate(t.link); }} style={{ color: '#0f766e' }}>查看</a>
-                  ),
-                },
-              ]}
-            />
-          )}
-
-          {tasksForTab.length === 0 && view === 'cards' && (
-            <div style={{ padding: '60px 20px', textAlign: 'center' }}>
-              <CheckCircleFilled style={{ fontSize: 28, color: '#d4d4d8', marginBottom: 10 }} />
-              <div style={{ fontSize: 13, color: '#71717a' }}>
-                {tab === 'today' ? '今日暂无待办' : '暂无数据'}
+        {/* ─── 中栏：任务列表 ─── */}
+        <div style={{ flex: 1, minWidth: 380, display: 'flex', flexDirection: 'column', borderRight: '1px solid rgba(9,9,11,0.06)' }}>
+          {/* List toolbar */}
+          <div style={{
+            padding: '10px 16px', flexShrink: 0,
+            borderBottom: '1px solid rgba(9,9,11,0.06)',
+            display: 'flex', alignItems: 'center', gap: 8,
+          }}>
+            <div style={{ flex: 1 }}>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#09090b' }}>{bucket.label}</div>
+              <div style={{ fontSize: 11, color: '#71717a' }}>
+                {filtered.length} 条 · 按 SLA 排序
               </div>
             </div>
-          )}
+            <Select
+              mode="multiple" placeholder="风险" allowClear
+              value={riskFilter} onChange={setRiskFilter}
+              size="small" style={{ minWidth: 130 }} maxTagCount="responsive"
+              options={[
+                { value: 'high', label: '高危' },
+                { value: 'medium', label: '中危' },
+                { value: 'low', label: '关注' },
+              ]}
+            />
+            <Input size="small" prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 11 }} />}
+              placeholder="搜索" value={search} onChange={(e) => setSearch(e.target.value)}
+              style={{ width: 140 }} allowClear />
+          </div>
 
-          {/* _legacy hidden - was prompt panel, simplified */}
-          {false && tasksForTab.length === 0 && (
-            <div style={{ padding: '60px 20px', textAlign: 'center' }}>
-              {tab === 'today' && (
-                <div style={{ fontSize: 13, color: '#71717a', marginBottom: 20 }}>
-                  没有紧急任务了，你可以：
+          {/* List body */}
+          <div style={{ flex: 1, overflowY: 'auto' }}>
+            {filtered.length === 0 && (
+              <div style={{ padding: 60, textAlign: 'center', color: '#a1a1aa' }}>
+                <CheckCircleFilled style={{ fontSize: 28, color: '#d4d4d8', marginBottom: 10 }} />
+                <div style={{ fontSize: 13 }}>没有匹配的任务</div>
+              </div>
+            )}
+            {filtered.map((t) => {
+              const active = t.id === selected?.id;
+              const tc = typeConf[t.type];
+              const sla = slaText(t.slaDueAt);
+              return (
+                <div key={t.id}
+                  onClick={() => setSelectedId(t.id)}
+                  style={{
+                    padding: '12px 16px',
+                    borderBottom: '1px solid rgba(9,9,11,0.04)',
+                    borderLeft: active ? '3px solid #0f766e' : '3px solid transparent',
+                    background: active ? '#f0fdfa' : 'transparent',
+                    cursor: 'pointer',
+                    transition: 'background 100ms',
+                  }}
+                >
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                    {t.riskLevel && <RiskBadge level={t.riskLevel} />}
+                    <span style={{ fontSize: 11, color: tc.color, fontWeight: 600 }}>{tc.label}</span>
+                    {sla && (
+                      <span style={{
+                        marginLeft: 'auto', fontFamily: "'JetBrains Mono'", fontSize: 11, fontWeight: 500,
+                        color: sla.tone === 'overdue' ? '#dc2626' : sla.tone === 'urgent' ? '#d97706' : '#71717a',
+                      }}>
+                        {sla.tone === 'overdue' && <WarningFilled style={{ marginRight: 3, fontSize: 9 }} />}
+                        {sla.text}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: '#09090b', marginBottom: 3, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {t.title}
+                  </div>
+                  <div style={{ fontSize: 11, color: '#71717a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', marginBottom: 4 }}>
+                    {t.description}
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11 }}>
+                    {t.patientName && (
+                      <>
+                        <Avatar size={16} style={{ background: 'linear-gradient(135deg, #0f766e, #14b8a6)', fontSize: 9 }}>{t.patientName.charAt(0)}</Avatar>
+                        <span style={{ color: '#09090b', fontWeight: 500 }}>{t.patientName}</span>
+                      </>
+                    )}
+                    {t.bedNo && <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa' }}>{t.bedNo}</span>}
+                    {t.deptName && <span style={{ color: '#a1a1aa', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', minWidth: 0 }}>· {t.deptName}</span>}
+                  </div>
                 </div>
-              )}
-              {tab === 'today' && (
-                <div style={{ display: 'inline-flex', gap: 8 }}>
-                  <Button onClick={() => navigate('/reports')} icon={<FileTextOutlined />}>查看本周报告</Button>
-                  <Button onClick={() => navigate('/patients')}>巡查我的患者</Button>
-                  <Button type="primary" onClick={() => navigate('/runs/new')} icon={<PlayCircleOutlined />}>新建执行批次</Button>
-                </div>
-              )}
+              );
+            })}
+          </div>
+        </div>
+
+        {/* ─── 右栏：任务详情 + 处理 ─── */}
+        <div style={{ width: 460, flexShrink: 0, display: 'flex', flexDirection: 'column', background: '#fafaf9' }}>
+          {!selected ? (
+            <div style={{ padding: 60, textAlign: 'center', color: '#a1a1aa' }}>
+              <div style={{ fontSize: 13 }}>选择任务查看详情</div>
             </div>
+          ) : (
+            <>
+              {/* 详情 Header */}
+              <div style={{
+                padding: '14px 18px', flexShrink: 0,
+                borderBottom: '1px solid rgba(9,9,11,0.06)',
+                background: '#ffffff',
+                display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12,
+              }}>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
+                    {selected.riskLevel && <RiskBadge level={selected.riskLevel} />}
+                    <span style={{ fontSize: 11, color: typeConf[selected.type].color, fontWeight: 600 }}>
+                      {typeConf[selected.type].label}
+                    </span>
+                    <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa', marginLeft: 4 }}>#{selected.id}</code>
+                  </div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: '#09090b' }}>{selected.title}</div>
+                </div>
+                {selected.link && (
+                  <Tooltip title="打开完整页面">
+                    <Button size="small" type="text" icon={<ArrowRightOutlined />} onClick={() => navigate(selected.link!)} />
+                  </Tooltip>
+                )}
+              </div>
+
+              {/* 详情 Body（可滚动） */}
+              <div style={{ flex: 1, overflowY: 'auto', padding: '14px 18px' }}>
+                {/* 患者要点 */}
+                {selected.patientName && (
+                  <div style={{
+                    background: '#ffffff', borderRadius: 6, padding: 12, marginBottom: 12,
+                    border: '1px solid rgba(9,9,11,0.06)',
+                  }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                      <Avatar size={28} style={{ background: 'linear-gradient(135deg, #0f766e, #14b8a6)', fontSize: 12, fontWeight: 600 }}>
+                        {selected.patientName.charAt(0)}
+                      </Avatar>
+                      <div style={{ flex: 1 }}>
+                        <div style={{ fontSize: 13, fontWeight: 600 }}>{selected.patientName}</div>
+                        <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>
+                          MRN {selected.patientMrn} · 床 {selected.bedNo}
+                        </div>
+                      </div>
+                      {selected.link && (
+                        <Button size="small" type="link" onClick={() => navigate(`/patients/1`)} style={{ padding: 0 }}>患者详情</Button>
+                      )}
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, fontSize: 11 }}>
+                      <div>
+                        <div style={{ color: '#a1a1aa', fontSize: 10, letterSpacing: '0.06em', textTransform: 'uppercase' }}>科室</div>
+                        <div style={{ color: '#09090b', marginTop: 2 }}>{selected.deptName}</div>
+                      </div>
+                      <div>
+                        <div style={{ color: '#a1a1aa', fontSize: 10, letterSpacing: '0.06em', textTransform: 'uppercase' }}>主治</div>
+                        <div style={{ color: '#09090b', marginTop: 2 }}>{selected.attendingPhysician ?? '—'}</div>
+                      </div>
+                      <div style={{ gridColumn: 'span 2' }}>
+                        <div style={{ color: '#a1a1aa', fontSize: 10, letterSpacing: '0.06em', textTransform: 'uppercase' }}>主要诊断</div>
+                        <div style={{ color: '#09090b', marginTop: 2 }}>{selected.primaryDiagnosis ?? '—'}</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* AI 判断（核心区） */}
+                <div style={{
+                  background: '#ffffff', borderRadius: 6, marginBottom: 12,
+                  border: '1px solid rgba(9,9,11,0.06)', overflow: 'hidden',
+                }}>
+                  <div style={{
+                    padding: '8px 12px',
+                    background: selected.riskLevel === 'high' ? 'linear-gradient(90deg, #fef2f2 0%, #ffffff 100%)' : '#fafaf9',
+                    borderBottom: '1px solid rgba(9,9,11,0.04)',
+                    fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase',
+                    color: selected.riskLevel === 'high' ? '#991b1b' : '#71717a',
+                  }}>
+                    AI 判断
+                  </div>
+                  <div style={{ padding: 12 }}>
+                    <div style={{ fontSize: 13, color: '#09090b', lineHeight: 1.6, marginBottom: 10 }}>
+                      {selected.description}
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                      <div style={{ display: 'flex', gap: 8, fontSize: 12 }}>
+                        <span style={{ color: '#a1a1aa', minWidth: 50 }}>证据</span>
+                        <span style={{ color: '#3f3f46' }}>实验室 eGFR、过敏史、相互作用规则库 v2.3</span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, fontSize: 12 }}>
+                        <span style={{ color: '#a1a1aa', minWidth: 50 }}>建议</span>
+                        <span style={{ color: '#3f3f46' }}>剂量调整为 1g q24h，监测谷浓度 24h 后</span>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, fontSize: 12 }}>
+                        <span style={{ color: '#a1a1aa', minWidth: 50 }}>来源</span>
+                        <span style={{ fontFamily: "'JetBrains Mono'", color: '#3f3f46' }}>医嘱审核 #5 v4.1</span>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* SLA 提示 */}
+                {selectedSla && (
+                  <div style={{
+                    padding: '8px 12px', borderRadius: 6, marginBottom: 12,
+                    background: selectedSla.tone === 'overdue' ? '#fef2f2' : selectedSla.tone === 'urgent' ? '#fffbeb' : '#fafaf9',
+                    border: `1px solid ${selectedSla.tone === 'overdue' ? '#fecaca' : selectedSla.tone === 'urgent' ? '#fde68a' : 'rgba(9,9,11,0.06)'}`,
+                    display: 'flex', alignItems: 'center', gap: 8, fontSize: 12,
+                  }}>
+                    <ClockCircleOutlined style={{ color: selectedSla.tone === 'overdue' ? '#dc2626' : selectedSla.tone === 'urgent' ? '#d97706' : '#71717a' }} />
+                    <span style={{ color: '#3f3f46' }}>SLA 剩余</span>
+                    <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 600, color: selectedSla.tone === 'overdue' ? '#dc2626' : selectedSla.tone === 'urgent' ? '#d97706' : '#09090b' }}>
+                      {selectedSla.text}
+                    </span>
+                  </div>
+                )}
+
+                {/* 备注 */}
+                <div style={{ marginBottom: 12 }}>
+                  <div style={{ fontSize: 11, color: '#71717a', marginBottom: 6 }}>药师备注</div>
+                  <Input.TextArea rows={3} placeholder="可选 · 写明决策理由" style={{ background: '#ffffff' }} />
+                </div>
+              </div>
+
+              {/* 决策按钮（粘性底部） */}
+              <div style={{
+                padding: '12px 18px', flexShrink: 0,
+                background: '#ffffff',
+                borderTop: '1px solid rgba(9,9,11,0.06)',
+              }}>
+                <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+                  <Button type="primary" icon={<CheckOutlined />} style={{ flex: 1 }}
+                    onClick={() => {
+                      const idx = filtered.findIndex((t) => t.id === selected.id);
+                      if (idx < filtered.length - 1) setSelectedId(filtered[idx + 1].id);
+                    }}>
+                    通过 <kbd style={kbdStyle}>y</kbd>
+                  </Button>
+                  <Button icon={<RollbackOutlined />} style={{ flex: 1 }}>
+                    退改 <kbd style={kbdStyle}>r</kbd>
+                  </Button>
+                  <Button danger icon={<StopOutlined />} style={{ flex: 1 }}>
+                    驳回 <kbd style={kbdStyle}>n</kbd>
+                  </Button>
+                </div>
+                <div style={{ fontSize: 10, color: '#a1a1aa', textAlign: 'center', letterSpacing: '0.04em' }}>
+                  键盘 <kbd style={kbdStyle}>j</kbd>/<kbd style={kbdStyle}>k</kbd> 上下移动 · 决策后自动跳到下一条
+                </div>
+              </div>
+            </>
           )}
         </div>
-      </Surface>
-
-      {/* ========== 底部统计 ========== */}
-      <Surface inset padding={16} style={{ marginTop: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-around', flexWrap: 'wrap', gap: 16 }}>
-          <Stat label="今日完成" value="18" color="#16a34a" />
-          <Div />
-          <Stat label="本周采纳率" value="89%" color="#16a34a" sub="↑ 3% vs 上周" />
-          <Div />
-          <Stat label="本月审方" value="247" sub="科室前 12%" />
-          <Div />
-          <Stat label="本月报告" value={`${reports.length}`} sub="智能体生成" />
-          <Div />
-          <Stat label="运行中批次" value={`${executionBatches.filter((b) => b.status === 'running').length}`} sub="后台异步" />
-        </div>
-      </Surface>
+      </div>
     </div>
   );
 }
 
-function Stat({ label, value, sub, color }: { label: string; value: string | number; sub?: string; color?: string }) {
-  return (
-    <div style={{ textAlign: 'center' }}>
-      <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 4 }}>{label}</div>
-      <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 20, fontWeight: 600, letterSpacing: '-0.02em', color: color ?? '#09090b' }}>{value}</div>
-      {sub && <div style={{ fontSize: 10, color: '#a1a1aa', marginTop: 3 }}>{sub}</div>}
-    </div>
-  );
-}
-
-function Div() {
-  return <div style={{ width: 1, height: 28, background: 'rgba(9,9,11,0.08)' }} />;
-}
+const kbdStyle: React.CSSProperties = {
+  padding: '1px 4px', fontSize: 9, fontFamily: "'JetBrains Mono'",
+  color: '#71717a', background: '#fafaf9', borderRadius: 2,
+  border: '1px solid rgba(9,9,11,0.08)', marginLeft: 4,
+};
