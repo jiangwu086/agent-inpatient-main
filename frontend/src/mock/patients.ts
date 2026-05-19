@@ -23,7 +23,7 @@ export const patients: Patient[] = [
     attendingPhysician: '刘大夫',
     resident: '陈大夫',
     admittedAt: '2026-05-15T10:30:00Z',
-    lengthOfStayDays: 3,
+    lengthOfStayDays: 4,
 
     vitals: {
       heightCm: 172, weightKg: 75, bmi: 25.4,

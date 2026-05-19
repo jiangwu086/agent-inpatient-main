@@ -1,0 +1,34 @@
+export const roleProfiles = [
+    {
+        id: 'pharmacist',
+        name: '药师',
+        shortName: '药师',
+        description: '审方 / 监护 / 会诊 / 出院教育 / 审报告 一站式工作台',
+        defaultBucket: 'all',
+        visibleBuckets: ['all', 'review', 'monitor', 'ward', 'discharge', 'report'],
+        scope: { label: '我负责的患者', detail: '可在筛选器扩到全院' },
+        layoutMode: 'inbox',
+        quickAccess: [
+            { label: '我的患者', link: '/patients', count: 8 },
+            { label: '我的群组', link: '/cohorts', count: 5 },
+            { label: '本周报告', link: '/reports', count: 12 },
+            { label: '知识库', link: '/knowledge', count: 5 },
+        ],
+    },
+    {
+        id: 'director',
+        name: '药事主任 / 质控',
+        shortName: '药事主任',
+        description: '全院药事管理 · 指标看板 · 月度报表',
+        defaultBucket: 'all',
+        visibleBuckets: ['all', 'report'],
+        scope: { label: '全院', detail: '5 病区 · 8 药师' },
+        layoutMode: 'dashboard',
+        quickAccess: [
+            { label: '科室概览', link: '/admin/overview', count: '—' },
+            { label: '月度报表', link: '/reports', count: 5 },
+            { label: '审计日志', link: '/admin/audit', count: '—' },
+        ],
+    },
+];
+export const defaultRoleId = 'pharmacist';

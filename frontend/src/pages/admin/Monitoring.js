@@ -1,0 +1,18 @@
+import { jsx as _jsx, jsxs as _jsxs } from "react/jsx-runtime";
+import { Button } from 'antd';
+import { LinkOutlined, AreaChartOutlined, ContainerOutlined, DatabaseOutlined } from '@ant-design/icons';
+import { Surface, PageTitle, StatusPill, Metric } from '@/components/ui';
+const dashboards = [
+    { name: '系统总览', url: 'https://grafana.internal/d/overview', desc: 'CPU / 内存 / 磁盘 / 网络 / 容器状态', icon: _jsx(ContainerOutlined, {}) },
+    { name: 'API 延迟', url: 'https://grafana.internal/d/api-latency', desc: 'business-app / ai-engine 请求延迟分布', icon: _jsx(AreaChartOutlined, {}) },
+    { name: '数据库', url: 'https://grafana.internal/d/postgres', desc: 'PostgreSQL 连接数 / 慢查询 / 磁盘 / 缓冲', icon: _jsx(DatabaseOutlined, {}) },
+    { name: 'LLM 推理', url: 'https://grafana.internal/d/vllm', desc: 'vLLM GPU 利用率 / TPS / 队列 / 显存', icon: _jsx(AreaChartOutlined, {}) },
+    { name: '智能体执行', url: 'https://grafana.internal/d/agent-exec', desc: '执行次数 / 成功率 / 耗时 P95', icon: _jsx(AreaChartOutlined, {}) },
+    { name: '事件总线', url: 'https://grafana.internal/d/events', desc: 'domain_event 积压 / 失败重试', icon: _jsx(AreaChartOutlined, {}) },
+];
+export default function Monitoring() {
+    return (_jsxs("div", { children: [_jsx(PageTitle, { eyebrow: "\u7CFB\u7EDF", title: "\u76D1\u63A7", description: "\u6240\u6709\u8FD0\u884C\u65F6\u6307\u6807\u5728 Grafana \u5C55\u793A \u00B7 \u672C\u7CFB\u7EDF\u4EC5\u505A\u5165\u53E3\u805A\u5408", action: _jsx(Button, { type: "primary", href: "https://grafana.internal", target: "_blank", icon: _jsx(LinkOutlined, {}), children: "\u6253\u5F00 Grafana" }) }), _jsxs("div", { style: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }, children: [_jsx(Surface, { children: _jsx(Metric, { label: "\u670D\u52A1\u72B6\u6001", value: "5 / 5", accent: "success", sublabel: "\u5168\u90E8 healthy" }) }), _jsx(Surface, { children: _jsx(Metric, { label: "API P95", value: "284ms", accent: "success" }) }), _jsx(Surface, { children: _jsx(Metric, { label: "LLM GPU", value: "62%", sublabel: "vLLM \u00D7 4" }) }), _jsx(Surface, { children: _jsx(Metric, { label: "DB \u8FDE\u63A5", value: "14 / 100" }) })] }), _jsx("div", { style: { display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }, children: dashboards.map((d) => (_jsxs(Surface, { hoverable: true, onClick: () => window.open(d.url, '_blank'), children: [_jsxs("div", { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }, children: [_jsx("div", { style: {
+                                        width: 36, height: 36, borderRadius: 6, background: '#eff6ff', color: '#2563eb',
+                                        display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16,
+                                    }, children: d.icon }), _jsx(LinkOutlined, { style: { color: '#94a3b8' } })] }), _jsx("h3", { style: { margin: 0, fontSize: 15, fontWeight: 600, color: '#0f172a' }, children: d.name }), _jsx("div", { style: { fontSize: 12, color: '#64748b', marginTop: 6, lineHeight: 1.55 }, children: d.desc }), _jsx("div", { style: { marginTop: 10, fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#94a3b8' }, children: d.url.replace('https://', '') })] }, d.name))) }), _jsx(Surface, { style: { marginTop: 16 }, children: _jsxs("div", { style: { display: 'flex', gap: 16, alignItems: 'center' }, children: [_jsx(StatusPill, { tone: "info", dot: true, children: "\u63D0\u793A" }), _jsx("span", { style: { fontSize: 13, color: '#475569' }, children: "\u76D1\u63A7\u6570\u636E\u7531 Prometheus \u91C7\u96C6\uFF0CGrafana \u6E32\u67D3\u3002\u5982\u9700\u8D26\u53F7\u6743\u9650\uFF0C\u8054\u7CFB\u9662\u5185 IT\u3002" })] }) })] }));
+}
