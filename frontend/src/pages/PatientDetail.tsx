@@ -9,7 +9,7 @@ import {
 } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useRef, useState, useMemo, useEffect } from 'react';
-import { patients, runsByPatient, agents } from '@/mock';
+import { patients, runsByPatient, agents, currentHospital } from '@/mock';
 import { stageInfo } from '@/mock/agents';
 import { RiskBadge, StatusPill } from '@/components/ui';
 import { HisBox, HisGrid, BlockLine, SectionNav, useSectionSpy } from '@/components/clinical/his';
@@ -294,15 +294,13 @@ export default function PatientDetail() {
     success: allDisplayRuns.filter((r) => r.status === 'success').length,
   };
 
-  // 当用户点击某条任务卡片：如果是 running 状态，打开抽屉；done 打开报告 modal
+  // 点击 AI 生成的报告（无论 running 还是 done），都打开抽屉看 Word 预览
+  // 历史 run（非本次生成）保持卡片展开行为
   const onClickReportCard = (run: PatientAgentRun) => {
-    // 是否是运行中的（id < 0）
     const rr = runningRuns.find((x) => x.id === run.id);
     if (rr) {
-      if (rr.status === 'running') setDrawerRunId(rr.id);
-      else setModalRunId(rr.id);
+      setDrawerRunId(rr.id);
     } else {
-      // 历史 run - 切换展开
       setExpandedRun(expandedRun === run.id ? null : run.id);
     }
   };
@@ -629,7 +627,7 @@ function ReportCard({ run, running, expanded, onClick }: {
 }) {
   const isRunning = running?.status === 'running';
   const sc = isRunning
-    ? { icon: <LoadingOutlined spin />, color: '#2563eb', label: '执行中', tone: 'info' as const }
+    ? { icon: null, color: '#2563eb', label: '执行中', tone: 'info' as const }
     : statusConf[run.status];
   return (
     <div style={{
@@ -648,7 +646,7 @@ function ReportCard({ run, running, expanded, onClick }: {
           display: 'flex', alignItems: 'flex-start', gap: 10,
         }}
       >
-        <span style={{ color: sc.color, fontSize: 16, marginTop: 2, flexShrink: 0 }}>{sc.icon}</span>
+        {sc.icon && <span style={{ color: sc.color, fontSize: 16, marginTop: 2, flexShrink: 0 }}>{sc.icon}</span>}
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a' }}>{run.title}</span>
@@ -1328,6 +1326,7 @@ function WordReportPreview({ run, patient }: { run: RunningRun; patient: any }) 
       reportNo, dateCN,
       patient, agentName: run.agentName, agentCategory: run.agentCategory,
       sections,
+      hospitalName: currentHospital.name,
     });
     const blob = new Blob(['﻿' + html], { type: 'application/msword;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -1355,103 +1354,102 @@ function WordReportPreview({ run, patient }: { run: RunningRun; patient: any }) 
         </Space>
       </div>
 
-      {/* 文档纸张 */}
+      {/* 文档纸张 —— 三页：封面 / 目录 / 正文 */}
       <div style={{ flex: 1, overflowY: 'auto', padding: 24, background: '#e5e7eb' }}>
-        <div style={{
-          width: '100%', maxWidth: 720, margin: '0 auto',
-          background: '#ffffff',
-          boxShadow: '0 2px 12px rgba(15, 23, 42, 0.12)',
-          padding: '56px 64px',
-          fontFamily: '"SimSun", "宋体", "Songti SC", "STSong", serif',
-          color: '#000000',
-          fontSize: '12pt',
-          lineHeight: 1.75,
-        }}>
-          {/* 页眉 */}
+        {/* ============ 第 1 页：封面 ============ */}
+        <PaperPage pageNo={1} hospitalName={currentHospital.name} reportNo={reportNo}>
           <div style={{
-            paddingBottom: 6, marginBottom: 28,
-            borderBottom: '1px solid #000000',
-            display: 'flex', justifyContent: 'space-between',
-            fontSize: '9pt', color: '#000000',
+            display: 'flex', flexDirection: 'column',
+            height: '100%', justifyContent: 'space-between',
           }}>
-            <span>chocwell · 院内 AI 系统</span>
-            <span>报告编号　{reportNo}</span>
-          </div>
-
-          {/* 标题 */}
-          <h1 style={{
-            margin: 0,
-            fontFamily: '"SimHei", "黑体", "Heiti SC", "STHeiti", sans-serif',
-            fontSize: '22pt', fontWeight: 700,
-            textAlign: 'center', letterSpacing: '4px',
-            lineHeight: 1.4,
-          }}>
-            {run.title ?? '药学评估报告'}
-          </h1>
-          <div style={{ textAlign: 'center', fontSize: '11pt', marginTop: 8, marginBottom: 28 }}>
-            （{run.agentCategory} · {run.agentName}）
-          </div>
-
-          {/* 患者信息表 */}
-          <table style={{
-            width: '100%', borderCollapse: 'collapse',
-            fontSize: '11pt', margin: '0 0 28px',
-          }}>
-            <tbody>
-              <tr>
-                <td style={tdLabel}>患者姓名</td><td style={tdVal}>{patient.name}</td>
-                <td style={tdLabel}>性别 / 年龄</td><td style={tdVal}>{patient.gender === 'male' ? '男' : '女'} / {patient.age} 岁</td>
-              </tr>
-              <tr>
-                <td style={tdLabel}>住院号</td><td style={tdVal}>{patient.mrn}</td>
-                <td style={tdLabel}>床位</td><td style={tdVal}>{patient.bedNo}</td>
-              </tr>
-              <tr>
-                <td style={tdLabel}>科室</td><td style={tdVal}>{patient.deptName}</td>
-                <td style={tdLabel}>主治医师</td><td style={tdVal}>{patient.attendingPhysician ?? '—'}</td>
-              </tr>
-              <tr>
-                <td style={tdLabel}>主要诊断</td>
-                <td style={{ ...tdVal }} colSpan={3}>{patient.primaryDiagnosis}</td>
-              </tr>
-            </tbody>
-          </table>
-
-          {/* 目录 */}
-          <h2 style={{
-            margin: '0 0 14px',
-            fontFamily: '"SimHei", "黑体", sans-serif',
-            fontSize: '16pt', fontWeight: 700,
-            textAlign: 'center', letterSpacing: '8px',
-          }}>目　　录</h2>
-          <div style={{ marginBottom: 28, fontSize: '12pt' }}>
-            {sections.map((s, i) => (
-              <div key={i} style={{
-                display: 'flex', alignItems: 'baseline',
-                padding: '2px 0',
+            <div>
+              <h1 style={{
+                margin: '120px 0 0',
+                fontFamily: '"SimHei", "黑体", sans-serif',
+                fontSize: '28pt', fontWeight: 700,
+                textAlign: 'center', letterSpacing: '8px',
+                lineHeight: 1.5,
+              }}>{run.title ?? '药学评估报告'}</h1>
+              <div style={{
+                textAlign: 'center', fontSize: '13pt',
+                marginTop: 16, color: '#000000',
               }}>
-                <span>{cnNum(i + 1)}、{s.title}</span>
-                <span style={{
-                  flex: 1, margin: '0 6px',
-                  borderBottom: '1px dotted #000000',
-                  transform: 'translateY(-3px)',
-                }} />
-                <span>{i + 2}</span>
+                （{run.agentCategory}·{run.agentName}）
               </div>
-            ))}
-          </div>
 
-          {/* 正文 */}
+              <table style={{
+                width: '70%', margin: '80px auto 0',
+                borderCollapse: 'collapse',
+                fontSize: '12pt',
+              }}>
+                <tbody>
+                  <tr>
+                    <td style={tdLabel}>患者姓名</td>
+                    <td style={tdVal}>{patient.name}</td>
+                    <td style={tdLabel}>性别 / 年龄</td>
+                    <td style={tdVal}>{patient.gender === 'male' ? '男' : '女'} / {patient.age} 岁</td>
+                  </tr>
+                  <tr>
+                    <td style={tdLabel}>住院号</td>
+                    <td style={tdVal}>{patient.mrn}</td>
+                    <td style={tdLabel}>床位</td>
+                    <td style={tdVal}>{patient.bedNo}</td>
+                  </tr>
+                  <tr>
+                    <td style={tdLabel}>科室</td>
+                    <td style={tdVal}>{patient.deptName}</td>
+                    <td style={tdLabel}>主治医师</td>
+                    <td style={tdVal}>{patient.attendingPhysician ?? '—'}</td>
+                  </tr>
+                  <tr>
+                    <td style={tdLabel}>主要诊断</td>
+                    <td style={tdVal} colSpan={3}>{patient.primaryDiagnosis}</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div style={{ textAlign: 'center', fontSize: '12pt' }}>
+              <div style={{ marginBottom: 6 }}>{currentHospital.name}</div>
+              <div>{dateCN}</div>
+            </div>
+          </div>
+        </PaperPage>
+
+        {/* ============ 第 2 页：目录 ============ */}
+        <PaperPage pageNo={2} hospitalName={currentHospital.name} reportNo={reportNo}>
+          <h2 style={{
+            margin: '0 0 32px',
+            fontFamily: '"SimHei", "黑体", sans-serif',
+            fontSize: '20pt', fontWeight: 700,
+            textAlign: 'center', letterSpacing: '12px',
+          }}>目　　录</h2>
           {sections.map((s, i) => (
-            <div key={i} style={{ marginBottom: 18 }}>
+            <div key={i} style={{
+              display: 'flex', alignItems: 'baseline',
+              padding: '6px 0', fontSize: '13pt',
+            }}>
+              <span>{cnNum(i + 1)}、{s.title}</span>
+              <span style={{
+                flex: 1, margin: '0 6px',
+                borderBottom: '1px dotted #000000',
+                transform: 'translateY(-3px)',
+              }} />
+              <span style={{ fontFamily: "'JetBrains Mono'" }}>{i + 3}</span>
+            </div>
+          ))}
+        </PaperPage>
+
+        {/* ============ 第 3 页起：正文 ============ */}
+        <PaperPage pageNo={3} hospitalName={currentHospital.name} reportNo={reportNo}>
+          {sections.map((s, i) => (
+            <div key={i} style={{ marginBottom: 20 }}>
               <h2 style={{
                 margin: '0 0 10px',
                 fontFamily: '"SimHei", "黑体", sans-serif',
                 fontSize: '14pt', fontWeight: 700,
                 color: '#000000',
-              }}>
-                {cnNum(i + 1)}、{s.title}
-              </h2>
+              }}>{cnNum(i + 1)}、{s.title}</h2>
               {s.paragraphs.map((p, j) => (
                 p.type === 'list' ? (
                   <ol key={j} style={{ margin: '6px 0', paddingLeft: '2em' }}>
@@ -1472,24 +1470,55 @@ function WordReportPreview({ run, patient }: { run: RunningRun; patient: any }) 
               ))}
             </div>
           ))}
-
-          {/* 落款 */}
-          <div style={{ marginTop: 40, textAlign: 'right', fontSize: '12pt' }}>
-            <div>chocwell · 院内 AI 系统</div>
+          <div style={{ marginTop: 60, textAlign: 'right', fontSize: '12pt' }}>
+            <div>{currentHospital.name}</div>
             <div style={{ marginTop: 6 }}>{dateCN}</div>
           </div>
+        </PaperPage>
+      </div>
+    </div>
+  );
+}
 
-          {/* 页脚 */}
-          <div style={{
-            marginTop: 36, paddingTop: 6,
-            borderTop: '1px solid #000000',
-            display: 'flex', justifyContent: 'space-between',
-            fontSize: '9pt',
-          }}>
-            <span>本报告由 AI 自动生成，仅供药师审核参考</span>
-            <span>— 1 —</span>
-          </div>
-        </div>
+/* 模拟一页 A4 纸的容器 */
+function PaperPage({ pageNo, hospitalName, reportNo, children }: {
+  pageNo: number;
+  hospitalName: string;
+  reportNo: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div style={{
+      width: '100%', maxWidth: 720, margin: '0 auto 24px',
+      background: '#ffffff',
+      boxShadow: '0 2px 12px rgba(15, 23, 42, 0.12)',
+      padding: '56px 64px',
+      minHeight: 920,  // 接近 A4 比例
+      fontFamily: '"SimSun", "宋体", "Songti SC", "STSong", serif',
+      color: '#000000',
+      fontSize: '12pt',
+      lineHeight: 1.75,
+      position: 'relative',
+      display: 'flex', flexDirection: 'column',
+    }}>
+      <div style={{
+        paddingBottom: 6, marginBottom: 24,
+        borderBottom: '1px solid #000000',
+        display: 'flex', justifyContent: 'space-between',
+        fontSize: '9pt',
+      }}>
+        <span>{hospitalName}</span>
+        <span>报告编号　{reportNo}</span>
+      </div>
+      <div style={{ flex: 1 }}>{children}</div>
+      <div style={{
+        marginTop: 28, paddingTop: 6,
+        borderTop: '1px solid #000000',
+        display: 'flex', justifyContent: 'space-between',
+        fontSize: '9pt',
+      }}>
+        <span>本报告由 AI 自动生成，仅供药师审核参考</span>
+        <span>— {pageNo} —</span>
       </div>
     </div>
   );
@@ -1564,17 +1593,18 @@ function parseReportSections(text: string) {
   return sections;
 }
 
-/* 生成 Word 兼容的 HTML 字符串 */
-function buildWordHtml({ title, reportNo, dateCN, patient, agentName, agentCategory, sections }: {
+/* 生成 Word 兼容的 HTML 字符串（标题页、目录页、正文页分页）*/
+function buildWordHtml({ title, reportNo, dateCN, patient, agentName, agentCategory, sections, hospitalName }: {
   title: string; reportNo: string; dateCN: string;
   patient: any; agentName: string; agentCategory: string;
   sections: ReturnType<typeof parseReportSections>;
+  hospitalName: string;
 }) {
   const tocItems = sections.map((s, i) => `
-    <p class="toc-item">
+    <p class="MsoToc1 toc-item">
       <span>${cnNum(i + 1)}、${escapeHtml(s.title)}</span>
       <span class="toc-leader"></span>
-      <span>${i + 2}</span>
+      <span>${i + 3}</span>
     </p>`).join('');
 
   const body = sections.map((s, i) => {
@@ -1587,8 +1617,11 @@ function buildWordHtml({ title, reportNo, dateCN, patient, agentName, agentCateg
       }
       return `<p>${escapeHtml(p.text)}</p>`;
     }).join('');
-    return `<h2>${cnNum(i + 1)}、${escapeHtml(s.title)}</h2>${ps}`;
+    return `<h2 class="MsoHeading1">${cnNum(i + 1)}、${escapeHtml(s.title)}</h2>${ps}`;
   }).join('');
+
+  // Word 强制分页：page-break-before / mso-special-character
+  const pageBreak = `<br clear=all style='mso-special-character:line-break;page-break-before:always' />`;
 
   return `<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office"
@@ -1598,24 +1631,24 @@ function buildWordHtml({ title, reportNo, dateCN, patient, agentName, agentCateg
 <meta charset="UTF-8">
 <title>${escapeHtml(title)}</title>
 <style>
-  @page { size: A4; margin: 2.54cm 2cm; mso-header: h1; mso-footer: f1; mso-page-numbers: 1 1 1; }
+  @page { size: A4; margin: 2.54cm 2cm; }
   body { font-family: "SimSun", "宋体", serif; font-size: 12pt; line-height: 1.75; color: #000; }
-  h1 { font-family: "SimHei", "黑体", sans-serif; font-size: 22pt; font-weight: bold; text-align: center; letter-spacing: 4pt; margin: 0 0 12pt; }
-  h2 { font-family: "SimHei", "黑体", sans-serif; font-size: 14pt; font-weight: bold; margin: 18pt 0 10pt; }
-  h3 { font-family: "SimSun", "宋体", serif; font-size: 12pt; font-weight: bold; margin: 10pt 0 4pt; }
+  h1 { font-family: "SimHei", "黑体", sans-serif; font-size: 28pt; font-weight: bold; text-align: center; letter-spacing: 8pt; margin: 0 0 16pt; }
+  h2.MsoHeading1 { font-family: "SimHei", "黑体", sans-serif; font-size: 14pt; font-weight: bold; margin: 18pt 0 10pt; mso-outline-level: 1; }
+  h3 { font-family: "SimSun", "宋体", serif; font-size: 12pt; font-weight: bold; margin: 10pt 0 4pt; mso-outline-level: 2; }
   p  { margin: 6pt 0; text-indent: 2em; text-align: justify; }
   ol { margin: 6pt 0 6pt 2em; }
   li { margin-bottom: 4pt; }
-  table { width: 100%; border-collapse: collapse; margin: 0 0 14pt; }
-  td { border: 1px solid #000; padding: 6pt 10pt; font-size: 11pt; }
-  .tdLabel { background: #f4f4f5; width: 18%; font-weight: bold; }
-  .subtitle { text-align: center; font-size: 11pt; margin: 0 0 18pt; }
-  .toc-title { font-family: "SimHei", sans-serif; font-size: 16pt; font-weight: bold; text-align: center; letter-spacing: 8pt; margin: 18pt 0 12pt; }
-  .toc-item { display: flex; text-indent: 0; margin: 2pt 0; }
+  table { width: 70%; border-collapse: collapse; margin: 80pt auto 0; }
+  td { border: 1px solid #000; padding: 6pt 10pt; font-size: 12pt; }
+  .tdLabel { background: #f4f4f5; width: 22%; font-weight: bold; }
+  .subtitle { text-align: center; font-size: 13pt; margin: 0 0 18pt; }
+  .toc-title { font-family: "SimHei", sans-serif; font-size: 20pt; font-weight: bold; text-align: center; letter-spacing: 12pt; margin: 0 0 32pt; }
+  .toc-item { display: flex; text-indent: 0; margin: 6pt 0; font-size: 13pt; }
   .toc-leader { flex: 1; border-bottom: 1px dotted #000; margin: 0 6pt; transform: translateY(-3pt); }
   .sign { margin-top: 30pt; text-align: right; }
-  .header-rule { padding-bottom: 4pt; margin-bottom: 22pt; border-bottom: 1px solid #000; display: flex; justify-content: space-between; font-size: 9pt; }
-  .footer-rule { margin-top: 28pt; padding-top: 4pt; border-top: 1px solid #000; display: flex; justify-content: space-between; font-size: 9pt; }
+  .cover-title { margin-top: 120pt; }
+  .cover-sign  { margin-top: 200pt; text-align: center; font-size: 12pt; }
 </style>
 <!--[if gte mso 9]><xml>
 <w:WordDocument>
@@ -1626,14 +1659,10 @@ function buildWordHtml({ title, reportNo, dateCN, patient, agentName, agentCateg
 </xml><![endif]-->
 </head>
 <body>
-<div class="header-rule">
-  <span>chocwell · 院内 AI 系统</span>
-  <span>报告编号　${escapeHtml(reportNo)}</span>
-</div>
 
-<h1>${escapeHtml(title)}</h1>
+<!-- ============ 第 1 页：封面 ============ -->
+<h1 class="cover-title">${escapeHtml(title)}</h1>
 <p class="subtitle">（${escapeHtml(agentCategory)} · ${escapeHtml(agentName)}）</p>
-
 <table>
   <tr>
     <td class="tdLabel">患者姓名</td><td>${escapeHtml(patient.name)}</td>
@@ -1651,21 +1680,25 @@ function buildWordHtml({ title, reportNo, dateCN, patient, agentName, agentCateg
     <td class="tdLabel">主要诊断</td><td colspan="3">${escapeHtml(patient.primaryDiagnosis)}</td>
   </tr>
 </table>
+<p class="cover-sign">${escapeHtml(hospitalName)}</p>
+<p class="cover-sign" style="margin-top:6pt;">${escapeHtml(dateCN)}</p>
 
+${pageBreak}
+
+<!-- ============ 第 2 页：目录（Word TOC 字段）============ -->
 <p class="toc-title">目　　录</p>
 <!--[if supportFields]><span style='mso-element:field-begin'></span><span> TOC \\o "1-3" \\h \\z \\u </span><span style='mso-element:field-separator'></span><![endif]-->
 ${tocItems}
 <!--[if supportFields]><span style='mso-element:field-end'></span><![endif]-->
 
+${pageBreak}
+
+<!-- ============ 第 3 页起：正文 ============ -->
 ${body}
 
-<p class="sign">chocwell · 院内 AI 系统</p>
+<p class="sign">${escapeHtml(hospitalName)}</p>
 <p class="sign">${escapeHtml(dateCN)}</p>
 
-<div class="footer-rule">
-  <span>本报告由 AI 自动生成，仅供药师审核参考</span>
-  <span>— 1 —</span>
-</div>
 </body>
 </html>`;
 }
