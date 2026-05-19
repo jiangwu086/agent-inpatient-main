@@ -301,11 +301,9 @@ export default function PatientDetail() {
     });
   }, [runningRuns, allRuns, patient.id, decisions]);
 
-  // 按 Tab 过滤
-  const filteredRuns = allDisplayRuns.filter((r) => {
-    if (statusTab === 'all') return true;
-    return r.status === statusTab;
-  });
+  // 注意: 上半「待审任务」用 allDisplayRuns 全量，下半「AI 报告记录」内部按 statusTab 过滤
+  // 这样切换下半的 tab 时上半不会跟着变
+  const filteredRuns = allDisplayRuns;
 
   const counts = {
     all: allDisplayRuns.length,
