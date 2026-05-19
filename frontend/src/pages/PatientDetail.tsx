@@ -886,29 +886,41 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
     return { day: i + 1, date: dateStr, label: `${d.getMonth() + 1}/${d.getDate()}` };
   });
 
+  // 单日 D# 与 区间 互斥
   const [selectedDay, setSelectedDay] = useState<'all' | number>('all');
-  const dayDate = selectedDay !== 'all' ? days[selectedDay - 1]?.date : null;
+  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
 
-  // 按日期过滤辅助函数
-  const onDay = (iso?: string) => {
-    if (!iso || !dayDate) return false;
-    return iso.startsWith(dayDate);
+  // 计算当前过滤的日期范围 [from, to]（YYYY-MM-DD 字符串）
+  const filterRange: [string, string] | null = (() => {
+    if (dateRange) return [dateRange[0].format('YYYY-MM-DD'), dateRange[1].format('YYYY-MM-DD')];
+    if (selectedDay !== 'all') {
+      const d = days[selectedDay - 1]?.date;
+      return d ? [d, d] : null;
+    }
+    return null;
+  })();
+
+  // 在范围内
+  const inRange = (iso?: string) => {
+    if (!iso || !filterRange) return false;
+    const d = iso.slice(0, 10);
+    return d >= filterRange[0] && d <= filterRange[1];
   };
 
   // 过滤时变化的"动态数据"
-  const filteredMeds = selectedDay === 'all'
+  const filteredMeds = !filterRange
     ? (patient.medications ?? []).filter((m: any) => !m.stoppedAt)
     : (patient.medications ?? []).filter((m: any) => {
         const started = m.startedAt?.slice(0, 10);
         const stopped = m.stoppedAt?.slice(0, 10);
-        // 当天有效：开始 <= dayDate <= stop (或仍在用)
-        return started <= dayDate! && (!stopped || stopped >= dayDate!);
+        // 在范围内有重叠：started <= to 且 (无 stop 或 stopped >= from)
+        return started <= filterRange[1] && (!stopped || stopped >= filterRange[0]);
       });
-  const filteredLabs   = selectedDay === 'all' ? (patient.labResults ?? []) : (patient.labResults ?? []).filter((p: any) => onDay(p.measuredAt));
-  const filteredMicro  = selectedDay === 'all' ? (patient.microbiology ?? []) : (patient.microbiology ?? []).filter((m: any) => onDay(m.collectedAt));
-  const filteredImaging = selectedDay === 'all' ? (patient.imagings ?? []) : (patient.imagings ?? []).filter((img: any) => onDay(img.examinedAt));
-  const filteredNotes  = selectedDay === 'all' ? (patient.progressNotes ?? []) : (patient.progressNotes ?? []).filter((n: any) => n.date === dayDate);
-  const filteredIO     = selectedDay === 'all' ? (patient.intakeOutput ?? []) : (patient.intakeOutput ?? []).filter((io: any) => io.date === dayDate);
+  const filteredLabs    = !filterRange ? (patient.labResults ?? [])   : (patient.labResults ?? []).filter((p: any) => inRange(p.measuredAt));
+  const filteredMicro   = !filterRange ? (patient.microbiology ?? []) : (patient.microbiology ?? []).filter((m: any) => inRange(m.collectedAt));
+  const filteredImaging = !filterRange ? (patient.imagings ?? [])     : (patient.imagings ?? []).filter((img: any) => inRange(img.examinedAt));
+  const filteredNotes   = !filterRange ? (patient.progressNotes ?? []) : (patient.progressNotes ?? []).filter((n: any) => inRange(n.date));
+  const filteredIO      = !filterRange ? (patient.intakeOutput ?? [])  : (patient.intakeOutput ?? []).filter((io: any) => inRange(io.date));
 
   return (
     <div ref={scrollRef as any} style={{
@@ -916,13 +928,15 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
       padding: '10px 14px 60vh 14px',  // bottom padding 让最后几节也能滚到顶部
       scrollbarGutter: 'stable',
     }}>
-      {/* 住院时间轴 —— 默认显示最近 7 天 + DatePicker 选历史日期 */}
+      {/* 住院时间轴 —— 左侧 D# chips（最近 7 天），右侧区间选择器（最长 1 年）*/}
       <DateTimeline
         days={days}
         selectedDay={selectedDay}
-        setSelectedDay={setSelectedDay}
+        setSelectedDay={(v) => { setSelectedDay(v); setDateRange(null); }}
         admissionDate={admissionDate}
         totalDays={totalDays}
+        dateRange={dateRange}
+        setDateRange={(r) => { setDateRange(r); setSelectedDay('all'); }}
       />
 
       <HisBox id="sec-basic" source="HIS" title="病案首页 / 入院信息">
@@ -1001,9 +1015,9 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
 
       {filteredMeds.length > 0 && (
         <HisBox id="sec-meds" source="HIS" title={
-          selectedDay === 'all'
+          !filterRange
             ? `当前医嘱（${filteredMeds.length}）`
-            : `D${selectedDay} 在用医嘱（${filteredMeds.length}）`
+            : `区间在用医嘱（${filteredMeds.length}）`
         }>
           <table className="his-table">
             <thead><tr><th style={{ width: 110 }}>药品</th><th style={{ width: 60 }}>剂量</th><th style={{ width: 50 }}>频次</th><th style={{ width: 60 }}>途径</th><th style={{ width: 80 }}>起始</th><th>目的</th></tr></thead>
@@ -1100,7 +1114,7 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
       )}
 
       {filteredIO.length > 0 && (
-        <HisBox id="sec-io" source="护理" title={selectedDay === 'all' ? '近期出入量' : `D${selectedDay} 出入量`}>
+        <HisBox id="sec-io" source="护理" title={!filterRange ? '近期出入量' : '区间出入量'}>
           <table className="his-table">
             <thead><tr><th style={{ width: 90 }}>日期</th><th>入量</th><th>出量</th><th>尿量</th><th>平衡</th></tr></thead>
             <tbody>
@@ -1661,16 +1675,17 @@ function cnNum(n: number) {
   return ['一','二','三','四','五','六','七','八','九','十'][n - 1] ?? String(n);
 }
 
-/* 住院日时间轴：默认最近 7 天 + DatePicker 选历史 */
-function DateTimeline({ days, selectedDay, setSelectedDay, admissionDate, totalDays }: {
+/* 住院日时间轴：左 D# chips（最近 7 天）/ 右 RangePicker（最长 1 年）*/
+function DateTimeline({ days, selectedDay, setSelectedDay, admissionDate, totalDays, dateRange, setDateRange }: {
   days: { day: number; date: string; label: string }[];
   selectedDay: 'all' | number;
   setSelectedDay: (v: 'all' | number) => void;
   admissionDate: Date;
   totalDays: number;
+  dateRange: [Dayjs, Dayjs] | null;
+  setDateRange: (r: [Dayjs, Dayjs] | null) => void;
 }) {
-  const SHOW = 7;  // 默认展示窗口
-  // 如果总天数 ≤ 7 或选中在最近 7 天内，显示最近 7 天；否则以选中日为中心展示
+  const SHOW = 7;
   let windowStart = Math.max(0, totalDays - SHOW);
   if (typeof selectedDay === 'number' && selectedDay - 1 < windowStart) {
     windowStart = Math.max(0, selectedDay - 4);
@@ -1678,26 +1693,25 @@ function DateTimeline({ days, selectedDay, setSelectedDay, admissionDate, totalD
   const visibleDays = days.slice(windowStart, windowStart + SHOW);
   const hasMoreBefore = windowStart > 0;
 
-  // 限制 DatePicker 的可选范围
-  const minDate = dayjs(admissionDate);
-  const maxDate = dayjs(admissionDate).add(totalDays - 1, 'day');
-  const selectedDateValue: Dayjs | null = typeof selectedDay === 'number'
-    ? dayjs(days[selectedDay - 1].date)
-    : null;
+  // RangePicker 最长 1 年回溯；最远到 1 年前的今天；最晚到入院日 + 总天数
+  const today = dayjs();
+  const maxBack = today.subtract(1, 'year');
+  const maxForward = dayjs(admissionDate).add(totalDays - 1, 'day');
+  const [hoverStart, setHoverStart] = useState<Dayjs | null>(null);
 
   return (
     <div style={{
       marginBottom: 10,
       display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap',
     }}>
+      {/* 左侧：D# chips */}
       <button
         onClick={() => setSelectedDay('all')}
-        style={dayChip(selectedDay === 'all')}
+        style={dayChip(selectedDay === 'all' && !dateRange)}
       >全部</button>
 
-      {/* 早于窗口的日期入口（仅长住院时显示）*/}
       {hasMoreBefore && (
-        <Tooltip title={`早于 D${windowStart + 1}（${visibleDays[0].label}）的日期请用右侧日期选择器`}>
+        <Tooltip title={`早于 D${windowStart + 1} 的日期请用右侧区间选择器`}>
           <button style={{ ...dayChip(false), color: '#71717a', cursor: 'help' }}>
             …D{windowStart} 之前
           </button>
@@ -1715,25 +1729,43 @@ function DateTimeline({ days, selectedDay, setSelectedDay, admissionDate, totalD
         </button>
       ))}
 
-      <DatePicker
-        size="small"
-        placeholder="选具体日期"
-        value={selectedDateValue}
-        format="YYYY-MM-DD"
-        disabledDate={(current) => current && (current.isBefore(minDate, 'day') || current.isAfter(maxDate, 'day'))}
-        onChange={(d) => {
-          if (!d) { setSelectedDay('all'); return; }
-          const dayNum = d.diff(minDate, 'day') + 1;
-          if (dayNum >= 1 && dayNum <= totalDays) setSelectedDay(dayNum);
-        }}
-        style={{ marginLeft: 4 }}
-      />
-
-      {selectedDay !== 'all' && (
-        <span style={{ marginLeft: 4, fontSize: 11, color: '#71717a' }}>
-          选中 <strong style={{ color: '#0f172a', fontFamily: "'JetBrains Mono'" }}>{days[selectedDay - 1]?.date}</strong>
-        </span>
-      )}
+      {/* 右侧：RangePicker（推到最右）*/}
+      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+        {dateRange && (
+          <span style={{ fontSize: 11, color: '#71717a' }}>
+            区间 <strong style={{ color: '#0f172a', fontFamily: "'JetBrains Mono'" }}>
+              {dateRange[1].diff(dateRange[0], 'day') + 1}
+            </strong> 天
+          </span>
+        )}
+        <DatePicker.RangePicker
+          size="small"
+          value={dateRange ?? undefined}
+          format="YYYY-MM-DD"
+          placeholder={['起始日', '结束日']}
+          disabledDate={(current) => {
+            if (!current) return false;
+            // 1) 不能早于一年前 / 晚于住院结束日
+            if (current.isBefore(maxBack, 'day') || current.isAfter(maxForward, 'day')) return true;
+            // 2) 选中起始日后限制范围最长 1 年
+            if (hoverStart) {
+              const diff = Math.abs(current.diff(hoverStart, 'day'));
+              if (diff > 365) return true;
+            }
+            return false;
+          }}
+          onCalendarChange={(dates) => {
+            // 第一段选完时记录 hoverStart 限制第二段范围
+            if (dates && dates[0] && !dates[1]) setHoverStart(dates[0]);
+            else setHoverStart(null);
+          }}
+          onChange={(r) => {
+            if (!r || !r[0] || !r[1]) { setDateRange(null); return; }
+            setDateRange([r[0], r[1]]);
+          }}
+          style={{ width: 240 }}
+        />
+      </div>
     </div>
   );
 }
