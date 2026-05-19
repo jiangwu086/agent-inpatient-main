@@ -100,6 +100,9 @@ export function AppHeader() {
       style={{
         padding: '0 20px',
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        boxShadow: '0 6px 20px -10px rgba(15, 23, 42, 0.10), 0 1px 0 rgba(15, 23, 42, 0.02)',
+        position: 'relative',
+        zIndex: 10,
       }}
     >
       {/* Left - Logo */}
