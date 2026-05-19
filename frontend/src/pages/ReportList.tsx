@@ -331,10 +331,11 @@ export default function ReportList() {
         <Surface padding={0}>
           <Table
             dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+            scroll={{ x: 'max-content' }}
             onRow={(r) => ({ onClick: () => navigate(`/reports/${r.id}`), style: { cursor: 'pointer' } })}
             columns={[
               {
-                title: '编号', dataIndex: 'reportNo', width: 130,
+                title: '编号', dataIndex: 'reportNo', width: 130, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }),
                 render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb', fontWeight: 600 }}>{v}</code>,
               },
               {
@@ -354,24 +355,24 @@ export default function ReportList() {
                 ),
               },
               {
-                title: '类型', dataIndex: 'type', width: 100,
+                title: '类型', dataIndex: 'type', width: 100, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }),
                 render: (t: ReportItem['type']) => <StatusPill tone={typeConf[t].tone}>{typeConf[t].label}</StatusPill>,
               },
-              { title: '智能体', dataIndex: 'agentName', width: 140 },
+              { title: '智能体', dataIndex: 'agentName', width: 140, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }) },
               {
-                title: '目标', width: 150,
+                title: '目标', width: 150, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }),
                 render: (_, r: ReportItem) =>
                   r.patientName ? <StatusPill tone="neutral">{r.patientName}</StatusPill>
                     : r.cohortName ? <StatusPill tone="info">{r.cohortName}</StatusPill>
                     : <span style={{ color: '#cbd5e1' }}>—</span>,
               },
-              { title: '创建人', dataIndex: 'creatorName', width: 80 },
+              { title: '创建人', dataIndex: 'creatorName', width: 80, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }) },
               {
-                title: '状态', dataIndex: 'status', width: 90,
+                title: '状态', dataIndex: 'status', width: 90, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }),
                 render: (s: ReportItem['status']) => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill>,
               },
               {
-                title: '阅读', width: 70,
+                title: '阅读', width: 70, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }),
                 render: (_, r: ReportItem) => (
                   <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>
                     <EyeOutlined style={{ marginRight: 4 }} />{r.viewCount ?? 0}
@@ -379,7 +380,7 @@ export default function ReportList() {
                 ),
               },
               {
-                title: '时间', width: 110,
+                title: '时间', width: 110, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }),
                 render: (_, r: ReportItem) => (
                   <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>
                     {fmt(r.publishedAt ?? r.createdAt)}
@@ -387,7 +388,7 @@ export default function ReportList() {
                 ),
               },
               {
-                title: '操作', width: 220, align: 'right' as const,
+                title: '操作', width: 220, align: 'right' as const, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }),
                 render: (_, r) => <ActionButtons r={r} navigate={navigate} onAction={onAction} />,
               },
             ]}

@@ -6,6 +6,7 @@ import {
   ReloadOutlined, DeleteOutlined, RightOutlined,
 } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useHideChromeOnMount } from '@/stores/ui';
 import { useState } from 'react';
 import { cohorts, cohortAgentRuns } from '@/mock/cohorts';
 import { patients } from '@/mock';
@@ -61,6 +62,7 @@ function pseudoMatch(cohortId: number): Patient[] {
 }
 
 export default function CohortDetail() {
+  useHideChromeOnMount();
   const { id } = useParams();
   const navigate = useNavigate();
   const cohortId = Number(id);
@@ -74,7 +76,7 @@ export default function CohortDetail() {
 
   return (
     <div style={{
-      margin: -24, height: 'calc(100vh - 52px)',
+      margin: -24, height: '100vh',
       display: 'flex', flexDirection: 'column',
       background: '#ffffff',
     }}>

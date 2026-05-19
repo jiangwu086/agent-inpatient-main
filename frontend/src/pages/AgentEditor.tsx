@@ -1,6 +1,7 @@
 import { Tabs, Form, Input, Select, Slider, Checkbox, InputNumber, Space, Button, Tag } from 'antd';
 import { ArrowLeftOutlined, SaveOutlined, ExperimentOutlined, RocketOutlined, RollbackOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useHideChromeOnMount } from '@/stores/ui';
 import { agents } from '@/mock';
 import { stageInfo } from '@/mock/agents';
 import { Surface, PageTitle, StatusPill, Section, KeyValue, HR } from '@/components/ui';
@@ -15,6 +16,7 @@ const versions = [
 ];
 
 export default function AgentEditor() {
+  useHideChromeOnMount();
   const { id } = useParams();
   const navigate = useNavigate();
   const agent = agents.find((a) => String(a.id) === id) ?? agents[0];

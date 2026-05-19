@@ -11,7 +11,7 @@ import {
 import { useNavigate, useParams } from 'react-router-dom';
 import { useRef, useState, useMemo, useEffect } from 'react';
 import { patients, runsByPatient, agents, currentHospital } from '@/mock';
-import { useUiStore } from '@/stores/ui';
+import { useHideChromeOnMount } from '@/stores/ui';
 import { stageInfo } from '@/mock/agents';
 import { RiskBadge, StatusPill } from '@/components/ui';
 import { HisBox, HisGrid, BlockLine, SectionNav, useSectionSpy } from '@/components/clinical/his';
@@ -201,11 +201,7 @@ export default function PatientDetail() {
   const intervalsRef = useRef<Record<number, ReturnType<typeof setInterval>>>({});
 
   // 进入详情页时隐藏顶部 AppHeader，离开还原
-  const setChromeHidden = useUiStore((s) => s.setChromeHidden);
-  useEffect(() => {
-    setChromeHidden(true);
-    return () => setChromeHidden(false);
-  }, [setChromeHidden]);
+  useHideChromeOnMount();
 
   // 药师决策记录：runId → 决策详情。当决策发生时，对应报告状态会更新
   const [decisions, setDecisions] = useState<Record<number, { action: 'approve' | 'revise' | 'reject'; at: string; by: string; reason?: string }>>({});

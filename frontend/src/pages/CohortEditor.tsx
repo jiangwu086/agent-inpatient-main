@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useHideChromeOnMount } from '@/stores/ui';
 import {
   Button, Input, InputNumber, Radio, Select, Space, Tooltip,
 } from 'antd';
@@ -136,6 +137,7 @@ function pseudoMatch(rule: CohortRule, all: Patient[]): Patient[] {
 
 // ─── 主组件 ──────────────────────────────────────────────
 export default function CohortEditor() {
+  useHideChromeOnMount();
   const navigate = useNavigate();
   const { id } = useParams<{ id?: string }>();
   const isEdit = !!id && id !== 'new';
@@ -225,7 +227,7 @@ export default function CohortEditor() {
   // ─── Render ───────────────────────────────────────────
   return (
     <div style={{
-      margin: -24, height: 'calc(100vh - 52px)',
+      margin: -24, height: '100vh',
       display: 'flex', flexDirection: 'column',
       background: '#ffffff',
     }}>

@@ -6,6 +6,7 @@ import {
   DatabaseOutlined, RobotOutlined, EyeOutlined,
 } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useHideChromeOnMount } from '@/stores/ui';
 import { reports, currentHospital } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
 import type { ReportItem, ReportSectionContent, ReportAuditEvent } from '@/types';
@@ -60,6 +61,7 @@ function escapeHtml(s: string) {
 // ---------- main ----------
 
 export default function ReportDetail() {
+  useHideChromeOnMount();
   const { id } = useParams();
   const navigate = useNavigate();
   const report = reports.find((r) => r.id === Number(id)) ?? reports[0];

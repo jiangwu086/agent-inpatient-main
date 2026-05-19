@@ -6,6 +6,7 @@ import {
   CloseCircleFilled, SwapOutlined, BulbOutlined,
 } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useHideChromeOnMount } from '@/stores/ui';
 import { useState, useEffect } from 'react';
 import { prescriptionReviews, patients } from '@/mock';
 import { RiskBadge, StatusPill, Surface, KeyValue } from '@/components/ui';
@@ -23,6 +24,7 @@ const riskJudgment = (level: 'high' | 'medium' | 'low' | 'normal') => {
 type Decision = 'approve' | 'amend' | 'reject';
 
 export default function PrescriptionDetail() {
+  useHideChromeOnMount();
   const { id } = useParams();
   const navigate = useNavigate();
   const review = prescriptionReviews.find((r) => r.id === Number(id)) ?? prescriptionReviews[0];

@@ -2,6 +2,7 @@
 import { Table, Space, Button, Select } from 'antd';
 import { ArrowLeftOutlined, ExportOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
+import { useHideChromeOnMount } from '@/stores/ui';
 import { agents } from '@/mock';
 import { Surface, PageTitle, StatusPill, Metric } from '@/components/ui';
 
@@ -15,6 +16,7 @@ const executions = [
 ];
 
 export default function AgentExecutionHistory() {
+  useHideChromeOnMount();
   const { id } = useParams();
   const navigate = useNavigate();
   const agent = agents.find((a) => String(a.id) === id) ?? agents[0];
