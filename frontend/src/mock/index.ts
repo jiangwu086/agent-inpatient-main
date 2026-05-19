@@ -6,3 +6,5 @@ export * from './agents';
 export * from './connectors';
 export * from './audit';
 export * from './dashboard';
+export * from './workbench';
+export * from './patient-executions';

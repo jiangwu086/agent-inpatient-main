@@ -1,0 +1,260 @@
+/* ============================================================
+   全局视觉系统 - "refined editorial" for medical B-end
+   字体：IBM Plex Sans (拉丁) + IBM Plex Sans SC (中文) + JetBrains Mono (代码/数据)
+   配色：zinc/slate 灰阶 + emerald accent，避免 AntD 默认蓝
+   ============================================================ */
+
+:root {
+  /* Color tokens - 不直接覆盖 AntD，只用于 CSS 自定义元素 */
+  --color-bg:         #fafaf9;
+  --color-bg-elevated: #ffffff;
+  --color-text:       #0f172a;
+  --color-text-muted: #64748b;
+  --color-text-subtle: #94a3b8;
+  --color-border:     #e2e8f0;
+  --color-border-strong: #cbd5e1;
+  --color-accent:     #0f766e;     /* teal-700 - 医疗专业感 */
+  --color-accent-soft: #ccfbf1;
+  --color-danger:     #b91c1c;
+  --color-warning:    #b45309;
+  --color-success:    #15803d;
+
+  /* Spacing scale (4/8/12/16/24/32/48) */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+
+  /* Radius */
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+
+  /* Elevation - 极薄阴影避免"网页感" */
+  --shadow-sm: 0 1px 0 rgba(15, 23, 42, 0.04), 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-md: 0 4px 8px rgba(15, 23, 42, 0.04), 0 2px 4px rgba(15, 23, 42, 0.04);
+  --shadow-lg: 0 12px 24px rgba(15, 23, 42, 0.06), 0 4px 8px rgba(15, 23, 42, 0.04);
+
+  /* Motion - 100~250ms 紧凑过渡 */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --duration-fast: 120ms;
+  --duration-base: 180ms;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  font-family: 'IBM Plex Sans SC', 'IBM Plex Sans', -apple-system, BlinkMacSystemFont,
+               'Segoe UI', 'Helvetica Neue', sans-serif;
+  font-feature-settings: 'cv11', 'ss01';
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+  background: var(--color-bg);
+  color: var(--color-text);
+  font-size: 13px;
+  line-height: 1.55;
+}
+
+/* 数据 / 代码 字体 */
+code, pre, .mono,
+.ant-tag.mono,
+.tabular-nums {
+  font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, Consolas, monospace !important;
+  font-feature-settings: 'tnum' on, 'lnum' on;
+  font-variant-numeric: tabular-nums;
+}
+
+/* AntD 全局 - 让数字表格用 tabular-nums，对齐更整齐 */
+.ant-table-cell, .ant-statistic-content-value, .ant-progress-text {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================
+   AntD 全局微调 - 不破坏组件，只让其更"克制精致"
+   ============================================================ */
+
+/* 卡片 - 更薄的阴影 + 更紧凑的 padding */
+.ant-card {
+  box-shadow: var(--shadow-sm) !important;
+  border-color: var(--color-border) !important;
+  transition: box-shadow var(--duration-base) var(--ease-out),
+              transform var(--duration-base) var(--ease-out);
+}
+.ant-card.ant-card-hoverable:hover {
+  box-shadow: var(--shadow-md) !important;
+  transform: translateY(-1px);
+}
+.ant-card-head {
+  border-bottom-color: var(--color-border) !important;
+  min-height: 44px !important;
+}
+.ant-card-head-title {
+  font-weight: 600 !important;
+  font-size: 14px !important;
+  letter-spacing: -0.01em;
+}
+
+/* 按钮 - 更克制的样式 */
+.ant-btn {
+  font-weight: 500 !important;
+  letter-spacing: -0.005em;
+  transition: all var(--duration-fast) var(--ease-out) !important;
+}
+.ant-btn-primary {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08) !important;
+}
+.ant-btn:not(:disabled):hover {
+  transform: translateY(-0.5px);
+}
+
+/* 表格 - 行间高度+悬浮强化 */
+.ant-table {
+  font-size: 13px !important;
+}
+.ant-table-thead > tr > th {
+  background: #f8fafc !important;
+  color: var(--color-text-muted) !important;
+  font-weight: 500 !important;
+  font-size: 12px !important;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+}
+.ant-table-tbody > tr {
+  transition: background var(--duration-fast) var(--ease-out);
+}
+.ant-table-tbody > tr:hover > td {
+  background: #f8fafc !important;
+}
+
+/* Tag - 圆角更柔和 + 更精致 padding */
+.ant-tag {
+  border-radius: var(--radius-sm) !important;
+  font-weight: 500 !important;
+  font-size: 11px !important;
+  padding: 0 6px !important;
+  line-height: 18px !important;
+}
+
+/* Progress 高度 */
+.ant-progress-line {
+  font-size: 11px !important;
+}
+.ant-progress-bg {
+  transition: width 400ms var(--ease-out) !important;
+}
+
+/* Tabs - 更细的下划线 + 更紧凑 */
+.ant-tabs-tab {
+  font-weight: 500 !important;
+  padding: 10px 4px !important;
+  font-size: 13px !important;
+}
+.ant-tabs-tab + .ant-tabs-tab {
+  margin-left: 24px !important;
+}
+.ant-tabs-ink-bar {
+  height: 2px !important;
+}
+
+/* Layout 顶栏 - 更深的边界 */
+.ant-layout-header {
+  border-bottom: 1px solid var(--color-border) !important;
+  box-shadow: none !important;
+}
+
+/* 侧栏 menu */
+.ant-menu-dark {
+  background: #0f172a !important;
+}
+.ant-menu-dark .ant-menu-sub {
+  background: #020617 !important;
+}
+.ant-menu-item-selected {
+  background: rgba(15, 118, 110, 0.18) !important;
+  font-weight: 500;
+}
+
+/* Descriptions */
+.ant-descriptions-item-label {
+  color: var(--color-text-muted) !important;
+  font-weight: 500 !important;
+}
+
+/* Input / Select - 更精致边界 */
+.ant-input, .ant-select-selector {
+  transition: all var(--duration-fast) var(--ease-out) !important;
+}
+
+/* Statistic 数字 - 用稍微小一点更紧凑 */
+.ant-statistic-title {
+  font-size: 12px !important;
+  color: var(--color-text-muted) !important;
+  font-weight: 500 !important;
+  letter-spacing: 0.01em;
+}
+
+/* Typography */
+h1.ant-typography, .ant-typography h1 { font-weight: 600; letter-spacing: -0.02em; }
+h2.ant-typography, .ant-typography h2 { font-weight: 600; letter-spacing: -0.015em; }
+h3.ant-typography, .ant-typography h3 { font-weight: 600; letter-spacing: -0.01em; }
+h4.ant-typography, .ant-typography h4 { font-weight: 600; letter-spacing: -0.005em; }
+h5.ant-typography, .ant-typography h5 { font-weight: 600; }
+
+/* Avatar 边缘 */
+.ant-avatar {
+  font-weight: 500 !important;
+}
+
+/* ============================================================
+   Page Load 动画 - 整体淡入
+   ============================================================ */
+@keyframes app-fade-in {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+.ant-layout-content > * {
+  animation: app-fade-in 280ms var(--ease-out) both;
+}
+
+/* Skeleton loading - 比 spinner 更"内容感" */
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+.skeleton {
+  background: linear-gradient(90deg, #f1f5f9 25%, #e2e8f0 50%, #f1f5f9 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s var(--ease-in-out) infinite;
+  border-radius: var(--radius-md);
+}
+
+/* ============================================================
+   工具类
+   ============================================================ */
+.text-muted   { color: var(--color-text-muted); }
+.text-subtle  { color: var(--color-text-subtle); }
+.font-mono    { font-family: 'JetBrains Mono', monospace; }
+.tabular      { font-variant-numeric: tabular-nums; }
+.gap-2        { gap: 8px; }
+.gap-3        { gap: 12px; }
+.gap-4        { gap: 16px; }
+
+/* 关键指标卡 - 大数字风格 */
+.metric-large {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}

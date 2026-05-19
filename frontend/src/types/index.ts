@@ -104,11 +104,15 @@ export interface Cohort {
   isSubscribed?: boolean;
 }
 
+export type AgentStage = 'admission' | 'inpatient' | 'discharge' | 'post_discharge' | 'cross_stage';
+
 export interface AgentItem {
   id: number;
   code: string;
   name: string;
-  category: string;
+  category: string;            // 业务大类（Excel 10 大类对应）
+  stages: AgentStage[];        // 所属阶段（可跨）
+  description?: string;
   currentVersion: number;
   status: 'draft' | 'testing' | 'canary' | 'active' | 'paused' | 'archived';
   triggerTypes: string[];
@@ -119,6 +123,7 @@ export interface AgentItem {
   acceptanceRate?: number;
   avgDurationMs?: number;
   canaryPct?: number;
+  priority?: 'P0' | 'P1' | 'P2';   // MVP / V2 / V3
 }
 
 export interface ConnectorItem {
@@ -163,4 +168,67 @@ export interface DashboardSummary {
   pendingDoubleCheckCount: number;
   todayCompletedCount: number;
   weeklyChart: { date: string; reviewed: number; flagged: number }[];
+}
+
+// 智能体执行批次 - 工作台首页"运行中"列表
+export interface ExecutionBatch {
+  id: number;
+  batchName: string;          // 批次名 e.g. "心内科抗菌药患者用药审核"
+  agentName: string;          // 智能体名 e.g. "抗菌药物审查"
+  agentCategory: string;      // 类别 tag
+  status: 'running' | 'pending' | 'completed' | 'failed' | 'paused';
+  progress: number;           // 0-100
+  doneCount: number;
+  totalCount: number;
+  creatorName: string;
+  deptName: string;
+  lastActivityAt: string;
+  cohortName?: string;
+}
+
+// 待办任务（药师视角）
+export interface TodoTask {
+  id: number;
+  type: 'prescription_review' | 'monitoring' | 'adr_followup' | 'discharge_education' | 'report_review';
+  title: string;
+  description: string;
+  riskLevel?: RiskLevel;
+  patientName?: string;
+  bedNo?: string;
+  createdAt: string;
+  slaDueAt?: string;
+  link: string;
+}
+
+// 患者维度的智能体执行记录
+export interface PatientAgentRun {
+  id: number;
+  patientId: number;
+  agentId: number;
+  agentName: string;
+  agentCategory: string;
+  stage: AgentStage;
+  riskLevel: RiskLevel;
+  status: 'success' | 'attention' | 'pending' | 'failed';
+  recordedAt: string;
+  reviewedAt?: string;
+  reviewerName?: string;
+  title: string;
+  summary: string;
+}
+
+// 报告
+export interface ReportItem {
+  id: number;
+  title: string;
+  type: 'prescription_review_summary' | 'drug_evaluation' | 'adr_signal' | 'chronic_disease_followup' | 'mtm_plan' | 'discharge_education' | 'special_review' | 'pharmacy_consultation';
+  agentName: string;
+  patientName?: string;
+  cohortName?: string;
+  creatorName: string;
+  deptName: string;
+  status: 'draft' | 'pending_review' | 'published' | 'archived';
+  createdAt: string;
+  publishedAt?: string;
+  summary?: string;
 }

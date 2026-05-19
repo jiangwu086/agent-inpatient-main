@@ -30,7 +30,7 @@ export const menuConfig: MenuConfig[] = [
       { key: 'monitoring',          label: '用药监护',       path: '/monitoring',             icon: createElement(MonitorOutlined) },
       { key: 'adr',                 label: '不良反应',       path: '/adverse-events',         icon: createElement(AlertOutlined) },
       { key: 'discharge',           label: '出院教育',       path: '/discharge-education',    icon: createElement(FileTextOutlined) },
-      { key: 'reports',             label: '我的报告',       path: '/reports',                icon: createElement(BarChartOutlined) },
+      { key: 'reports',             label: '报告中心',       path: '/reports',                icon: createElement(FileTextOutlined) },
     ],
   },
   {

@@ -13,6 +13,8 @@ import CohortList from '@/pages/CohortList';
 import CohortEditor from '@/pages/CohortEditor';
 import AgentList from '@/pages/AgentList';
 
+import ReportList from '@/pages/ReportList';
+import ReportDetail from '@/pages/ReportDetail';
 import ConnectorList from '@/pages/admin/ConnectorList';
 import MappingList from '@/pages/admin/MappingList';
 import MappingEditor from '@/pages/admin/MappingEditor';
@@ -34,10 +36,12 @@ const router = createBrowserRouter([
       { path: '/monitoring', element: <MonitoringList /> },
       { path: '/adverse-events', element: <PlaceholderPage title="不良反应监测" description="V2 阶段开发：ADR 上报列表 + AI 自动检测可疑反应" /> },
       { path: '/discharge-education', element: <PlaceholderPage title="出院教育" description="V2 阶段开发：AI 一键生成个性化出院教育材料" /> },
-      { path: '/reports', element: <PlaceholderPage title="我的报告" description="V3 阶段开发：个人工作量统计、月度报告" /> },
+      { path: '/reports', element: <ReportList /> },
+      { path: '/reports/:id', element: <ReportDetail /> },
 
       { path: '/agents', element: <AgentList /> },
       { path: '/agents/:id', element: <PlaceholderPage title="智能体编辑器" description="V2 阶段：6 个 Tab 配置 (基础/Prompt/数据范围/工具/输出/灰度)" /> },
+      { path: '/agents/:id/executions', element: <PlaceholderPage title="智能体执行历史" description="V2 阶段：单智能体的运行记录 + 输入输出审计" /> },
       { path: '/agents/new', element: <PlaceholderPage title="新建智能体" /> },
       { path: '/agent-groups', element: <PlaceholderPage title="智能体组 (DAG)" description="V2 阶段：ReactFlow 可视化 DAG 编辑器" /> },
       { path: '/cohorts', element: <CohortList /> },
