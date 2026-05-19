@@ -3,7 +3,7 @@ import { PlayCircleOutlined, ArrowRightOutlined, EyeInvisibleOutlined, ClockCirc
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { patients } from '@/mock';
-import { RiskBadge, StatusPill, Surface, PageTitle, ViewToggle } from '@/components/ui';
+import { RiskBadge, StatusPill, Surface, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
 import type { Patient, RiskLevel } from '@/types';
 
@@ -86,19 +86,8 @@ export default function MonitoringList() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="药师工作台"
-        title="用药监护"
-        description={`共 ${tasks.length} 任务 · 高危 ${rCount('high')} · 中危 ${rCount('medium')} · 关注 ${rCount('low')}`}
-        action={
-          <Space>
-            <Button>导出报告</Button>
-            <Button type="primary" icon={<PlayCircleOutlined />}>批量执行群组</Button>
-          </Space>
-        }
-      />
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+      {/* Toolbar - 一行：筛选 + 视图 + 操作按钮 */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12, flexWrap: 'wrap' }}>
         <Space wrap size={6}>
           <Select
             mode="multiple" allowClear placeholder="风险"
@@ -121,7 +110,24 @@ export default function MonitoringList() {
             options={[{ value: 'pending', label: '待处理' }, { value: 'handled', label: '已处理' }, { value: 'dismissed', label: '已忽略' }]}
           />
         </Space>
-        <ViewToggle value={view} onChange={setView} />
+        <Space size={8}>
+          <ViewToggle value={view} onChange={setView} />
+          <Button>导出报告</Button>
+          <Button type="primary" icon={<PlayCircleOutlined />}>批量执行群组</Button>
+        </Space>
+      </div>
+
+      {/* 表格左上角统计行 */}
+      <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
+        共 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{tasks.length}</strong> 任务
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#dc2626' }}>{rCount('high')} 高危</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#d97706' }}>{rCount('medium')} 中危</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#2563eb' }}>{rCount('low')} 关注</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong>
       </div>
 
       {view === 'cards' && (

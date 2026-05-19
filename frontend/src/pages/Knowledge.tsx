@@ -1,7 +1,7 @@
 import { Table, Space, Button, Input, Select } from 'antd';
 import { PlusOutlined, UploadOutlined, BookOutlined } from '@ant-design/icons';
 import { useState } from 'react';
-import { Surface, PageTitle, StatusPill } from '@/components/ui';
+import { Surface, StatusPill } from '@/components/ui';
 
 const bases = [
   { id: 1, name: '抗菌药物指南库',     visibility: 'public',     docs: 124, chunks: 4521, owner: '王主任药师', updated: '2026-05-15' },
@@ -29,29 +29,37 @@ export default function Knowledge() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="智能体平台"
-        title="知识库"
-        description={`共 ${bases.length} 库 · ${bases.reduce((s, b) => s + b.docs, 0)} 文档 · ${bases.reduce((s, b) => s + b.chunks, 0).toLocaleString()} 切片 · bge-m3 (1024d)`}
-        action={
-          <Space>
-            <Button icon={<UploadOutlined />}>上传文档</Button>
-            <Button type="primary" icon={<PlusOutlined />}>新建知识库</Button>
-          </Space>
-        }
-      />
+      {/* Toolbar - 一行：筛选 + 搜索 + 操作按钮 */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12, flexWrap: 'wrap' }}>
+        <Space size={6} wrap>
+          <Select
+            mode="multiple" allowClear placeholder="可见性" value={vis} onChange={setVis}
+            style={{ minWidth: 200 }} maxTagCount="responsive"
+            options={[
+              { value: 'public',     label: `公开 (${visCount('public')})` },
+              { value: 'department', label: `科室 (${visCount('department')})` },
+              { value: 'private',    label: `私有 (${visCount('private')})` },
+            ]}
+          />
+        </Space>
+        <Space size={8}>
+          <Input.Search placeholder="搜索知识库 / 文档内容" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 280 }} allowClear />
+          <Button icon={<UploadOutlined />}>上传文档</Button>
+          <Button type="primary" icon={<PlusOutlined />}>新建知识库</Button>
+        </Space>
+      </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
-        <Select
-          mode="multiple" allowClear placeholder="可见性" value={vis} onChange={setVis}
-          style={{ minWidth: 200 }} maxTagCount="responsive"
-          options={[
-            { value: 'public',     label: `公开 (${visCount('public')})` },
-            { value: 'department', label: `科室 (${visCount('department')})` },
-            { value: 'private',    label: `私有 (${visCount('private')})` },
-          ]}
-        />
-        <Input.Search placeholder="搜索知识库 / 文档内容" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 280 }} allowClear />
+      {/* 表格左上角统计行 */}
+      <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
+        共 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{bases.length}</strong> 库
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{bases.reduce((s, b) => s + b.docs, 0)}</strong> 文档
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{bases.reduce((s, b) => s + b.chunks, 0).toLocaleString()}</strong> 切片
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        bge-m3 (1024d)
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 库
       </div>
 
       <Surface padding={0}>

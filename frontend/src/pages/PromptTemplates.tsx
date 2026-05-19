@@ -1,7 +1,7 @@
 import { Table, Space, Button, Select } from 'antd';
 import { PlusOutlined, EditOutlined, HistoryOutlined } from '@ant-design/icons';
 import { useState } from 'react';
-import { Surface, PageTitle, StatusPill } from '@/components/ui';
+import { Surface, StatusPill } from '@/components/ui';
 
 const templates = [
   { id: 1, code: 'antimicrobial_review',   name: '抗菌药物审查',     category: '审方',   currentVersion: 4.1, versions: 8, lastModified: '2026-05-15', owner: '张药师' },
@@ -20,22 +20,31 @@ export default function PromptTemplates() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="智能体平台"
-        title="Prompt 模板"
-        description={`共 ${templates.length} 模板 · ${templates.reduce((s, t) => s + t.versions, 0)} 个版本 · 本月修改 4 · 灰度中 1`}
-        action={<Button type="primary" icon={<PlusOutlined />}>新建模板</Button>}
-      />
+      {/* Toolbar - 一行：筛选 + 操作按钮 */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12, flexWrap: 'wrap' }}>
+        <Space size={6} wrap>
+          <Select
+            mode="multiple" allowClear placeholder="分类" value={cats} onChange={setCats}
+            style={{ minWidth: 200 }} maxTagCount="responsive"
+            options={catSet.map((c) => ({ value: c, label: `${c} (${catCount(c)})` }))}
+          />
+        </Space>
+        <Space size={8}>
+          <Button type="primary" icon={<PlusOutlined />}>新建模板</Button>
+        </Space>
+      </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
-        <Select
-          mode="multiple" allowClear placeholder="分类" value={cats} onChange={setCats}
-          style={{ minWidth: 200 }} maxTagCount="responsive"
-          options={catSet.map((c) => ({ value: c, label: `${c} (${catCount(c)})` }))}
-        />
-        <span style={{ fontSize: 12, color: '#71717a', marginLeft: 'auto' }}>
-          <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 个
-        </span>
+      {/* 表格左上角统计行 */}
+      <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
+        共 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{templates.length}</strong> 模板
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{templates.reduce((s, t) => s + t.versions, 0)}</strong> 个版本
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        本月修改 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>4</strong>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#2563eb' }}>灰度中 1</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 个
       </div>
 
       <Surface padding={0}>

@@ -1,7 +1,7 @@
 import { Space, Button, Select } from 'antd';
 import { PlusOutlined, ApartmentOutlined } from '@ant-design/icons';
 import { useState } from 'react';
-import { Surface, PageTitle, StatusPill } from '@/components/ui';
+import { Surface, StatusPill } from '@/components/ui';
 
 const groups = [
   { id: 30001, name: '抗菌药物全流程审查组',  nodes: 5, status: 'active',  invocations: 412, lastRun: '2026-05-19T09:30:00Z', desc: '审查 → 剂量调整 → TDM 模拟 → 输出建议' },
@@ -22,26 +22,37 @@ export default function AgentGroups() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="智能体平台"
-        title="智能体组（DAG）"
-        description={`共 ${groups.length} 组 · 已启用 ${stCount('active')} · 灰度 ${stCount('canary')} · 今日执行 285 次 · 平均耗时 38s`}
-        action={<Button type="primary" icon={<PlusOutlined />}>新建编排</Button>}
-      />
+      {/* Toolbar - 一行：筛选 + 操作按钮 */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12, flexWrap: 'wrap' }}>
+        <Space size={6} wrap>
+          <Select
+            mode="multiple" allowClear placeholder="状态" value={status} onChange={setStatus}
+            style={{ minWidth: 200 }} maxTagCount="responsive"
+            options={[
+              { value: 'active', label: `已启用 (${stCount('active')})` },
+              { value: 'canary', label: `灰度 (${stCount('canary')})` },
+              { value: 'draft',  label: `草稿 (${stCount('draft')})` },
+            ]}
+          />
+        </Space>
+        <Space size={8}>
+          <Button type="primary" icon={<PlusOutlined />}>新建编排</Button>
+        </Space>
+      </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
-        <Select
-          mode="multiple" allowClear placeholder="状态" value={status} onChange={setStatus}
-          style={{ minWidth: 200 }} maxTagCount="responsive"
-          options={[
-            { value: 'active', label: `已启用 (${stCount('active')})` },
-            { value: 'canary', label: `灰度 (${stCount('canary')})` },
-            { value: 'draft',  label: `草稿 (${stCount('draft')})` },
-          ]}
-        />
-        <span style={{ fontSize: 12, color: '#71717a', marginLeft: 'auto' }}>
-          <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 组
-        </span>
+      {/* 表格左上角统计行 */}
+      <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
+        共 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{groups.length}</strong> 组
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#16a34a' }}>{stCount('active')} 已启用</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#2563eb' }}>{stCount('canary')} 灰度</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        今日执行 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>285</strong> 次
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        平均耗时 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>38s</strong>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 组
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>

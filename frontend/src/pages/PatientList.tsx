@@ -120,28 +120,10 @@ export default function PatientList() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="实体中心"
-        title="患者"
-        description={`共 ${stats.total} 人 · ${stats.high} 高危 · ${stats.medium} 中危 · ${stats.low} 关注 · ${stats.normal} 正常`}
-        action={
-          <Space>
-            <Button icon={<ExportOutlined />}>导出</Button>
-            <Button
-              type={selected.length > 0 ? 'primary' : 'default'}
-              icon={<PlayCircleOutlined />}
-              onClick={selected.length > 0 ? runMulti : () => navigate('/runs/new')}
-            >
-              {selected.length > 0 ? `对选中 ${selected.length} 人运行` : '运行智能体'}
-            </Button>
-          </Space>
-        }
-      />
-
-      {/* Toolbar - filter Select 多选下拉 · 一行紧凑 */}
+      {/* Toolbar - 一行：筛选 + 搜索 + 视图 + 操作按钮 */}
       <div style={{
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        marginBottom: 12, gap: 12, flexWrap: 'wrap',
+        marginBottom: 10, gap: 12, flexWrap: 'wrap',
       }}>
         <Space size={6} wrap>
           <Select
@@ -190,10 +172,29 @@ export default function PatientList() {
             style={{ width: 220 }} allowClear
           />
           <ViewToggle value={view} onChange={setView} />
+          <Button icon={<ExportOutlined />}>导出</Button>
+          <Button
+            type={selected.length > 0 ? 'primary' : 'default'}
+            icon={<PlayCircleOutlined />}
+            onClick={selected.length > 0 ? runMulti : () => navigate('/runs/new')}
+          >
+            {selected.length > 0 ? `对选中 ${selected.length} 人运行` : '运行智能体'}
+          </Button>
         </Space>
       </div>
 
+      {/* 表格左上角统计行 */}
       <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
+        共 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{stats.total}</strong> 人
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#dc2626' }}>{stats.high} 高危</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#d97706' }}>{stats.medium} 中危</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#2563eb' }}>{stats.low} 关注</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#16a34a' }}>{stats.normal} 正常</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
         显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 人
         {selected.length > 0 && <span> · 已选 <strong style={{ color: '#2563eb' }}>{selected.length}</strong></span>}
       </div>

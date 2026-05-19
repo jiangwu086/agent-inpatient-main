@@ -1,7 +1,7 @@
 import { Space, Button, Select, Avatar, Table } from 'antd';
 import { SendOutlined, ExportOutlined, MobileOutlined, PrinterOutlined, MessageOutlined, ThunderboltOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { useState } from 'react';
-import { Surface, PageTitle, StatusPill, ViewToggle } from '@/components/ui';
+import { Surface, StatusPill, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
 
 interface EducationItem {
@@ -93,19 +93,8 @@ export default function DischargeEducation() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="药师工作台"
-        title="出院教育"
-        description={`本周 ${allItems.length} 待出院 · 待生成 ${stCount('pending')} · 待审 ${stCount('generated')} · 已推送 ${stCount('delivered')}`}
-        action={
-          <Space>
-            <Button icon={<ExportOutlined />}>导出</Button>
-            <Button type="primary" icon={<SendOutlined />}>批量推送</Button>
-          </Space>
-        }
-      />
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+      {/* Toolbar - 一行：筛选 + 视图 + 操作按钮 */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12, flexWrap: 'wrap' }}>
         <Space wrap size={6}>
           <Select
             mode="multiple" allowClear placeholder="状态" value={status} onChange={setStatus}
@@ -121,7 +110,24 @@ export default function DischargeEducation() {
             options={[{ value: 'today', label: '今日出院' }, { value: 'tomorrow', label: '明日出院' }, { value: 'week', label: '本周' }]}
           />
         </Space>
-        <ViewToggle value={view} onChange={setView} />
+        <Space size={8}>
+          <ViewToggle value={view} onChange={setView} />
+          <Button icon={<ExportOutlined />}>导出</Button>
+          <Button type="primary" icon={<SendOutlined />}>批量推送</Button>
+        </Space>
+      </div>
+
+      {/* 表格左上角统计行 */}
+      <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
+        本周 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{allItems.length}</strong> 待出院
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#d97706' }}>{stCount('pending')} 待生成</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#2563eb' }}>{stCount('generated')} 待审</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#16a34a' }}>{stCount('delivered')} 已推送</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{items.length}</strong>
       </div>
 
       {view === 'cards' && (

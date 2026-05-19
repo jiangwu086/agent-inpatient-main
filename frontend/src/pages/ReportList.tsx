@@ -3,7 +3,7 @@ import { ExportOutlined, FileTextOutlined, PlusOutlined, SearchOutlined, Downloa
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { reports } from '@/mock';
-import { StatusPill, Surface, PageTitle, ViewToggle } from '@/components/ui';
+import { StatusPill, Surface, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
 import type { ReportItem } from '@/types';
 
@@ -127,21 +127,10 @@ export default function ReportList() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="智能体平台"
-        title="报告中心"
-        description={`共 ${reports.length} 份 · 已发布 ${stCount('published')} · 待审 ${stCount('pending_review')} · 草稿 ${stCount('draft')}`}
-        action={
-          <Space>
-            <Button icon={<ExportOutlined />}>批量导出</Button>
-            <Button type="primary" icon={<PlusOutlined />}>新建报告</Button>
-          </Space>
-        }
-      />
-
+      {/* Toolbar - 一行：筛选 + 搜索 + 视图 + 操作按钮 */}
       <div style={{
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        marginBottom: 14, gap: 12, flexWrap: 'wrap',
+        marginBottom: 10, gap: 12, flexWrap: 'wrap',
       }}>
         <Space wrap size={6}>
           <Select
@@ -164,7 +153,22 @@ export default function ReportList() {
         <Space size={8}>
           <Input prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 12 }} />} placeholder="搜索标题 / 患者 / 群组" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 240 }} allowClear />
           <ViewToggle value={view} onChange={setView} />
+          <Button icon={<ExportOutlined />}>批量导出</Button>
+          <Button type="primary" icon={<PlusOutlined />}>新建报告</Button>
         </Space>
+      </div>
+
+      {/* 表格左上角统计行 */}
+      <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
+        共 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{reports.length}</strong> 份
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#16a34a' }}>{stCount('published')} 已发布</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#d97706' }}>{stCount('pending_review')} 待审</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#71717a' }}>{stCount('draft')} 草稿</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 份
       </div>
 
       {view === 'cards' && (

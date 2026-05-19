@@ -1,7 +1,7 @@
 import { Space, Button, Select, Input, Table } from 'antd';
 import { PlusOutlined, ExportOutlined, SearchOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { useState } from 'react';
-import { Surface, PageTitle, StatusPill, ViewToggle } from '@/components/ui';
+import { Surface, StatusPill, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
 
 interface AdrReport {
@@ -102,19 +102,8 @@ export default function AdverseEvents() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="药师工作台"
-        title="不良反应监测"
-        description={`本月 ${allReports.length} 例 · 重度 ${sevCount('severe')} · 已上报 ${stCount('submitted_national')} · 待 24h 回访 ${stCount('pending_followup')}`}
-        action={
-          <Space>
-            <Button icon={<ExportOutlined />}>导出</Button>
-            <Button type="primary" icon={<PlusOutlined />}>主动上报</Button>
-          </Space>
-        }
-      />
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+      {/* Toolbar - 一行：筛选 + 搜索 + 视图 + 操作按钮 */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12, flexWrap: 'wrap' }}>
         <Space wrap size={6}>
           <Select
             mode="multiple" allowClear placeholder="严重度" value={severity} onChange={setSeverity}
@@ -138,7 +127,26 @@ export default function AdverseEvents() {
         <Space size={8}>
           <Input prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 12 }} />} placeholder="搜索患者 / 药品" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 220 }} allowClear />
           <ViewToggle value={view} onChange={setView} />
+          <Button icon={<ExportOutlined />}>导出</Button>
+          <Button type="primary" icon={<PlusOutlined />}>主动上报</Button>
         </Space>
+      </div>
+
+      {/* 表格左上角统计行 */}
+      <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
+        本月 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{allReports.length}</strong> 例
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#dc2626' }}>{sevCount('severe')} 重度</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#d97706' }}>{sevCount('moderate')} 中度</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#2563eb' }}>{sevCount('mild')} 轻度</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#16a34a' }}>{stCount('submitted_national')} 已上报</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#d97706' }}>{stCount('pending_followup')} 待回访</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{reports.length}</strong> 例
       </div>
 
       {view === 'cards' && (

@@ -3,7 +3,7 @@ import { PlusOutlined, EditOutlined, BellOutlined, PlayCircleOutlined } from '@a
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { cohorts } from '@/mock';
-import { StatusPill, Surface, PageTitle, ViewToggle } from '@/components/ui';
+import { StatusPill, Surface, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
 import type { Cohort } from '@/types';
 
@@ -147,14 +147,8 @@ export default function CohortList() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="智能体"
-        title="患者群组"
-        description={`共 ${cohorts.length} 个 · 我创建 ${mineCount} · 我订阅 ${subCount} · 科室共享 ${deptCount}`}
-        action={<Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/cohorts/new')}>创建群组</Button>}
-      />
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+      {/* Toolbar - 一行：筛选 + 视图 + 操作按钮 */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12, flexWrap: 'wrap' }}>
         <Space size={6} wrap>
           <Select
             mode="multiple" allowClear placeholder="范围" value={scope} onChange={setScope}
@@ -176,9 +170,22 @@ export default function CohortList() {
           />
         </Space>
         <Space size={8}>
-          <span style={{ fontSize: 12, color: '#71717a' }}>显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 个</span>
           <ViewToggle value={view} onChange={setView} />
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/cohorts/new')}>创建群组</Button>
         </Space>
+      </div>
+
+      {/* 表格左上角统计行 */}
+      <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
+        共 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{cohorts.length}</strong> 个
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        我创建 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{mineCount}</strong>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        我订阅 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{subCount}</strong>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        科室共享 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{deptCount}</strong>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 个
       </div>
 
       {view === 'cards' && <div>{filtered.map((c) => <CohortCard key={c.id} c={c} />)}</div>}

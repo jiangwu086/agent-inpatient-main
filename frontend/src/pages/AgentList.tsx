@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { agents } from '@/mock';
 import { stageInfo } from '@/mock/agents';
-import { StatusPill, Surface, PageTitle, ViewToggle } from '@/components/ui';
+import { StatusPill, Surface, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
 import type { AgentItem, AgentStage } from '@/types';
 
@@ -103,14 +103,8 @@ export default function AgentList() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="智能体平台"
-        title="智能体目录"
-        description={`共 ${agents.length} 个 · 已启用 ${statCount('active')} · 灰度 ${statCount('canary')} · 测试 ${statCount('testing')} · 草稿 ${statCount('draft')}`}
-        action={<Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/agents/new')}>新建智能体</Button>}
-      />
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+      {/* Toolbar - 一行：筛选 + 视图 + 操作按钮 */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12, flexWrap: 'wrap' }}>
         <Space wrap size={6}>
           <Select
             mode="multiple" allowClear placeholder="阶段" value={stages} onChange={setStages}
@@ -131,12 +125,25 @@ export default function AgentList() {
             ]}
           />
         </Space>
-        <Space>
-          <span style={{ fontSize: 12, color: '#71717a' }}>
-            <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 个
-          </span>
+        <Space size={8}>
           <ViewToggle value={view} onChange={setView} />
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/agents/new')}>新建智能体</Button>
         </Space>
+      </div>
+
+      {/* 表格左上角统计行 */}
+      <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
+        共 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{agents.length}</strong> 个
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#16a34a' }}>{statCount('active')} 已启用</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#2563eb' }}>{statCount('canary')} 灰度</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#d97706' }}>{statCount('testing')} 测试</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#71717a' }}>{statCount('draft')} 草稿</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 个
       </div>
 
       {view === 'cards' && (

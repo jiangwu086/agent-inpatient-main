@@ -1,7 +1,7 @@
 import { Table, Space, Button, Select } from 'antd';
 import { CloudDownloadOutlined, ApiOutlined } from '@ant-design/icons';
 import { useState } from 'react';
-import { Surface, PageTitle, StatusPill } from '@/components/ui';
+import { Surface, StatusPill } from '@/components/ui';
 
 const skills = [
   { id: 1, code: 'drug_interaction_check', name: '药物相互作用检查',  mode: 'async', timeout: 300, status: 'active', invocations: 4521, avgDuration: 1.8 },
@@ -25,14 +25,8 @@ export default function Skills() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="智能体平台"
-        title="Skill 库"
-        description={`共 ${skills.length} Skill · 可用 ${stCount('active')} · 异步 ${modeCount('async')} · 同步 ${modeCount('sync')} · 2 小时前同步`}
-        action={<Button type="primary" icon={<CloudDownloadOutlined />}>从 Skill 系统同步</Button>}
-      />
-
-      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+      {/* Toolbar - 一行：筛选 + 操作按钮 */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12, flexWrap: 'wrap' }}>
         <Space wrap size={6}>
           <Select
             mode="multiple" allowClear placeholder="状态" value={status} onChange={setStatus}
@@ -51,9 +45,24 @@ export default function Skills() {
             ]}
           />
         </Space>
-        <span style={{ fontSize: 12, color: '#71717a', marginLeft: 'auto' }}>
-          <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 个
-        </span>
+        <Space size={8}>
+          <Button type="primary" icon={<CloudDownloadOutlined />}>从 Skill 系统同步</Button>
+        </Space>
+      </div>
+
+      {/* 表格左上角统计行 */}
+      <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
+        共 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{skills.length}</strong> Skill
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#16a34a' }}>{stCount('active')} 可用</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#2563eb' }}>{modeCount('async')} 异步</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        <span style={{ color: '#16a34a' }}>{modeCount('sync')} 同步</span>
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        2 小时前同步
+        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
+        显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 个
       </div>
 
       <Surface padding={0}>
