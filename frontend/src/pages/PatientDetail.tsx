@@ -1,5 +1,5 @@
 // 患者详情 v3 · 核心是 AI 报告 + 可执行智能体，档案次要
-import { Button, Space, Avatar, Tabs, Input, Tooltip, Segmented, Checkbox, Drawer, Modal, Progress, DatePicker } from 'antd';
+import { Button, Space, Avatar, Tabs, Input, Tooltip, Segmented, Checkbox, Drawer, Modal, Progress, DatePicker, Select } from 'antd';
 import dayjs, { Dayjs } from 'dayjs';
 import {
   ArrowLeftOutlined, DownloadOutlined, PlayCircleOutlined,
@@ -644,18 +644,97 @@ function ReportsView({
   );
 }
 
-/* 待审任务表格 - 必须显示决策按钮 */
+/* 待审任务表格 —— 风险/SLA 排序 + 折叠 + 批量 + 筛选 */
 function PendingTasksTable({ runs, runningRuns, onDecision, onClickCard }: {
   runs: PatientAgentRun[];
   runningRuns: RunningRun[];
   onDecision: (runId: number, action: 'approve' | 'revise' | 'reject') => void;
   onClickCard: (r: PatientAgentRun) => void;
 }) {
+  const COLLAPSE_LIMIT = 8;
+  const [expanded, setExpanded] = useState(false);
+  const [selected, setSelected] = useState<number[]>([]);
+  const [riskFilter, setRiskFilter] = useState<string[]>([]);
+
+  // 风险 + 时间排序
+  const riskWeight = (r: PatientAgentRun['riskLevel']) =>
+    r === 'high' ? 0 : r === 'medium' ? 1 : r === 'low' ? 2 : 3;
+  const sortedRuns = [...runs].sort((a, b) => {
+    const r = riskWeight(a.riskLevel) - riskWeight(b.riskLevel);
+    if (r !== 0) return r;
+    return new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime();
+  });
+
+  const filtered = riskFilter.length === 0
+    ? sortedRuns
+    : sortedRuns.filter((r) => riskFilter.includes(r.riskLevel));
+
+  const visibleRuns = expanded ? filtered : filtered.slice(0, COLLAPSE_LIMIT);
+  const remaining = filtered.length - visibleRuns.length;
+
+  const allSelected = visibleRuns.length > 0 && visibleRuns.every((r) => selected.includes(r.id));
+  const toggleAll = () => {
+    if (allSelected) setSelected(selected.filter((id) => !visibleRuns.some((r) => r.id === id)));
+    else setSelected([...new Set([...selected, ...visibleRuns.map((r) => r.id)])]);
+  };
+  const toggleOne = (id: number) =>
+    setSelected(selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id]);
+
+  const batchAction = (action: 'approve' | 'revise' | 'reject') => {
+    selected.forEach((id) => onDecision(id, action));
+    setSelected([]);
+  };
+
   return (
     <div style={{ background: '#ffffff', borderRadius: 8, boxShadow: '0 0 0 1px rgba(15,23,42,0.04)', overflow: 'hidden' }}>
+      {/* 筛选 + 批量操作栏 */}
+      <div style={{
+        padding: '8px 12px',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+        borderBottom: '1px solid rgba(15,23,42,0.04)',
+      }}>
+        <Space size={6}>
+          <Select
+            mode="multiple" allowClear placeholder="筛选风险"
+            value={riskFilter} onChange={setRiskFilter}
+            size="small" style={{ minWidth: 140 }} maxTagCount="responsive"
+            options={[
+              { value: 'high',   label: '高危' },
+              { value: 'medium', label: '中危' },
+              { value: 'low',    label: '关注' },
+              { value: 'normal', label: '正常' },
+            ]}
+          />
+          <span style={{ fontSize: 11, color: '#71717a' }}>
+            按风险 + 时间排序
+          </span>
+        </Space>
+        {selected.length > 0 ? (
+          <Space size={4}>
+            <span style={{ fontSize: 11, color: '#2563eb', fontWeight: 600 }}>已选 {selected.length}</span>
+            <Button size="small" type="primary"
+              onClick={() => batchAction('approve')}>批量通过</Button>
+            <Button size="small"
+              onClick={() => batchAction('revise')}>批量退改</Button>
+            <Button size="small" danger
+              onClick={() => batchAction('reject')}>批量驳回</Button>
+            <Button size="small" type="text" onClick={() => setSelected([])}>取消</Button>
+          </Space>
+        ) : (
+          <span style={{ fontSize: 11, color: '#a1a1aa' }}>
+            勾选多条可批量处理
+          </span>
+        )}
+      </div>
+
       <table className="his-table">
         <thead>
           <tr>
+            <th style={{ width: 36 }}>
+              <Checkbox checked={allSelected}
+                indeterminate={selected.length > 0 && !allSelected}
+                onChange={toggleAll} />
+            </th>
             <th style={{ width: 72 }}>风险</th>
             <th>业务对象 / AI 评估</th>
             <th style={{ width: 140 }}>来源智能体</th>
@@ -664,13 +743,17 @@ function PendingTasksTable({ runs, runningRuns, onDecision, onClickCard }: {
           </tr>
         </thead>
         <tbody>
-          {runs.map((r) => {
+          {visibleRuns.map((r) => {
             const running = runningRuns.find((x) => x.id === r.id);
             const isRunning = running?.status === 'running';
+            const checked = selected.includes(r.id);
             return (
-              <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => onClickCard(r)}>
-                <td style={{ whiteSpace: 'nowrap' }}><RiskBadge level={r.riskLevel} /></td>
-                <td>
+              <tr key={r.id} style={{ cursor: 'pointer', background: checked ? '#eff6ff' : undefined }}>
+                <td onClick={(e) => e.stopPropagation()}>
+                  <Checkbox checked={checked} onChange={() => toggleOne(r.id)} />
+                </td>
+                <td style={{ whiteSpace: 'nowrap' }} onClick={() => onClickCard(r)}><RiskBadge level={r.riskLevel} /></td>
+                <td onClick={() => onClickCard(r)}>
                   <div style={{ fontWeight: 500, color: '#0f172a' }}>
                     {r.title}
                     {isRunning && running && (
@@ -683,11 +766,11 @@ function PendingTasksTable({ runs, runningRuns, onDecision, onClickCard }: {
                     {isRunning ? '正在生成评估…' : r.summary}
                   </div>
                 </td>
-                <td>
+                <td onClick={() => onClickCard(r)}>
                   <div style={{ fontSize: 12 }}>{r.agentName}</div>
                   <div style={{ fontSize: 10, color: '#a1a1aa' }}>{r.agentCategory}</div>
                 </td>
-                <td className="mono" style={{ color: '#71717a', whiteSpace: 'nowrap' }}>{fmtDate(r.recordedAt)}</td>
+                <td className="mono" style={{ color: '#71717a', whiteSpace: 'nowrap' }} onClick={() => onClickCard(r)}>{fmtDate(r.recordedAt)}</td>
                 <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
                   {isRunning ? (
                     <span style={{ fontSize: 11, color: '#a1a1aa' }}>生成中…</span>
@@ -707,6 +790,28 @@ function PendingTasksTable({ runs, runningRuns, onDecision, onClickCard }: {
           })}
         </tbody>
       </table>
+
+      {/* 折叠 / 展开 */}
+      {remaining > 0 && (
+        <div style={{
+          padding: '8px 12px', textAlign: 'center',
+          borderTop: '1px solid rgba(15,23,42,0.04)',
+        }}>
+          <Button type="link" size="small" onClick={() => setExpanded(true)}>
+            还有 {remaining} 条 <span style={{ fontFamily: "'JetBrains Mono'", marginLeft: 4 }}>▾</span>
+          </Button>
+        </div>
+      )}
+      {expanded && filtered.length > COLLAPSE_LIMIT && (
+        <div style={{
+          padding: '8px 12px', textAlign: 'center',
+          borderTop: '1px solid rgba(15,23,42,0.04)',
+        }}>
+          <Button type="link" size="small" onClick={() => setExpanded(false)}>
+            收起 <span style={{ fontFamily: "'JetBrains Mono'", marginLeft: 4 }}>▴</span>
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
