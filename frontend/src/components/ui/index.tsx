@@ -1,24 +1,24 @@
 /* eslint-disable react-refresh/only-export-components */
-// Design primitives for "Precision Medical" aesthetic
-// 不依赖 AntD 重型容器，给页面更精致的骨架
+// Precision Medical v2 · 设计原语
+// 灵感: Linear / Vercel / Stripe Dashboard / Interface-Design skill
 import type { CSSProperties, ReactNode } from 'react';
 
-// ---------- Section / Layout ----------
+// ---------- Section ----------
 
 export function Section({ title, subtitle, action, children, style }:
   { title?: string; subtitle?: string; action?: ReactNode; children: ReactNode; style?: CSSProperties }) {
   return (
-    <section style={{ marginBottom: 24, ...style }}>
+    <section style={{ marginBottom: 20, ...style }}>
       {(title || action) && (
-        <header style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 14 }}>
+        <header style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 12 }}>
           <div>
             {title && (
               <h3 style={{
                 margin: 0, fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
-                textTransform: 'uppercase', color: '#64748b',
+                textTransform: 'uppercase', color: '#71717a',
               }}>{title}</h3>
             )}
-            {subtitle && <div style={{ marginTop: 4, color: '#475569', fontSize: 13 }}>{subtitle}</div>}
+            {subtitle && <div style={{ marginTop: 2, color: '#3f3f46', fontSize: 12 }}>{subtitle}</div>}
           </div>
           {action}
         </header>
@@ -28,33 +28,29 @@ export function Section({ title, subtitle, action, children, style }:
   );
 }
 
-// ---------- Surface (替代 AntD Card 用于精致风格) ----------
+// ---------- Surface ----------
 
-export function Surface({ children, padding = 20, style, hoverable = false, onClick }:
-  { children: ReactNode; padding?: number; style?: CSSProperties; hoverable?: boolean; onClick?: () => void }) {
+export function Surface({ children, padding = 16, style, hoverable = false, onClick, inset = false }:
+  { children: ReactNode; padding?: number; style?: CSSProperties; hoverable?: boolean; onClick?: () => void; inset?: boolean }) {
   return (
     <div
       onClick={onClick}
       style={{
-        background: '#ffffff',
-        border: '1px solid #e2e8f0',
+        background: inset ? '#fafaf9' : '#ffffff',
+        border: '1px solid rgba(9, 9, 11, 0.08)',
         borderRadius: 8,
         padding,
-        boxShadow: '0 1px 0 rgba(15, 23, 42, 0.03)',
-        transition: 'box-shadow 180ms cubic-bezier(0.2,0.8,0.2,1), transform 180ms cubic-bezier(0.2,0.8,0.2,1), border-color 180ms',
+        transition: 'border-color 140ms cubic-bezier(0.2,0.8,0.2,1), background 140ms cubic-bezier(0.2,0.8,0.2,1)',
         cursor: onClick ? 'pointer' : 'default',
-        ...(hoverable && { ['--hover' as any]: 'true' }),
         ...style,
       }}
       onMouseEnter={hoverable ? (e) => {
-        e.currentTarget.style.boxShadow = '0 4px 12px rgba(15, 23, 42, 0.06)';
-        e.currentTarget.style.borderColor = '#cbd5e1';
-        e.currentTarget.style.transform = 'translateY(-1px)';
+        e.currentTarget.style.borderColor = 'rgba(9, 9, 11, 0.14)';
+        if (!inset) e.currentTarget.style.background = '#fefefe';
       } : undefined}
       onMouseLeave={hoverable ? (e) => {
-        e.currentTarget.style.boxShadow = '0 1px 0 rgba(15, 23, 42, 0.03)';
-        e.currentTarget.style.borderColor = '#e2e8f0';
-        e.currentTarget.style.transform = 'translateY(0)';
+        e.currentTarget.style.borderColor = 'rgba(9, 9, 11, 0.08)';
+        if (!inset) e.currentTarget.style.background = '#ffffff';
       } : undefined}
     >
       {children}
@@ -62,39 +58,40 @@ export function Surface({ children, padding = 20, style, hoverable = false, onCl
   );
 }
 
-// ---------- Metric (大数字指标，参考 Linear / Vercel) ----------
+// ---------- Metric (大数字，紧凑) ----------
+
+const accentColors = {
+  default: '#09090b',
+  success: '#16a34a',
+  warning: '#d97706',
+  danger:  '#dc2626',
+  info:    '#2563eb',
+};
 
 export function Metric({ label, value, sublabel, trend, accent }: {
   label: string;
   value: string | number;
   sublabel?: string;
   trend?: { value: string; direction: 'up' | 'down' | 'flat'; positive?: boolean };
-  accent?: 'default' | 'success' | 'warning' | 'danger' | 'info';
+  accent?: keyof typeof accentColors;
 }) {
-  const accentColors = {
-    default: '#0f172a',
-    success: '#15803d',
-    warning: '#b45309',
-    danger:  '#b91c1c',
-    info:    '#0369a1',
-  };
   return (
     <div>
       <div style={{
         fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
-        textTransform: 'uppercase', color: '#64748b', marginBottom: 12,
+        textTransform: 'uppercase', color: '#71717a', marginBottom: 10,
       }}>{label}</div>
       <div style={{
         fontFamily: "'JetBrains Mono', monospace",
-        fontSize: 36, fontWeight: 600, lineHeight: 1, letterSpacing: '-0.03em',
+        fontSize: 28, fontWeight: 600, lineHeight: 1, letterSpacing: '-0.03em',
         color: accentColors[accent ?? 'default'],
         fontVariantNumeric: 'tabular-nums',
       }}>{value}</div>
       {(sublabel || trend) && (
-        <div style={{ marginTop: 10, fontSize: 12, color: '#64748b', display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ marginTop: 8, fontSize: 11, color: '#71717a', display: 'flex', gap: 6, alignItems: 'center' }}>
           {trend && (
             <span style={{
-              color: trend.positive ? '#15803d' : trend.direction === 'flat' ? '#64748b' : '#b91c1c',
+              color: trend.positive ? '#16a34a' : trend.direction === 'flat' ? '#71717a' : '#dc2626',
               fontWeight: 500,
               fontFamily: "'JetBrains Mono', monospace",
             }}>
@@ -110,55 +107,61 @@ export function Metric({ label, value, sublabel, trend, accent }: {
 
 // ---------- StatusPill ----------
 
+const pillTones = {
+  neutral: { bg: '#f4f4f5', fg: '#3f3f46', border: 'rgba(9,9,11,0.06)', dot: '#a1a1aa' },
+  success: { bg: '#dcfce7', fg: '#166534', border: 'rgba(22,163,74,0.18)',  dot: '#22c55e' },
+  warning: { bg: '#fef3c7', fg: '#92400e', border: 'rgba(217,119,6,0.18)',  dot: '#d97706' },
+  danger:  { bg: '#fee2e2', fg: '#991b1b', border: 'rgba(220,38,38,0.18)',  dot: '#dc2626' },
+  info:    { bg: '#dbeafe', fg: '#1e40af', border: 'rgba(37,99,235,0.18)',  dot: '#2563eb' },
+  accent:  { bg: '#ccfbf1', fg: '#115e59', border: 'rgba(15,118,110,0.18)', dot: '#14b8a6' },
+};
+
 export function StatusPill({ children, tone = 'neutral', dot }: {
   children: ReactNode;
-  tone?: 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'accent';
+  tone?: keyof typeof pillTones;
   dot?: boolean;
 }) {
-  const tones = {
-    neutral: { bg: '#f1f5f9', fg: '#475569', dotColor: '#94a3b8' },
-    success: { bg: '#dcfce7', fg: '#15803d', dotColor: '#22c55e' },
-    warning: { bg: '#fef3c7', fg: '#b45309', dotColor: '#f59e0b' },
-    danger:  { bg: '#fee2e2', fg: '#b91c1c', dotColor: '#ef4444' },
-    info:    { bg: '#dbeafe', fg: '#1e40af', dotColor: '#3b82f6' },
-    accent:  { bg: '#ccfbf1', fg: '#0f766e', dotColor: '#14b8a6' },
-  };
-  const t = tones[tone];
+  const t = pillTones[tone];
   return (
     <span style={{
-      display: 'inline-flex', alignItems: 'center', gap: 6,
+      display: 'inline-flex', alignItems: 'center', gap: 5,
       background: t.bg, color: t.fg,
-      fontSize: 11, fontWeight: 500, letterSpacing: '0.005em',
-      padding: '2px 8px', borderRadius: 4, lineHeight: '18px',
+      border: `1px solid ${t.border}`,
+      fontSize: 11, fontWeight: 500, letterSpacing: 0,
+      padding: '1px 6px', borderRadius: 3, lineHeight: '16px',
+      height: 18,
     }}>
-      {dot && <span style={{ width: 6, height: 6, borderRadius: '50%', background: t.dotColor }} />}
+      {dot && <span style={{ width: 5, height: 5, borderRadius: '50%', background: t.dot }} />}
       {children}
     </span>
   );
 }
 
-// ---------- RiskBadge - 比 RiskTag 更精致 ----------
+// ---------- RiskBadge ----------
 
 export function RiskBadge({ level }: { level: 'high' | 'medium' | 'low' | 'normal' }) {
   const cfg = {
-    high:   { tone: 'danger',  label: '高危', dot: '#dc2626' },
-    medium: { tone: 'warning', label: '中危', dot: '#d97706' },
-    low:    { tone: 'info',    label: '关注', dot: '#0284c7' },
-    normal: { tone: 'success', label: '正常', dot: '#16a34a' },
+    high:   { tone: 'danger',  label: '高危' },
+    medium: { tone: 'warning', label: '中危' },
+    low:    { tone: 'info',    label: '关注' },
+    normal: { tone: 'success', label: '正常' },
   } as const;
   const c = cfg[level];
   return <StatusPill tone={c.tone} dot>{c.label}</StatusPill>;
 }
 
-// ---------- KeyValue 列表项 ----------
+// ---------- KeyValue (紧凑键值对) ----------
 
 export function KeyValue({ label, children, mono }: { label: string; children: ReactNode; mono?: boolean }) {
   return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '6px 0', borderBottom: '1px dashed #f1f5f9' }}>
-      <span style={{ fontSize: 12, color: '#64748b', letterSpacing: '0.005em' }}>{label}</span>
+    <div style={{
+      display: 'flex', justifyContent: 'space-between', alignItems: 'baseline',
+      padding: '6px 0', borderBottom: '1px solid rgba(9,9,11,0.04)',
+    }}>
+      <span style={{ fontSize: 11, color: '#71717a', letterSpacing: 0 }}>{label}</span>
       <span style={{
-        fontSize: 13, color: '#0f172a', fontWeight: 500,
-        ...(mono && { fontFamily: "'JetBrains Mono', monospace", fontVariantNumeric: 'tabular-nums' }),
+        fontSize: 12, color: '#09090b', fontWeight: 500,
+        ...(mono && { fontFamily: "'JetBrains Mono', monospace", fontVariantNumeric: 'tabular-nums', fontSize: 12 }),
       }}>
         {children}
       </span>
@@ -166,30 +169,30 @@ export function KeyValue({ label, children, mono }: { label: string; children: R
   );
 }
 
-// ---------- Divider 替代品 ----------
+// ---------- HR ----------
 
 export function HR({ label }: { label?: string }) {
-  if (!label) return <hr style={{ border: 0, borderTop: '1px solid #e2e8f0', margin: '20px 0' }} />;
+  if (!label) return <hr style={{ border: 0, borderTop: '1px solid rgba(9,9,11,0.08)', margin: '16px 0' }} />;
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '20px 0' }}>
-      <hr style={{ flex: 1, border: 0, borderTop: '1px solid #e2e8f0', margin: 0 }} />
-      <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#94a3b8' }}>{label}</span>
-      <hr style={{ flex: 1, border: 0, borderTop: '1px solid #e2e8f0', margin: 0 }} />
+    <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '16px 0' }}>
+      <hr style={{ flex: 1, border: 0, borderTop: '1px solid rgba(9,9,11,0.08)', margin: 0 }} />
+      <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#a1a1aa' }}>{label}</span>
+      <hr style={{ flex: 1, border: 0, borderTop: '1px solid rgba(9,9,11,0.08)', margin: 0 }} />
     </div>
   );
 }
 
-// ---------- ToolBar - 顶部行动栏 ----------
+// ---------- ToolBar ----------
 
 export function ToolBar({ left, right, style }: { left?: ReactNode; right?: ReactNode; style?: CSSProperties }) {
   return (
     <div style={{
       display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-      marginBottom: 24, paddingBottom: 16, borderBottom: '1px solid #e2e8f0',
+      marginBottom: 20, paddingBottom: 14, borderBottom: '1px solid rgba(9,9,11,0.08)',
       ...style,
     }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>{left}</div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>{right}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>{left}</div>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{right}</div>
     </div>
   );
 }
@@ -203,25 +206,27 @@ export function PageTitle({ title, eyebrow, description, action }: {
   action?: ReactNode;
 }) {
   return (
-    <div style={{ marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end' }}>
-      <div>
+    <div style={{
+      marginBottom: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 16,
+    }}>
+      <div style={{ minWidth: 0 }}>
         {eyebrow && (
           <div style={{
             fontSize: 11, fontWeight: 600, letterSpacing: '0.1em',
-            textTransform: 'uppercase', color: '#0f766e', marginBottom: 6,
+            textTransform: 'uppercase', color: '#0f766e', marginBottom: 4,
           }}>{eyebrow}</div>
         )}
         <h1 style={{
-          margin: 0, fontSize: 24, fontWeight: 600, letterSpacing: '-0.02em',
-          color: '#0f172a', lineHeight: 1.25,
+          margin: 0, fontSize: 22, fontWeight: 600, letterSpacing: '-0.025em',
+          color: '#09090b', lineHeight: 1.2,
         }}>{title}</h1>
         {description && (
-          <p style={{ margin: '6px 0 0', color: '#64748b', fontSize: 13, maxWidth: 720 }}>
+          <p style={{ margin: '4px 0 0', color: '#71717a', fontSize: 13, maxWidth: 720, lineHeight: 1.55 }}>
             {description}
           </p>
         )}
       </div>
-      {action && <div>{action}</div>}
+      {action && <div style={{ flexShrink: 0 }}>{action}</div>}
     </div>
   );
 }

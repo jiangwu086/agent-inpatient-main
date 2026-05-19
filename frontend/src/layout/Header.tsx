@@ -11,41 +11,69 @@ export function AppHeader() {
   return (
     <AntHeader
       style={{
-        background: '#fff', padding: '0 24px',
+        padding: '0 16px',
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        boxShadow: '0 1px 4px rgba(0,21,41,.08)', height: 56, lineHeight: '56px',
       }}
     >
-      <Space size={20} align="center">
+      {/* Left - Logo + Hospital */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{
-            width: 28, height: 28, borderRadius: 6,
-            background: 'linear-gradient(135deg, #14b8a6, #0f766e)',
+            width: 26, height: 26, borderRadius: 5,
+            background: 'linear-gradient(135deg, #14b8a6 0%, #0f766e 100%)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             fontFamily: "'JetBrains Mono', monospace",
-            fontSize: 13, fontWeight: 600, color: '#ffffff', letterSpacing: '-0.02em',
+            fontSize: 12, fontWeight: 700, color: '#ffffff', letterSpacing: '-0.04em',
+            boxShadow: '0 0 0 0.5px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.18)',
           }}>cw</div>
-          <span style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.01em', color: '#0f172a' }}>院内 AI 系统</span>
+          <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#09090b', letterSpacing: '-0.01em' }}>
+              院内 AI 系统
+            </span>
+            <span style={{ fontSize: 10, color: '#a1a1aa', letterSpacing: '0.06em', textTransform: 'uppercase', fontWeight: 500 }}>
+              chocwell · v0.1
+            </span>
+          </div>
         </div>
-        <div style={{
-          display: 'inline-flex', alignItems: 'center', gap: 8, padding: '2px 10px',
-          background: '#f1f5f9', borderRadius: 4, fontSize: 12, color: '#475569',
-        }}>
-          <span style={{ width: 4, height: 4, borderRadius: '50%', background: '#0f766e' }} />
-          {currentHospital.name} · {currentUser.primaryDeptName}
-        </div>
-      </Space>
 
+        <div style={{ width: 1, height: 18, background: 'rgba(9,9,11,0.08)' }} />
+
+        <div style={{
+          display: 'inline-flex', alignItems: 'center', gap: 7,
+          padding: '4px 10px', borderRadius: 5,
+          background: '#fafaf9', border: '1px solid rgba(9,9,11,0.06)',
+          fontSize: 12, color: '#3f3f46', fontWeight: 500,
+        }}>
+          <span style={{ width: 5, height: 5, borderRadius: '50%', background: '#16a34a' }} />
+          {currentHospital.name}
+          <span style={{ color: '#a1a1aa' }}>·</span>
+          {currentUser.primaryDeptName}
+        </div>
+      </div>
+
+      {/* Center - Search */}
       <Input
-        prefix={<SearchOutlined style={{ color: '#bbb' }} />}
+        prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 12 }} />}
         placeholder="搜索患者 / 智能体 / 病案号..."
-        style={{ width: 360 }}
+        style={{ width: 360, height: 30, background: '#fafaf9' }}
+        suffix={
+          <Space size={3}>
+            <kbd>⌘</kbd>
+            <kbd>K</kbd>
+          </Space>
+        }
         allowClear
       />
 
-      <Space size={20}>
-        <Badge count={5}><BellOutlined style={{ fontSize: 18, cursor: 'pointer' }} /></Badge>
-        <Badge count={2}><MessageOutlined style={{ fontSize: 18, cursor: 'pointer' }} /></Badge>
+      {/* Right - Notifications + User */}
+      <Space size={14}>
+        <Badge count={5} size="small" offset={[-2, 4]}>
+          <BellOutlined style={{ fontSize: 16, color: '#3f3f46', cursor: 'pointer' }} />
+        </Badge>
+        <Badge count={2} size="small" offset={[-2, 4]}>
+          <MessageOutlined style={{ fontSize: 16, color: '#3f3f46', cursor: 'pointer' }} />
+        </Badge>
+        <div style={{ width: 1, height: 18, background: 'rgba(9,9,11,0.08)' }} />
         <Dropdown
           menu={{
             items: [
@@ -56,9 +84,12 @@ export function AppHeader() {
             ],
           }}
         >
-          <Space style={{ cursor: 'pointer' }}>
-            <Avatar style={{ background: '#1677ff' }}>{currentUser.displayName.charAt(0)}</Avatar>
-            <span>{currentUser.displayName}</span>
+          <Space size={8} style={{ cursor: 'pointer' }}>
+            <Avatar size={26} style={{
+              background: 'linear-gradient(135deg, #0f766e 0%, #14b8a6 100%)',
+              fontSize: 11, fontWeight: 600,
+            }}>{currentUser.displayName.charAt(0)}</Avatar>
+            <span style={{ fontSize: 13, fontWeight: 500, color: '#09090b' }}>{currentUser.displayName}</span>
           </Space>
         </Dropdown>
       </Space>

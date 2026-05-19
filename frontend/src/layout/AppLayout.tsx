@@ -17,14 +17,14 @@ export function AppLayout() {
           collapsible
           collapsed={collapsed}
           onCollapse={setCollapsed}
-          width={224}
+          width={232}
           theme="dark"
-          style={{ overflow: 'auto', height: 'calc(100vh - 56px)', position: 'sticky', top: 56, left: 0 }}
+          style={{ overflow: 'auto', height: 'calc(100vh - 52px)', position: 'sticky', top: 52, left: 0 }}
         >
           <Sidebar collapsed={collapsed} />
         </Sider>
-        <Layout style={{ padding: 20, background: '#f5f7fa' }}>
-          <Content style={{ minHeight: 'calc(100vh - 56px - 40px)' }}>
+        <Layout style={{ padding: 24, background: '#fafaf9' }}>
+          <Content style={{ minHeight: 'calc(100vh - 52px - 48px)' }}>
             <Outlet />
           </Content>
         </Layout>
