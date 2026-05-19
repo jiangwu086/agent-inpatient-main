@@ -13,6 +13,7 @@ import { todoTasks, currentUser } from '@/mock';
 import { detailedPatient } from '@/mock/patient-detail';
 import { RiskBadge } from '@/components/ui';
 import { useCurrentRole } from '@/stores/role';
+import { useUiStore } from '@/stores/ui';
 
 type TaskType = (typeof todoTasks)[number]['type'];
 
@@ -93,9 +94,11 @@ export default function Dashboard() {
   const [leftW, setLeftW] = useState(160);
   const [centerW, setCenterW] = useState(280);
 
-  // 右栏 ToC
+  // 右栏 ToC + Header auto-hide
   const bodyScrollRef = useRef<HTMLDivElement>(null);
   const [activeSec, setActiveSec] = useState<string>('sec-basic');
+  const chromeHidden = useUiStore((s) => s.chromeHidden);
+  const setChromeHidden = useUiStore((s) => s.setChromeHidden);
 
   useEffect(() => {
     setBucketKey(role.defaultBucket);
@@ -116,6 +119,23 @@ export default function Dashboard() {
     root.querySelectorAll('[id^="sec-"]').forEach((el) => obs.observe(el));
     return () => obs.disconnect();
   }, [selectedId]);
+
+  // 右栏滚动 → 收起 / 展开 顶部 Header
+  useEffect(() => {
+    const root = bodyScrollRef.current;
+    if (!root) return;
+    const onScroll = () => {
+      const top = root.scrollTop;
+      const hidden = useUiStore.getState().chromeHidden;
+      if (top > 80 && !hidden) setChromeHidden(true);
+      else if (top < 30 && hidden) setChromeHidden(false);
+    };
+    root.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      root.removeEventListener('scroll', onScroll);
+      setChromeHidden(false);
+    };
+  }, [setChromeHidden]);
 
   const bucket = buckets.find((b) => b.key === bucketKey) ?? buckets[0];
 
@@ -153,7 +173,9 @@ export default function Dashboard() {
 
   return (
     <div style={{
-      margin: -24, height: 'calc(100vh - 52px)',
+      margin: -24,
+      height: chromeHidden ? '100vh' : 'calc(100vh - 52px)',
+      transition: 'height 220ms cubic-bezier(0.2, 0.8, 0.2, 1)',
       display: 'flex', flexDirection: 'column',
       background: '#ffffff',
     }}>
@@ -294,11 +316,15 @@ export default function Dashboard() {
             <div style={{ padding: 60, textAlign: 'center', color: '#a1a1aa' }}>选择任务查看详情</div>
           ) : (
             <>
-              {/* 单据标题条 */}
+              {/* 单据标题条 - 跟随 chromeHidden 收起 */}
               <div style={{
-                padding: '12px 16px', flexShrink: 0,
+                padding: chromeHidden ? '0 16px' : '12px 16px',
+                height: chromeHidden ? 0 : undefined,
+                overflow: 'hidden',
+                flexShrink: 0,
                 background: 'transparent',
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
+                transition: 'height 220ms, padding 220ms',
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ fontSize: 14, fontWeight: 600, color: '#09090b', letterSpacing: '-0.005em' }}>
@@ -707,10 +733,9 @@ const navSections = [
 function SectionNav({ scrollRef, activeId }: { scrollRef: React.RefObject<HTMLDivElement | null>; activeId: string }) {
   return (
     <div style={{
-      width: 76, flexShrink: 0,
-      borderLeft: '1px solid rgba(15,23,42,0.04)',
-      padding: '10px 0', overflowY: 'auto',
-      background: '#f8fafc',
+      width: 72, flexShrink: 0,
+      padding: '14px 0', overflowY: 'auto',
+      background: 'transparent',
     }}>
       {navSections.map((s) => {
         const active = s.id === activeId;
