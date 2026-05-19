@@ -349,9 +349,9 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              {/* 单据 Body + 右侧 ToC nav —— flex 横排 */}
-              <div style={{ flex: 1, display: 'flex', overflow: 'hidden', background: '#f8fafc' }}>
-                <div ref={bodyScrollRef} style={{ flex: 1, overflowY: 'auto', padding: 10 }}>
+              {/* 单据 Body + 右侧 ToC nav —— absolute 浮动不占栏 */}
+              <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#f8fafc' }}>
+                <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 86px 10px 10px' }}>
                 {/* ─── 病案首页 ─── */}
                 <HisBox id="sec-basic" title="病案首页 / 入院信息">
                   <HisGrid items={[
@@ -637,40 +637,39 @@ export default function Dashboard() {
                   <Input.TextArea rows={3} placeholder="写明审查结论（驳回 / 退改时必填，用于归档审计）" style={{ background: '#ffffff' }} />
                 </HisBox>
                 </div>
-
-                {/* ─── 右侧 ToC 导航 ─── */}
                 <SectionNav scrollRef={bodyScrollRef} activeId={activeSec} />
               </div>
 
-              {/* 决策按钮 + SLA */}
+              {/* 决策按钮（去掉 SLA 与来源） */}
               <div style={{
-                padding: '12px 16px', flexShrink: 0,
-                background: 'transparent',
+                padding: '14px 18px', flexShrink: 0,
+                background: '#ffffff',
+                boxShadow: '0 -6px 16px -10px rgba(15, 23, 42, 0.08)',
+                display: 'flex', gap: 10,
               }}>
-                {selectedSla && (
-                  <div style={{
-                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-                    fontSize: 11, color: '#71717a', marginBottom: 8,
-                  }}>
-                    <span>
-                      <ClockCircleOutlined style={{ marginRight: 4, color: selectedSla.tone === 'overdue' ? '#dc2626' : selectedSla.tone === 'urgent' ? '#d97706' : '#71717a' }} />
-                      SLA 剩余
-                      <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 600, marginLeft: 6, color: selectedSla.tone === 'overdue' ? '#dc2626' : selectedSla.tone === 'urgent' ? '#d97706' : '#09090b' }}>
-                        {selectedSla.text}
-                      </span>
-                    </span>
-                    <span style={{ fontFamily: "'JetBrains Mono'" }}>来源 医嘱审核 #5 v4.1</span>
-                  </div>
-                )}
-                <div style={{ display: 'flex', gap: 6 }}>
-                  <Button type="primary" icon={<CheckOutlined />} style={{ flex: 1 }}
-                    onClick={() => {
-                      const idx = filtered.findIndex((t) => t.id === selected.id);
-                      if (idx < filtered.length - 1) setSelectedId(filtered[idx + 1].id);
-                    }}>通过</Button>
-                  <Button icon={<RollbackOutlined />} style={{ flex: 1 }}>退改</Button>
-                  <Button danger icon={<StopOutlined />} style={{ flex: 1 }}>驳回</Button>
-                </div>
+                <Button
+                  type="primary"
+                  icon={<CheckOutlined />}
+                  style={{ flex: 2, height: 40, borderRadius: 8, fontWeight: 600, letterSpacing: '0.5px' }}
+                  onClick={() => {
+                    const idx = filtered.findIndex((t) => t.id === selected.id);
+                    if (idx < filtered.length - 1) setSelectedId(filtered[idx + 1].id);
+                  }}
+                >通过</Button>
+                <Button
+                  icon={<RollbackOutlined />}
+                  style={{
+                    flex: 1, height: 40, borderRadius: 8,
+                    background: '#fafafa', borderColor: '#e2e8f0', color: '#3f3f46',
+                  }}
+                >退改</Button>
+                <Button
+                  icon={<StopOutlined />}
+                  style={{
+                    flex: 1, height: 40, borderRadius: 8,
+                    background: '#ffffff', borderColor: '#fecaca', color: '#dc2626',
+                  }}
+                >驳回</Button>
               </div>
             </>
           )}
@@ -733,9 +732,12 @@ const navSections = [
 function SectionNav({ scrollRef, activeId }: { scrollRef: React.RefObject<HTMLDivElement | null>; activeId: string }) {
   return (
     <div style={{
-      width: 72, flexShrink: 0,
-      padding: '14px 0', overflowY: 'auto',
+      position: 'absolute',
+      top: 14, right: 8, bottom: 14,
+      width: 72,
+      padding: '4px 0', overflowY: 'auto',
       background: 'transparent',
+      pointerEvents: 'auto',
     }}>
       {navSections.map((s) => {
         const active = s.id === activeId;
