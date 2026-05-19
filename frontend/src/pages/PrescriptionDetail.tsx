@@ -1,5 +1,5 @@
 import { Space, Button, Radio, Input, Checkbox, message } from 'antd';
-import { ArrowLeftOutlined, LeftOutlined, RightOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, LeftOutlined, RightOutlined, ArrowUpOutlined, ArrowDownOutlined, WarningOutlined, LinkOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useState } from 'react';
 import { prescriptionReviews, patients } from '@/mock';
@@ -103,16 +103,36 @@ export default function PrescriptionDetail() {
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 16px' }}>
               <KeyValue label="eGFR" mono>
-                <span style={{ color: '#b91c1c' }}>28 ml/min ⚠</span>
+                <span style={{ color: '#b91c1c', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  28 ml/min <WarningOutlined style={{ fontSize: 11 }} />
+                </span>
               </KeyValue>
-              <KeyValue label="Scr" mono>285 μmol/L ↑</KeyValue>
-              <KeyValue label="K+" mono><span style={{ color: '#b45309' }}>5.1 mmol/L ↑</span></KeyValue>
+              <KeyValue label="Scr" mono>
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  285 μmol/L <ArrowUpOutlined style={{ fontSize: 10 }} />
+                </span>
+              </KeyValue>
+              <KeyValue label="K+" mono>
+                <span style={{ color: '#b45309', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  5.1 mmol/L <ArrowUpOutlined style={{ fontSize: 10 }} />
+                </span>
+              </KeyValue>
               <KeyValue label="Hb" mono>128 g/L</KeyValue>
             </div>
             <div style={{ marginTop: 12 }}>
-              <div style={{ fontSize: 11, color: '#64748b', marginBottom: 4 }}>eGFR 趋势 (近 5 天)</div>
-              <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 13 }}>
-                45 → 42 → 35 → 32 → <span style={{ color: '#b91c1c', fontWeight: 600 }}>28 ↓↓</span>
+              <div style={{ fontSize: 11, color: '#64748b', marginBottom: 4, letterSpacing: '0.05em', textTransform: 'uppercase' }}>eGFR 趋势 · 近 5 天</div>
+              <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                <span style={{ color: '#94a3b8' }}>45</span>
+                <span style={{ color: '#cbd5e1' }}>›</span>
+                <span style={{ color: '#94a3b8' }}>42</span>
+                <span style={{ color: '#cbd5e1' }}>›</span>
+                <span style={{ color: '#94a3b8' }}>35</span>
+                <span style={{ color: '#cbd5e1' }}>›</span>
+                <span style={{ color: '#94a3b8' }}>32</span>
+                <span style={{ color: '#cbd5e1' }}>›</span>
+                <span style={{ color: '#b91c1c', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
+                  28 <ArrowDownOutlined style={{ fontSize: 10 }} />
+                </span>
               </div>
             </div>
           </Section>
@@ -150,8 +170,12 @@ export default function PrescriptionDetail() {
                 </div>
                 {f.evidence && (
                   <div style={{ background: '#ffffff', padding: '8px 10px', borderRadius: 3, fontSize: 11, color: '#475569', borderLeft: '2px solid #0f766e' }}>
-                    📎 <strong>{f.evidence.source}</strong>{f.evidence.page && ` · p.${f.evidence.page}`}
-                    <div style={{ fontStyle: 'italic', marginTop: 3 }}>"{f.evidence.quote}"</div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <LinkOutlined style={{ color: '#0f766e' }} />
+                      <strong>{f.evidence.source}</strong>
+                      {f.evidence.page && <span style={{ color: '#94a3b8', fontFamily: "'JetBrains Mono'" }}>· p.{f.evidence.page}</span>}
+                    </div>
+                    <div style={{ fontStyle: 'italic', marginTop: 4, paddingLeft: 18 }}>"{f.evidence.quote}"</div>
                   </div>
                 )}
               </div>

@@ -1,4 +1,4 @@
-import { Layout, Space, Avatar, Dropdown, Badge, Input, Tag } from 'antd';
+import { Layout, Space, Avatar, Dropdown, Badge, Input } from 'antd';
 import {
   BellOutlined, MessageOutlined, UserOutlined, LogoutOutlined,
   SettingOutlined, SearchOutlined,
@@ -17,13 +17,23 @@ export function AppHeader() {
       }}
     >
       <Space size={20} align="center">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 18, fontWeight: 600 }}>
-          <span style={{ fontSize: 22 }}>🏥</span>
-          <span>院内 AI 系统</span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          <div style={{
+            width: 28, height: 28, borderRadius: 6,
+            background: 'linear-gradient(135deg, #14b8a6, #0f766e)',
+            display: 'flex', alignItems: 'center', justifyContent: 'center',
+            fontFamily: "'JetBrains Mono', monospace",
+            fontSize: 13, fontWeight: 600, color: '#ffffff', letterSpacing: '-0.02em',
+          }}>cw</div>
+          <span style={{ fontSize: 15, fontWeight: 600, letterSpacing: '-0.01em', color: '#0f172a' }}>院内 AI 系统</span>
         </div>
-        <Tag color="blue" style={{ marginLeft: 8 }}>
+        <div style={{
+          display: 'inline-flex', alignItems: 'center', gap: 8, padding: '2px 10px',
+          background: '#f1f5f9', borderRadius: 4, fontSize: 12, color: '#475569',
+        }}>
+          <span style={{ width: 4, height: 4, borderRadius: '50%', background: '#0f766e' }} />
           {currentHospital.name} · {currentUser.primaryDeptName}
-        </Tag>
+        </div>
       </Space>
 
       <Input

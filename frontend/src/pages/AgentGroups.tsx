@@ -1,0 +1,98 @@
+import { Space, Button } from 'antd';
+import { PlusOutlined, ApartmentOutlined } from '@ant-design/icons';
+import { Surface, PageTitle, StatusPill, Metric } from '@/components/ui';
+
+const groups = [
+  { id: 30001, name: '抗菌药物全流程审查组',  nodes: 5, status: 'active',  invocations: 412, lastRun: '2026-05-19T09:30:00Z', desc: '审查 → 剂量调整 → TDM 模拟 → 输出建议' },
+  { id: 30002, name: '出院全流程组',          nodes: 4, status: 'active',  invocations: 89,  lastRun: '2026-05-19T07:00:00Z', desc: '用药重整 → 教育生成 → 推送 → 随访' },
+  { id: 30003, name: '危急值响应组',          nodes: 3, status: 'canary',  invocations: 14,  lastRun: '2026-05-19T08:45:00Z', desc: '检验异常 → ADR 评估 → 通知' },
+];
+
+const statusConf = {
+  active: { tone: 'success' as const, label: '已启用' },
+  canary: { tone: 'info'    as const, label: '灰度' },
+  draft:  { tone: 'neutral' as const, label: '草稿' },
+};
+
+export default function AgentGroups() {
+  return (
+    <div>
+      <PageTitle
+        eyebrow="智能体平台"
+        title="智能体组（DAG）"
+        description="将多个智能体编排成有向图，支持顺序 / 并行 / 条件分支 / 异步 Skill 回调"
+        action={<Button type="primary" icon={<PlusOutlined />}>新建编排</Button>}
+      />
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
+        <Surface><Metric label="智能体组数" value={groups.length} /></Surface>
+        <Surface><Metric label="已启用" value={groups.filter((g) => g.status === 'active').length} accent="success" /></Surface>
+        <Surface><Metric label="今日执行" value={285} accent="info" /></Surface>
+        <Surface><Metric label="平均耗时" value="38s" sublabel="P95" /></Surface>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
+        {groups.map((g) => (
+          <Surface key={g.id} hoverable>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+                  <ApartmentOutlined style={{ color: '#0f766e', fontSize: 16 }} />
+                  <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#0f172a' }}>{g.name}</h3>
+                </div>
+                <div style={{ fontSize: 12, color: '#64748b' }}>{g.desc}</div>
+              </div>
+              <StatusPill tone={statusConf[g.status as keyof typeof statusConf].tone} dot>{statusConf[g.status as keyof typeof statusConf].label}</StatusPill>
+            </div>
+
+            {/* DAG 节点示意 */}
+            <div style={{
+              padding: 16, background: '#fafaf9', borderRadius: 6, border: '1px solid #f1f5f9',
+              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            }}>
+              {Array.from({ length: g.nodes }).map((_, i) => (
+                <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <div style={{
+                    width: 28, height: 28, borderRadius: 6,
+                    background: i === g.nodes - 1 ? '#dcfce7' : i === 0 ? '#dbeafe' : '#ffffff',
+                    border: '1px solid #e2e8f0',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontFamily: "'JetBrains Mono'", fontSize: 11, fontWeight: 600,
+                    color: i === g.nodes - 1 ? '#15803d' : i === 0 ? '#1e40af' : '#0f172a',
+                  }}>{String.fromCharCode(65 + i)}</div>
+                  {i < g.nodes - 1 && <span style={{ color: '#cbd5e1', fontFamily: "'JetBrains Mono'" }}>→</span>}
+                </div>
+              ))}
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12, marginTop: 14, fontFamily: "'JetBrains Mono'" }}>
+              <div><div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase' }}>节点</div><div style={{ fontSize: 15, fontWeight: 600 }}>{g.nodes}</div></div>
+              <div><div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase' }}>调用 7d</div><div style={{ fontSize: 15, fontWeight: 600 }}>{g.invocations}</div></div>
+              <div><div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase' }}>最近</div><div style={{ fontSize: 12, color: '#0f172a' }}>{new Date(g.lastRun).toLocaleString('zh-CN', { hour: '2-digit', minute: '2-digit' })}</div></div>
+            </div>
+
+            <Space style={{ marginTop: 14 }}>
+              <Button size="small" type="primary">打开编辑器</Button>
+              <Button size="small">执行历史</Button>
+              <Button size="small">克隆</Button>
+            </Space>
+          </Surface>
+        ))}
+
+        <Surface
+          hoverable
+          style={{
+            display: 'flex', flexDirection: 'column',
+            alignItems: 'center', justifyContent: 'center',
+            minHeight: 240, color: '#64748b',
+            border: '1.5px dashed #cbd5e1', background: '#fafaf9',
+          }}
+        >
+          <PlusOutlined style={{ fontSize: 28, marginBottom: 12, color: '#94a3b8' }} />
+          <div style={{ fontSize: 14, fontWeight: 500 }}>新建编排</div>
+          <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }}>使用 ReactFlow 可视化拖拽</div>
+        </Surface>
+      </div>
+    </div>
+  );
+}

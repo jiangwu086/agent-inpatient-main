@@ -2,7 +2,7 @@ import { Space, Button, Tooltip } from 'antd';
 import {
   PlusOutlined, SettingOutlined, FileSearchOutlined,
   PauseOutlined, ReloadOutlined, DatabaseOutlined, GlobalOutlined,
-  ApiOutlined, FileOutlined,
+  ApiOutlined, FileOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import { connectors } from '@/mock';
 import { StatusPill, Surface, PageTitle, Metric } from '@/components/ui';
@@ -92,9 +92,9 @@ export default function ConnectorList() {
                   <div style={{
                     marginTop: 14, padding: '10px 12px', background: '#fef2f2',
                     borderLeft: '3px solid #b91c1c', borderRadius: '0 4px 4px 0',
-                    fontSize: 12, color: '#7f1d1d', display: 'flex', gap: 6,
+                    fontSize: 12, color: '#7f1d1d', display: 'flex', gap: 8, alignItems: 'center',
                   }}>
-                    <span>⚠</span>
+                    <WarningOutlined style={{ fontSize: 13, color: '#b91c1c' }} />
                     <span>{c.errorMessage}</span>
                   </div>
                 )}

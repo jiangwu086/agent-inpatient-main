@@ -3,6 +3,7 @@ import {
   UserOutlined, ArrowLeftOutlined, PlayCircleOutlined, EyeOutlined,
   FileTextOutlined, CheckCircleOutlined, ExclamationCircleOutlined,
   ClockCircleOutlined, AlertOutlined, DownloadOutlined,
+  ArrowUpOutlined, ArrowDownOutlined, WarningOutlined, CheckOutlined,
 } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useState } from 'react';
@@ -72,8 +73,9 @@ function StageRunsTable({ runs, navigate }: { runs: PatientAgentRun[]; navigate:
               <div style={{ fontWeight: 500, color: '#0f172a', marginBottom: 3 }}>{r.title}</div>
               <div style={{ fontSize: 12, color: '#64748b', lineHeight: 1.55 }}>{r.summary}</div>
               {r.reviewerName && (
-                <div style={{ marginTop: 6, fontSize: 11, color: '#94a3b8' }}>
-                  ✓ 确认 · {r.reviewerName} · {fmtTime(r.reviewedAt!)}
+                <div style={{ marginTop: 6, fontSize: 11, color: '#94a3b8', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <CheckOutlined style={{ color: '#15803d' }} />
+                  <span>确认 · {r.reviewerName} · {fmtTime(r.reviewedAt!)}</span>
                 </div>
               )}
             </div>
@@ -151,8 +153,9 @@ export default function PatientDetail() {
               <KeyValue label="体重" mono>{patient.weightKg} kg</KeyValue>
               <KeyValue label="BMI" mono>{patient.bmi}</KeyValue>
               <KeyValue label="eGFR" mono>
-                <span style={{ color: (patient.egfr ?? 0) < 30 ? '#b91c1c' : '#15803d' }}>
-                  {patient.egfr} ml/min {(patient.egfr ?? 0) < 30 && '⚠'}
+                <span style={{ color: (patient.egfr ?? 0) < 30 ? '#b91c1c' : '#15803d', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  {patient.egfr} ml/min
+                  {(patient.egfr ?? 0) < 30 && <WarningOutlined style={{ fontSize: 12 }} />}
                 </span>
               </KeyValue>
               <div style={{ marginTop: 14 }}>
@@ -205,7 +208,7 @@ export default function PatientDetail() {
                       {m.dosage} · {m.frequency} · {m.route}
                     </div>
                   </div>
-                  {m.aiFlag ? <RiskBadge level={m.aiFlag} /> : <StatusPill tone="success">✓</StatusPill>}
+                  {m.aiFlag ? <RiskBadge level={m.aiFlag} /> : <StatusPill tone="success"><CheckOutlined style={{ fontSize: 10 }} /></StatusPill>}
                 </div>
               ))}
             </Section>
@@ -225,7 +228,11 @@ export default function PatientDetail() {
                           fontFamily: "'JetBrains Mono'", fontSize: 12, fontWeight: 500,
                           color: last.abnormal === 'high' || last.abnormal === 'low' ? '#b91c1c' : '#15803d',
                         }}>
-                          {last.value} {last.unit} {last.abnormal === 'high' ? '↑' : last.abnormal === 'low' ? '↓' : ''}
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}>
+                            {last.value} {last.unit}
+                            {last.abnormal === 'high' && <ArrowUpOutlined style={{ fontSize: 10 }} />}
+                            {last.abnormal === 'low' && <ArrowDownOutlined style={{ fontSize: 10 }} />}
+                          </span>
                         </span>
                       </div>
                       <Line

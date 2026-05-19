@@ -26,7 +26,7 @@ export const menuConfig: MenuConfig[] = [
     children: [
       { key: 'dashboard',           label: '工作台首页',     path: '/dashboard',              icon: createElement(DashboardOutlined) },
       { key: 'patients',            label: '我的患者',       path: '/patients',               icon: createElement(UserOutlined) },
-      { key: 'prescription-review', label: '审方工作台',     path: '/prescription-review',    icon: createElement(MedicineBoxOutlined), badge: 12 },
+      { key: 'prescription-review', label: '审方工作台',     path: '/prescription-review',    icon: createElement(MedicineBoxOutlined) },
       { key: 'monitoring',          label: '用药监护',       path: '/monitoring',             icon: createElement(MonitorOutlined) },
       { key: 'adr',                 label: '不良反应',       path: '/adverse-events',         icon: createElement(AlertOutlined) },
       { key: 'discharge',           label: '出院教育',       path: '/discharge-education',    icon: createElement(FileTextOutlined) },

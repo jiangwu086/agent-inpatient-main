@@ -361,11 +361,11 @@ export const businessCategories = [
   '用药教育', '药学门诊', 'PIVAS营养', '中药临床', '药事管控',
 ];
 
-// 阶段信息（用于 UI）
+// 阶段信息（用于 UI）— 无 emoji，用 short code 表示
 export const stageInfo = {
-  admission:      { label: '入院',   color: '#1677ff', icon: '🏥' },
-  inpatient:      { label: '院中',   color: '#52c41a', icon: '💊' },
-  discharge:      { label: '出院',   color: '#fa8c16', icon: '🚪' },
-  post_discharge: { label: '院外',   color: '#722ed1', icon: '🏠' },
-  cross_stage:    { label: '跨阶段', color: '#8c8c8c', icon: '🔄' },
+  admission:      { label: '入院',   color: '#0369a1', code: 'A' },
+  inpatient:      { label: '院中',   color: '#0f766e', code: 'I' },
+  discharge:      { label: '出院',   color: '#b45309', code: 'D' },
+  post_discharge: { label: '院外',   color: '#7c3aed', code: 'P' },
+  cross_stage:    { label: '跨阶段', color: '#64748b', code: 'X' },
 };

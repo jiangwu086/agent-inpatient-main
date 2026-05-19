@@ -1,5 +1,5 @@
 import { Table, Space, Button } from 'antd';
-import { ReloadOutlined } from '@ant-design/icons';
+import { ReloadOutlined, WarningOutlined } from '@ant-design/icons';
 import { Line } from '@ant-design/charts';
 import { dataQualitySummary } from '@/mock';
 import { StatusPill, Surface, PageTitle, Metric } from '@/components/ui';
@@ -121,8 +121,10 @@ export default function DataQuality() {
           <div style={{
             marginTop: 10, padding: '8px 12px', background: '#fef2f2', borderLeft: '3px solid #b91c1c',
             borderRadius: '0 4px 4px 0', fontSize: 11, color: '#7f1d1d',
+            display: 'flex', alignItems: 'center', gap: 8,
           }}>
-            ⚠ 5-12 出现下降：HIS 升级新增 SEX_CODE 字段，5-15 修复后恢复
+            <WarningOutlined style={{ fontSize: 12 }} />
+            <span>5-12 出现下降：HIS 升级新增 SEX_CODE 字段，5-15 修复后恢复</span>
           </div>
         </Surface>
 
