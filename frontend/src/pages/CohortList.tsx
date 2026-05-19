@@ -1,74 +1,121 @@
-import { Card, Row, Col, Tag, Space, Button, Tabs, Typography, Progress, Avatar, Divider } from 'antd';
+import { Space, Button, Tabs, Avatar } from 'antd';
 import { PlusOutlined, PlayCircleOutlined, EditOutlined, BellOutlined } from '@ant-design/icons';
-import { cohorts } from '@/mock';
-import { PageContainer } from '@/components/PageContainer';
 import { useNavigate } from 'react-router-dom';
+import { cohorts } from '@/mock';
+import { StatusPill, Surface, PageTitle, Metric } from '@/components/ui';
+import type { Cohort } from '@/types';
 
-const { Text } = Typography;
+function CohortCard({ c }: { c: Cohort }) {
+  const navigate = useNavigate();
+  const attentionPct = Math.round((c.riskDistribution.high + c.riskDistribution.medium) / c.memberCount * 100);
+  return (
+    <Surface
+      hoverable
+      onClick={() => navigate('/cohorts/' + c.id)}
+      style={{ marginBottom: 12 }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12 }}>
+        <div style={{ flex: 1 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+            <StatusPill tone={c.type === 'dynamic' ? 'accent' : 'neutral'}>
+              {c.type === 'dynamic' ? '动态群组' : '静态快照'}
+            </StatusPill>
+            {c.isSubscribed && <StatusPill tone="info" dot>已订阅</StatusPill>}
+            <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: '#0f172a', letterSpacing: '-0.01em' }}>{c.name}</h3>
+          </div>
+          {c.description && <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: 13 }}>{c.description}</p>}
+        </div>
+        <Space>
+          <Button size="small" type="primary" icon={<PlayCircleOutlined />}>立即执行</Button>
+          <Button size="small" icon={<EditOutlined />}>编辑</Button>
+          <Button size="small" type="text" icon={<BellOutlined />} />
+        </Space>
+      </div>
+
+      <div style={{
+        display: 'grid', gridTemplateColumns: 'auto 1fr auto auto', gap: 16, alignItems: 'center',
+        padding: 14, background: '#fafaf9', borderRadius: 6, border: '1px solid #f1f5f9',
+      }}>
+        <div>
+          <div style={{ fontSize: 11, color: '#64748b', letterSpacing: '0.08em', textTransform: 'uppercase' }}>成员</div>
+          <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 24, fontWeight: 600, color: '#0f172a', letterSpacing: '-0.02em', lineHeight: 1 }}>
+            {c.memberCount}
+          </div>
+        </div>
+
+        <div>
+          <div style={{ fontSize: 11, color: '#64748b', letterSpacing: '0.08em', textTransform: 'uppercase', marginBottom: 6 }}>风险分布</div>
+          <div style={{ display: 'flex', height: 8, borderRadius: 4, overflow: 'hidden', background: '#f1f5f9' }}>
+            <div style={{ width: `${(c.riskDistribution.high / c.memberCount) * 100}%`, background: '#b91c1c' }} />
+            <div style={{ width: `${(c.riskDistribution.medium / c.memberCount) * 100}%`, background: '#b45309' }} />
+            <div style={{ width: `${(c.riskDistribution.low / c.memberCount) * 100}%`, background: '#ca8a04' }} />
+            <div style={{ width: `${(c.riskDistribution.normal / c.memberCount) * 100}%`, background: '#15803d' }} />
+          </div>
+          <div style={{ display: 'flex', gap: 12, marginTop: 8, fontSize: 11, fontFamily: "'JetBrains Mono'" }}>
+            <span style={{ color: '#b91c1c' }}>● {c.riskDistribution.high}</span>
+            <span style={{ color: '#b45309' }}>● {c.riskDistribution.medium}</span>
+            <span style={{ color: '#ca8a04' }}>● {c.riskDistribution.low}</span>
+            <span style={{ color: '#15803d' }}>● {c.riskDistribution.normal}</span>
+          </div>
+        </div>
+
+        <div style={{ textAlign: 'right' }}>
+          <div style={{ fontSize: 11, color: '#64748b', letterSpacing: '0.08em', textTransform: 'uppercase' }}>需关注</div>
+          <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 20, fontWeight: 600, color: attentionPct > 30 ? '#b91c1c' : '#0f172a' }}>
+            {attentionPct}%
+          </div>
+        </div>
+
+        <div style={{ textAlign: 'right', minWidth: 110 }}>
+          <div style={{ fontSize: 11, color: '#64748b', marginBottom: 2 }}>最后执行</div>
+          <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#0f172a' }}>
+            {new Date(c.lastRefreshedAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
+          </div>
+        </div>
+      </div>
+
+      <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Space size={6} style={{ fontSize: 11, color: '#94a3b8' }}>
+          <Avatar size={20} style={{ background: '#0f766e', fontSize: 10 }}>{c.ownerName.charAt(0)}</Avatar>
+          <span>{c.ownerName}</span>
+          <span>·</span>
+          <span>{c.subscriberCount ?? 0} 人订阅</span>
+        </Space>
+      </div>
+    </Surface>
+  );
+}
 
 export default function CohortList() {
   const navigate = useNavigate();
-
-  const renderCard = (c: typeof cohorts[number]) => (
-    <Card
-      key={c.id}
-      title={
-        <Space>
-          <span>{c.type === 'static' ? '📁' : '📌'}</span>
-          <strong>{c.name}</strong>
-          {c.isSubscribed && <Tag color="processing" icon={<BellOutlined />}>已订阅</Tag>}
-        </Space>
-      }
-      extra={
-        <Space>
-          <Button type="primary" size="small" icon={<PlayCircleOutlined />}>立即执行</Button>
-          <Button size="small" icon={<EditOutlined />}>编辑</Button>
-        </Space>
-      }
-      style={{ marginBottom: 12 }}
-      hoverable
-      onClick={() => navigate('/cohorts/' + c.id)}
-    >
-      <div style={{ color: '#666', marginBottom: 12 }}>{c.description}</div>
-      <Space wrap size={[8, 8]} style={{ marginBottom: 12 }}>
-        <Tag color="default">{c.type === 'dynamic' ? '动态' : '静态'}</Tag>
-        <Tag>共 {c.memberCount} 人</Tag>
-        <Tag color="error">🔴 {c.riskDistribution.high}</Tag>
-        <Tag color="warning">🟠 {c.riskDistribution.medium}</Tag>
-        <Tag color="gold">🟡 {c.riskDistribution.low}</Tag>
-        <Tag color="success">🟢 {c.riskDistribution.normal}</Tag>
-      </Space>
-      <Progress
-        percent={Math.round((c.riskDistribution.high + c.riskDistribution.medium) / c.memberCount * 100)}
-        status="active"
-        size="small"
-        format={(p) => `需关注 ${p}%`}
-      />
-      <Divider style={{ margin: '12px 0' }} />
-      <Space style={{ fontSize: 12, color: '#999' }}>
-        <Avatar size="small">{c.ownerName.charAt(0)}</Avatar>
-        <span>{c.ownerName}</span>
-        <span>·</span>
-        <span>订阅 {c.subscriberCount ?? 0} 人</span>
-        <span>·</span>
-        <span>最后跑: {new Date(c.lastRefreshedAt).toLocaleString('zh-CN', { hour: '2-digit', minute: '2-digit', month: '2-digit', day: '2-digit' })}</span>
-      </Space>
-    </Card>
-  );
-
   return (
-    <PageContainer
-      title="患者群组"
-      extra={<Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/cohorts/new')}>创建群组</Button>}
-    >
+    <div>
+      <PageTitle
+        eyebrow="智能体"
+        title="患者群组"
+        description="按多维条件圈定患者群组，可订阅 / 定时刷新 / 批量执行智能体"
+        action={<Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/cohorts/new')}>创建群组</Button>}
+      />
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
+        <Surface><Metric label="我创建的" value={cohorts.filter((c) => c.ownerName === '张药师').length} /></Surface>
+        <Surface><Metric label="我订阅的" value={cohorts.filter((c) => c.isSubscribed).length} accent="info" /></Surface>
+        <Surface><Metric label="科室共享" value={cohorts.filter((c) => c.visibility !== 'private').length} accent="success" /></Surface>
+        <Surface><Metric label="动态总匹配数" value={cohorts.filter((c) => c.type === 'dynamic').reduce((s, c) => s + c.memberCount, 0)} sublabel="实时" /></Surface>
+      </div>
+
       <Tabs
         items={[
-          { key: 'mine', label: '我创建的 (3)', children: <div>{cohorts.filter((c) => c.ownerName === '张药师').map(renderCard)}</div> },
-          { key: 'subscribed', label: '我订阅的 (2)', children: <div>{cohorts.filter((c) => c.isSubscribed).map(renderCard)}</div> },
-          { key: 'dept', label: '科室共享 (4)', children: <div>{cohorts.filter((c) => c.visibility !== 'private').map(renderCard)}</div> },
-          { key: 'all', label: '全部', children: <div>{cohorts.map(renderCard)}</div> },
+          { key: 'mine',  label: <>我创建的 <span style={{ fontFamily: "'JetBrains Mono'", color: '#94a3b8', marginLeft: 4 }}>{cohorts.filter((c) => c.ownerName === '张药师').length}</span></>,
+            children: <div>{cohorts.filter((c) => c.ownerName === '张药师').map((c) => <CohortCard key={c.id} c={c} />)}</div> },
+          { key: 'sub',   label: <>我订阅的 <span style={{ fontFamily: "'JetBrains Mono'", color: '#94a3b8', marginLeft: 4 }}>{cohorts.filter((c) => c.isSubscribed).length}</span></>,
+            children: <div>{cohorts.filter((c) => c.isSubscribed).map((c) => <CohortCard key={c.id} c={c} />)}</div> },
+          { key: 'dept',  label: <>科室共享 <span style={{ fontFamily: "'JetBrains Mono'", color: '#94a3b8', marginLeft: 4 }}>{cohorts.filter((c) => c.visibility !== 'private').length}</span></>,
+            children: <div>{cohorts.filter((c) => c.visibility !== 'private').map((c) => <CohortCard key={c.id} c={c} />)}</div> },
+          { key: 'all',   label: <>全部 <span style={{ fontFamily: "'JetBrains Mono'", color: '#94a3b8', marginLeft: 4 }}>{cohorts.length}</span></>,
+            children: <div>{cohorts.map((c) => <CohortCard key={c.id} c={c} />)}</div> },
         ]}
       />
-    </PageContainer>
+    </div>
   );
 }

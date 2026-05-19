@@ -1,10 +1,8 @@
-import { Card, Row, Col, Statistic, Table, Tag, Progress, Typography, Space, Button } from 'antd';
-import { ArrowUpOutlined, ArrowDownOutlined, ReloadOutlined } from '@ant-design/icons';
+import { Table, Space, Button } from 'antd';
+import { ReloadOutlined } from '@ant-design/icons';
 import { Line } from '@ant-design/charts';
 import { dataQualitySummary } from '@/mock';
-import { PageContainer } from '@/components/PageContainer';
-
-const { Text } = Typography;
+import { StatusPill, Surface, PageTitle, Metric } from '@/components/ui';
 
 export default function DataQuality() {
   const trendData = Array.from({ length: 30 }, (_, i) => ({
@@ -13,58 +11,57 @@ export default function DataQuality() {
   }));
 
   return (
-    <PageContainer
-      title="数据质量看板"
-      extra={<Button icon={<ReloadOutlined />}>刷新</Button>}
-    >
-      <Row gutter={16} style={{ marginBottom: 16 }}>
-        <Col span={6}>
-          <Card>
-            <Statistic
-              title="字段覆盖率"
-              value={dataQualitySummary.fieldCoverage.value * 100}
-              precision={1} suffix="%"
-              valueStyle={{ color: '#52c41a' }}
-            />
-            <div style={{ fontSize: 12, color: '#999', marginTop: 4 }}>
-              <ArrowUpOutlined style={{ color: '#52c41a' }} /> {(dataQualitySummary.fieldCoverage.trend * 100).toFixed(1)}% 周
-            </div>
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card>
-            <Statistic
-              title="字典命中率"
-              value={dataQualitySummary.dictMatchRate.value * 100}
-              precision={1} suffix="%"
-              valueStyle={{ color: '#fa8c16' }}
-            />
-            <div style={{ fontSize: 12, color: '#999', marginTop: 4 }}>
-              <ArrowDownOutlined style={{ color: '#f5222d' }} /> {(Math.abs(dataQualitySummary.dictMatchRate.trend) * 100).toFixed(1)}% 周
-            </div>
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card>
-            <Statistic
-              title="解析失败率"
-              value={dataQualitySummary.parseFailureRate.value * 100}
-              precision={1} suffix="%"
-              valueStyle={{ color: '#52c41a' }}
-            />
-            <div style={{ fontSize: 12, color: '#999', marginTop: 4 }}>
-              <ArrowUpOutlined style={{ color: '#fa8c16' }} /> {(dataQualitySummary.parseFailureRate.trend * 100).toFixed(1)}% 周
-            </div>
-          </Card>
-        </Col>
-        <Col span={6}>
-          <Card>
-            <Statistic title="Raw 留存" value={dataQualitySummary.rawStorageGb} suffix="GB" precision={1} />
-          </Card>
-        </Col>
-      </Row>
+    <div>
+      <PageTitle
+        eyebrow="数据接入"
+        title="数据质量看板"
+        description="实时监控所有数据源的字段覆盖率、字典命中率、解析失败率"
+        action={<Button icon={<ReloadOutlined />}>刷新</Button>}
+      />
 
-      <Card title="按数据源" style={{ marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
+        <Surface>
+          <Metric
+            label="字段覆盖率"
+            value={`${(dataQualitySummary.fieldCoverage.value * 100).toFixed(1)}%`}
+            trend={{ value: `+${(dataQualitySummary.fieldCoverage.trend * 100).toFixed(1)}%`, direction: 'up', positive: true }}
+            sublabel="vs. 上周"
+            accent="success"
+          />
+        </Surface>
+        <Surface>
+          <Metric
+            label="字典命中率"
+            value={`${(dataQualitySummary.dictMatchRate.value * 100).toFixed(1)}%`}
+            trend={{ value: `${(dataQualitySummary.dictMatchRate.trend * 100).toFixed(1)}%`, direction: 'down', positive: false }}
+            sublabel="vs. 上周"
+            accent="warning"
+          />
+        </Surface>
+        <Surface>
+          <Metric
+            label="解析失败率"
+            value={`${(dataQualitySummary.parseFailureRate.value * 100).toFixed(2)}%`}
+            sublabel="今日"
+            accent="success"
+          />
+        </Surface>
+        <Surface>
+          <Metric
+            label="Raw 留存"
+            value={`${dataQualitySummary.rawStorageGb.toFixed(1)}`}
+            sublabel="GB · 30 天热数据"
+            accent="info"
+          />
+        </Surface>
+      </div>
+
+      <Surface padding={0} style={{ marginBottom: 16 }}>
+        <div style={{ padding: '14px 20px', borderBottom: '1px solid #e2e8f0' }}>
+          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e' }}>
+            按数据源
+          </div>
+        </div>
         <Table
           size="middle"
           pagination={false}
@@ -73,78 +70,107 @@ export default function DataQuality() {
           columns={[
             { title: '数据源', dataIndex: 'name', render: (v) => <strong>{v}</strong> },
             {
-              title: '覆盖率', dataIndex: 'coverage', width: 180,
-              render: (v) => <Progress percent={v * 100} size="small" format={(p) => `${p?.toFixed(0)}%`} />,
+              title: '覆盖率', dataIndex: 'coverage', width: 200,
+              render: (v) => <ProgressBar value={v} tone={v > 0.9 ? 'success' : v > 0 ? 'warning' : 'danger'} />,
             },
             {
-              title: '命中率', dataIndex: 'matchRate', width: 180,
-              render: (v) => <Progress percent={v * 100} size="small" status={v > 0.9 ? 'success' : 'active'} format={(p) => `${p?.toFixed(0)}%`} />,
+              title: '命中率', dataIndex: 'matchRate', width: 200,
+              render: (v) => <ProgressBar value={v} tone={v > 0.9 ? 'success' : v > 0 ? 'warning' : 'danger'} />,
             },
             {
-              title: '解析率', dataIndex: 'parseRate', width: 180,
-              render: (v) => <Progress percent={v * 100} size="small" status={v > 0.95 ? 'success' : 'exception'} format={(p) => `${p?.toFixed(0)}%`} />,
+              title: '解析率', dataIndex: 'parseRate', width: 200,
+              render: (v) => <ProgressBar value={v} tone={v > 0.95 ? 'success' : v > 0 ? 'warning' : 'danger'} />,
             },
-            { title: '今日量', dataIndex: 'todayCount', width: 120, render: (v) => v.toLocaleString() },
+            {
+              title: '今日量', dataIndex: 'todayCount', width: 110,
+              render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v.toLocaleString()}</span>,
+            },
             {
               title: '状态', dataIndex: 'status', width: 100,
-              render: (s) => (
-                <Tag color={s === 'active' ? 'success' : s === 'paused' ? 'warning' : 'error'}>
-                  {s === 'active' ? '🟢' : s === 'paused' ? '🟡' : '🔴'}{' '}
-                  {s === 'active' ? '正常' : s === 'paused' ? '暂停' : '异常'}
-                </Tag>
-              ),
+              render: (s) => <StatusPill
+                tone={s === 'active' ? 'success' : s === 'paused' ? 'warning' : 'danger'}
+                dot
+              >{s === 'active' ? '正常' : s === 'paused' ? '暂停' : '异常'}</StatusPill>,
             },
           ]}
         />
-      </Card>
+      </Surface>
 
-      <Row gutter={16}>
-        <Col span={14}>
-          <Card title="字段命中率趋势 (近 30 天)">
-            <Line
-              data={trendData}
-              xField="date"
-              yField="coverage"
-              height={260}
-              smooth
-              color="#1677ff"
-              point={{ size: 3 }}
-              yAxis={{
-                min: 0.85, max: 1.0,
-                label: { formatter: (v: any) => `${(Number(v) * 100).toFixed(0)}%` },
-              }}
-              annotations={[{
-                type: 'text', position: ['2026-5-12', 0.86],
-                content: '5-12 HIS 升级\n新增 SEX_CODE 字段',
-                style: { fill: '#f5222d', fontSize: 11 },
-              }]}
-            />
-            <Text type="secondary" style={{ fontSize: 12 }}>
-              整体: 94.2% (基线 95%) · 5-12 出现下降：HIS 升级新增 SEX_CODE 字段 · 5-15 修复后恢复
-            </Text>
-          </Card>
-        </Col>
-        <Col span={10}>
-          <Card title="⚠️ 问题字段 Top 10">
-            <Space direction="vertical" style={{ width: '100%' }} size={10}>
-              {dataQualitySummary.topIssueFields.map((f) => (
-                <div key={f.field} style={{ padding: 10, background: '#fafafa', borderRadius: 6, borderLeft: '3px solid #fa8c16' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                    <code style={{ fontWeight: 600 }}>{f.field}</code>
-                    <Tag color={f.value === 0 ? 'error' : 'warning'}>{(f.value * 100).toFixed(0)}%</Tag>
-                  </div>
-                  <Text type="secondary" style={{ fontSize: 12 }}>{f.reason}</Text>
-                  <div style={{ marginTop: 6 }}>
-                    <Button size="small" type="link" style={{ padding: 0 }}>
-                      {f.value === 0 ? '配置 →' : '优化 →'}
-                    </Button>
-                  </div>
+      <div style={{ display: 'grid', gridTemplateColumns: '1.5fr 1fr', gap: 16 }}>
+        <Surface>
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 4 }}>
+              字段命中率趋势
+            </div>
+            <div style={{ fontSize: 12, color: '#64748b' }}>近 30 天 · 基线 95%</div>
+          </div>
+          <Line
+            data={trendData}
+            xField="date"
+            yField="coverage"
+            height={240}
+            smooth
+            color="#0f766e"
+            point={{ size: 2.5 }}
+            yAxis={{
+              min: 0.84, max: 1.0,
+              label: { formatter: (v: any) => `${(Number(v) * 100).toFixed(0)}%`, style: { fontSize: 10, fill: '#94a3b8' } },
+            }}
+            xAxis={{ label: { style: { fontSize: 10, fill: '#94a3b8' } } }}
+          />
+          <div style={{
+            marginTop: 10, padding: '8px 12px', background: '#fef2f2', borderLeft: '3px solid #b91c1c',
+            borderRadius: '0 4px 4px 0', fontSize: 11, color: '#7f1d1d',
+          }}>
+            ⚠ 5-12 出现下降：HIS 升级新增 SEX_CODE 字段，5-15 修复后恢复
+          </div>
+        </Surface>
+
+        <Surface>
+          <div style={{ marginBottom: 14 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#b91c1c', marginBottom: 4 }}>
+              问题字段 · Top
+            </div>
+            <div style={{ fontSize: 12, color: '#64748b' }}>覆盖率 &lt; 80% 或字典命中 &lt; 80%</div>
+          </div>
+          <div style={{ display: 'grid', gap: 8 }}>
+            {dataQualitySummary.topIssueFields.map((f) => (
+              <div key={f.field} style={{
+                padding: 10, background: '#fafaf9', borderRadius: 6,
+                borderLeft: `3px solid ${f.value === 0 ? '#b91c1c' : '#b45309'}`,
+              }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                  <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, fontWeight: 600, color: '#0f172a' }}>{f.field}</code>
+                  <span style={{
+                    fontFamily: "'JetBrains Mono'", fontSize: 12, fontWeight: 600,
+                    color: f.value === 0 ? '#b91c1c' : '#b45309',
+                  }}>
+                    {(f.value * 100).toFixed(0)}%
+                  </span>
                 </div>
-              ))}
-            </Space>
-          </Card>
-        </Col>
-      </Row>
-    </PageContainer>
+                <div style={{ fontSize: 11, color: '#64748b', marginBottom: 4 }}>{f.reason}</div>
+                <Button size="small" type="link" style={{ padding: 0, height: 'auto', fontSize: 11 }}>
+                  {f.value === 0 ? '配置 →' : '优化 →'}
+                </Button>
+              </div>
+            ))}
+          </div>
+        </Surface>
+      </div>
+    </div>
+  );
+}
+
+function ProgressBar({ value, tone }: { value: number; tone: 'success' | 'warning' | 'danger' }) {
+  const colors = { success: '#0f766e', warning: '#b45309', danger: '#b91c1c' };
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+      <div style={{ flex: 1, height: 4, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden' }}>
+        <div style={{ width: `${value * 100}%`, height: '100%', background: colors[tone], transition: 'width 400ms' }} />
+      </div>
+      <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#0f172a', minWidth: 36, textAlign: 'right' }}>
+        {(value * 100).toFixed(0)}%
+      </span>
+    </div>
   );
 }
