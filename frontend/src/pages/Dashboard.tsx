@@ -120,11 +120,6 @@ export default function Dashboard() {
   // 主任角色走 dashboard 模式（所有 hooks 之后才能 early return）
   if (role.layoutMode === 'dashboard') return <DirectorDashboard />;
 
-  const greeting = (() => {
-    const h = new Date().getHours();
-    return h < 11 ? '早上好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
-  })();
-
   const selected = todoTasks.find((t) => t.id === selectedId) ?? filtered[0];
   const selectedSla = slaText(selected?.slaDueAt);
 
@@ -143,45 +138,6 @@ export default function Dashboard() {
       background: '#ffffff',
       borderTop: '1px solid rgba(9,9,11,0.06)',
     }}>
-      {/* 顶部薄条 */}
-      <div style={{
-        height: 44, padding: '0 20px', flexShrink: 0,
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        background: '#fafaf9', borderBottom: '1px solid rgba(9,9,11,0.06)',
-      }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: '#09090b' }}>
-            {greeting}，{currentUser.displayName.replace('张', '')}药师
-          </span>
-          <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>
-            {new Date().toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', weekday: 'short', hour: '2-digit', minute: '2-digit' })}
-          </span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 14, fontSize: 12 }}>
-          {overdueCount > 0 && (
-            <span style={{ color: '#dc2626', fontWeight: 500 }}>
-              <WarningFilled style={{ marginRight: 4 }} />超时 {overdueCount}
-            </span>
-          )}
-          {urgentCount > 0 && (
-            <span style={{ color: '#d97706', fontWeight: 500 }}>
-              <ClockCircleOutlined style={{ marginRight: 4 }} />紧急 {urgentCount}
-            </span>
-          )}
-          <span style={{ color: '#71717a' }}>
-            本月审方 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>247</strong>
-          </span>
-          <span style={{ color: '#71717a' }}>
-            采纳率 <strong style={{ color: '#16a34a', fontFamily: "'JetBrains Mono'" }}>89%</strong>
-          </span>
-          <div style={{ width: 1, height: 16, background: 'rgba(9,9,11,0.1)' }} />
-          <span style={{ color: '#71717a' }}>
-            {role.shortName}
-            <span style={{ color: '#a1a1aa', marginLeft: 6 }}>· {role.scope.label}</span>
-          </span>
-        </div>
-      </div>
-
       {/* 三栏主体 */}
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
         {/* ─── 左栏 ─── */}
