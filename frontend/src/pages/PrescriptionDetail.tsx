@@ -1,229 +1,410 @@
-import { Space, Button, Radio, Input, Checkbox, message } from 'antd';
-import { ArrowLeftOutlined, LeftOutlined, RightOutlined, ArrowUpOutlined, ArrowDownOutlined, WarningOutlined, LinkOutlined } from '@ant-design/icons';
+// 审方详情 - 傻瓜化 v2 · 三大按钮决策 + 自动跳下一条 + 完成态
+import { Space, Button, Input, message, Tooltip } from 'antd';
+import {
+  ArrowLeftOutlined, ArrowUpOutlined, ArrowDownOutlined,
+  WarningOutlined, LinkOutlined, CheckCircleFilled,
+  CloseCircleFilled, SwapOutlined, BulbOutlined,
+} from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { prescriptionReviews, patients } from '@/mock';
-import { RiskBadge, StatusPill, Surface, KeyValue, Section, HR } from '@/components/ui';
-import type { AiFinding } from '@/types';
+import { RiskBadge, StatusPill, Surface, KeyValue } from '@/components/ui';
+import type { AiFinding, PrescriptionReview } from '@/types';
 
 const { TextArea } = Input;
+
+const riskJudgment = (level: 'high' | 'medium' | 'low' | 'normal') => {
+  if (level === 'high') return { color: '#dc2626', bg: '#fef2f2', label: '不推荐通过', desc: '检测到高风险，建议退改或驳回' };
+  if (level === 'medium') return { color: '#d97706', bg: '#fffbeb', label: '建议关注', desc: '存在中等风险，请仔细评估' };
+  if (level === 'low') return { color: '#2563eb', bg: '#eff6ff', label: '可以使用', desc: '低风险，建议关注' };
+  return { color: '#16a34a', bg: '#f0fdf4', label: '推荐通过', desc: '未发现问题，可以放心通过' };
+};
+
+type Decision = 'approve' | 'amend' | 'reject';
 
 export default function PrescriptionDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const review = prescriptionReviews.find((r) => r.id === Number(id)) ?? prescriptionReviews[0];
   const patient = patients.find((p) => p.id === review.patientId) ?? patients[0];
-  const [decision, setDecision] = useState<'approve' | 'amend' | 'reject'>('amend');
-  const [note, setNote] = useState('接受 AI 建议');
+
+  // 进度
+  const pending = prescriptionReviews.filter((r) => r.reviewStatus === 'pending');
+  const idx = pending.findIndex((r) => r.id === review.id);
+  const total = pending.length;
+  const currentNum = idx + 1;
+  const hasNext = idx >= 0 && idx < total - 1;
+  const nextId = hasNext ? pending[idx + 1].id : null;
+
+  // AI 推荐的默认决策
+  const aiRecommendation: Decision = review.aiRiskLevel === 'normal' ? 'approve' : review.aiRiskLevel === 'high' ? 'amend' : 'amend';
+  const [decision, setDecision] = useState<Decision>(aiRecommendation);
+  const [note, setNote] = useState('');
+  const [showDetail, setShowDetail] = useState(false);
+
+  // 键盘快捷键
+  useEffect(() => {
+    const handler = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
+      if (e.key === 'y') setDecision('approve');
+      else if (e.key === 'r') setDecision('amend');
+      else if (e.key === 'n') setDecision('reject');
+      else if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) submit();
+    };
+    window.addEventListener('keydown', handler);
+    return () => window.removeEventListener('keydown', handler);
+  }, [decision]);
+
+  const judgment = riskJudgment(review.aiRiskLevel);
 
   const submit = () => {
-    message.success('决策已提交');
-    setTimeout(() => navigate('/prescription-review'), 500);
+    message.success(`决策已提交 · ${decision === 'approve' ? '通过' : decision === 'amend' ? '退改' : '驳回'}`);
+    setTimeout(() => {
+      if (hasNext && nextId) {
+        navigate(`/prescription-review/${nextId}`);
+      } else {
+        // 全部审完 → 完成页
+        navigate('/prescription-review?done=true');
+      }
+    }, 600);
   };
 
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <Space>
-          <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/prescription-review')}>审方工作台</Button>
-          <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#64748b' }}>01 / 12</span>
+    <div style={{ maxWidth: 1100, margin: '0 auto' }}>
+      {/* ========== 顶部 - 进度条 + 上下文 ========== */}
+      <div style={{ marginBottom: 16 }}>
+        <Space style={{ marginBottom: 10 }}>
+          <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/prescription-review')}>
+            返回列表
+          </Button>
         </Space>
-        <Space>
-          <Button type="text" icon={<LeftOutlined />} size="small">上一条</Button>
-          <Button type="text" icon={<RightOutlined />} size="small">下一条</Button>
-          <Space size={4} style={{ marginLeft: 16, fontSize: 11, color: '#94a3b8' }}>
-            {['y', 'n', 'r'].map((k) => (
-              <kbd key={k} style={{
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                width: 18, height: 18, background: '#f1f5f9', border: '1px solid #cbd5e1',
-                borderBottom: '2px solid #cbd5e1', borderRadius: 3,
-                fontFamily: "'JetBrains Mono'", fontSize: 10,
-              }}>{k}</kbd>
-            ))}
-          </Space>
-        </Space>
-      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 16 }}>
-        {/* 左 - 患者断面 */}
-        <Surface>
-          <div style={{ marginBottom: 14 }}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 6 }}>
-              患者断面
+        <Surface padding={16} style={{ marginBottom: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 4 }}>
+                你正在审查 · 第 {currentNum} / {total} 条
+              </div>
+              <div style={{ fontSize: 16, fontWeight: 600, color: '#09090b', letterSpacing: '-0.01em' }}>
+                {patient.name} · 床 {patient.bedNo} · {patient.deptName}
+              </div>
             </div>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: '#0f172a' }}>
-              {patient.name}
-              <Space size={6} style={{ marginLeft: 12, fontWeight: 400 }}>
-                <StatusPill tone="neutral">男 · {patient.age}</StatusPill>
-                <StatusPill tone="accent">床 {patient.bedNo}</StatusPill>
-                <StatusPill tone="neutral">{patient.deptName}</StatusPill>
-              </Space>
-            </h2>
-            <div style={{ marginTop: 6, fontSize: 12, color: '#64748b' }}>
-              入院 {patient.lengthOfStayDays} 天 · 主诊 {patient.primaryDiagnosis}
-            </div>
+            <Space size={8}>
+              <Tooltip title="键盘快捷键">
+                <Space size={4} style={{ fontSize: 11, color: '#a1a1aa' }}>
+                  <kbd>y</kbd> 通过 <kbd>r</kbd> 退改 <kbd>n</kbd> 驳回
+                </Space>
+              </Tooltip>
+            </Space>
           </div>
 
-          <HR />
-
-          <Section title="本次医嘱">
+          {/* 进度条 */}
+          <div style={{ height: 4, background: '#f4f4f5', borderRadius: 2, overflow: 'hidden' }}>
             <div style={{
-              padding: '14px 16px', background: '#fef3c7', borderRadius: 6,
-              border: '1px solid #fde68a',
-            }}>
-              <div style={{ fontSize: 18, fontWeight: 600, color: '#0f172a', letterSpacing: '-0.005em' }}>
-                {review.drugName}
-              </div>
-              <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 14, color: '#0f172a', marginTop: 4 }}>
-                {review.dosageText} × 7d
-              </div>
-              <div style={{ marginTop: 8, fontSize: 11, color: '#92400e' }}>
-                开方 {review.prescriberName} · {new Date(review.submittedAt).toLocaleString('zh-CN')}
-              </div>
-            </div>
-          </Section>
-
-          <Section title="当前在用">
-            {patient.currentMedications?.slice(1).map((m) => (
-              <div key={m.id} style={{ padding: '6px 0', borderBottom: '1px dashed #f1f5f9', display: 'flex', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 13 }}>{m.drugName}</span>
-                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#64748b' }}>
-                  {m.dosage} {m.frequency} {m.route}
-                </span>
-              </div>
-            ))}
-          </Section>
-
-          <Section title="过敏 / 关键检验">
-            <div style={{ marginBottom: 12 }}>
-              <div style={{ fontSize: 11, color: '#64748b', marginBottom: 6 }}>过敏</div>
-              <Space size={4}>
-                {patient.allergies?.map((a) => <StatusPill key={a} tone="danger">{a}</StatusPill>)}
-              </Space>
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '4px 16px' }}>
-              <KeyValue label="eGFR" mono>
-                <span style={{ color: '#b91c1c', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  28 ml/min <WarningOutlined style={{ fontSize: 11 }} />
-                </span>
-              </KeyValue>
-              <KeyValue label="Scr" mono>
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  285 μmol/L <ArrowUpOutlined style={{ fontSize: 10 }} />
-                </span>
-              </KeyValue>
-              <KeyValue label="K+" mono>
-                <span style={{ color: '#b45309', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                  5.1 mmol/L <ArrowUpOutlined style={{ fontSize: 10 }} />
-                </span>
-              </KeyValue>
-              <KeyValue label="Hb" mono>128 g/L</KeyValue>
-            </div>
-            <div style={{ marginTop: 12 }}>
-              <div style={{ fontSize: 11, color: '#64748b', marginBottom: 4, letterSpacing: '0.05em', textTransform: 'uppercase' }}>eGFR 趋势 · 近 5 天</div>
-              <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 13, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <span style={{ color: '#94a3b8' }}>45</span>
-                <span style={{ color: '#cbd5e1' }}>›</span>
-                <span style={{ color: '#94a3b8' }}>42</span>
-                <span style={{ color: '#cbd5e1' }}>›</span>
-                <span style={{ color: '#94a3b8' }}>35</span>
-                <span style={{ color: '#cbd5e1' }}>›</span>
-                <span style={{ color: '#94a3b8' }}>32</span>
-                <span style={{ color: '#cbd5e1' }}>›</span>
-                <span style={{ color: '#b91c1c', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 2 }}>
-                  28 <ArrowDownOutlined style={{ fontSize: 10 }} />
-                </span>
-              </div>
-            </div>
-          </Section>
-
-          <Button size="small" onClick={() => navigate(`/patients/${patient.id}`)}>查看完整患者档案 →</Button>
+              width: `${(currentNum / total) * 100}%`,
+              height: '100%',
+              background: '#0f766e',
+              transition: 'width 400ms cubic-bezier(0.2,0.8,0.2,1)',
+            }} />
+          </div>
+          <div style={{ marginTop: 6, display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#71717a' }}>
+            <span style={{ fontFamily: "'JetBrains Mono'" }}>已审 {currentNum - 1}</span>
+            <span style={{ fontFamily: "'JetBrains Mono'" }}>还剩 {total - currentNum} 条</span>
+          </div>
         </Surface>
-
-        {/* 右 - AI 意见 + 决策 */}
-        <div>
-          <Surface style={{ marginBottom: 16 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-              <div>
-                <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e' }}>
-                  AI 审查意见
-                </div>
-                <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 2 }}>抗菌药物审查 v3.2 · 耗时 2.3s</div>
-              </div>
-              <RiskBadge level={review.aiRiskLevel} />
-            </div>
-
-            {review.aiFindings.map((f: AiFinding, i: number) => (
-              <div key={i} style={{
-                marginBottom: 12,
-                border: `1px solid ${f.level === 'high' ? '#fecaca' : f.level === 'medium' ? '#fed7aa' : '#e2e8f0'}`,
-                borderLeft: `3px solid ${f.level === 'high' ? '#b91c1c' : f.level === 'medium' ? '#b45309' : '#0369a1'}`,
-                borderRadius: 4, padding: 14,
-                background: f.level === 'high' ? '#fef2f2' : f.level === 'medium' ? '#fffbeb' : '#f8fafc',
-              }}>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                  <RiskBadge level={f.level} />
-                  <strong style={{ fontSize: 14, color: '#0f172a' }}>{f.title}</strong>
-                </div>
-                <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.65, whiteSpace: 'pre-line', marginBottom: 8 }}>
-                  {f.detail}
-                </div>
-                {f.evidence && (
-                  <div style={{ background: '#ffffff', padding: '8px 10px', borderRadius: 3, fontSize: 11, color: '#475569', borderLeft: '2px solid #0f766e' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                      <LinkOutlined style={{ color: '#0f766e' }} />
-                      <strong>{f.evidence.source}</strong>
-                      {f.evidence.page && <span style={{ color: '#94a3b8', fontFamily: "'JetBrains Mono'" }}>· p.{f.evidence.page}</span>}
-                    </div>
-                    <div style={{ fontStyle: 'italic', marginTop: 4, paddingLeft: 18 }}>"{f.evidence.quote}"</div>
-                  </div>
-                )}
-              </div>
-            ))}
-
-            <div style={{
-              padding: 12, background: '#0f172a', color: '#5eead4', borderRadius: 6,
-            }}>
-              <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#14b8a6', marginBottom: 4 }}>
-                建议方案
-              </div>
-              <div style={{ fontSize: 13, color: '#f1f5f9', lineHeight: 1.6 }}>{review.aiSuggestion}</div>
-            </div>
-          </Surface>
-
-          <Surface>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 14 }}>
-              我的决策
-            </div>
-            <Radio.Group value={decision} onChange={(e) => setDecision(e.target.value)}>
-              <Space direction="vertical">
-                <Radio value="approve">
-                  通过 <kbd style={{ marginLeft: 6, padding: '0 4px', fontFamily: "'JetBrains Mono'", fontSize: 10, background: '#f1f5f9', borderRadius: 2 }}>y</kbd>
-                </Radio>
-                <Radio value="amend">
-                  退改 · 接受 AI 建议 <kbd style={{ marginLeft: 6, padding: '0 4px', fontFamily: "'JetBrains Mono'", fontSize: 10, background: '#f1f5f9', borderRadius: 2 }}>r</kbd>
-                </Radio>
-                <Radio value="reject">
-                  驳回 <kbd style={{ marginLeft: 6, padding: '0 4px', fontFamily: "'JetBrains Mono'", fontSize: 10, background: '#f1f5f9', borderRadius: 2 }}>n</kbd>
-                </Radio>
-              </Space>
-            </Radio.Group>
-
-            <div style={{ marginTop: 14 }}>
-              <div style={{ fontSize: 12, color: '#475569', marginBottom: 4 }}>
-                备注 {decision !== 'approve' && <span style={{ color: '#b91c1c' }}>*</span>}
-              </div>
-              <TextArea value={note} onChange={(e) => setNote(e.target.value)} rows={3} placeholder="决策理由..." />
-            </div>
-
-            <Checkbox style={{ marginTop: 14, fontSize: 12 }} defaultChecked>同时通知开方医师（短信）</Checkbox>
-
-            <Button type="primary" size="large" block onClick={submit} style={{ marginTop: 16, fontWeight: 500 }}>
-              提交决策
-            </Button>
-          </Surface>
-        </div>
       </div>
+
+      {/* ========== AI 一句话判断 (大字 hero) ========== */}
+      <div style={{
+        marginBottom: 16, padding: '20px 24px',
+        background: judgment.bg,
+        border: `1px solid ${judgment.color}33`,
+        borderLeft: `4px solid ${judgment.color}`,
+        borderRadius: 8,
+      }}>
+        <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: judgment.color, marginBottom: 8 }}>
+          AI 审查结论
+        </div>
+        <div style={{ fontSize: 22, fontWeight: 600, color: judgment.color, letterSpacing: '-0.02em', marginBottom: 8 }}>
+          {judgment.label}
+        </div>
+        <div style={{ fontSize: 14, color: '#3f3f46', lineHeight: 1.6, marginBottom: 12 }}>
+          <strong>{review.drugName} {review.dosageText}</strong> · {judgment.desc}
+        </div>
+        {review.aiSuggestion && (
+          <div style={{
+            display: 'flex', alignItems: 'flex-start', gap: 10,
+            padding: '12px 14px', background: '#ffffff', borderRadius: 6,
+            border: `1px dashed ${judgment.color}66`,
+          }}>
+            <BulbOutlined style={{ color: judgment.color, fontSize: 18, marginTop: 1, flexShrink: 0 }} />
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 600, color: judgment.color, marginBottom: 4 }}>AI 建议方案</div>
+              <div style={{ fontSize: 14, color: '#09090b', fontWeight: 500 }}>{review.aiSuggestion}</div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* ========== 三大决策按钮 (核心) ========== */}
+      <Surface padding={20} style={{ marginBottom: 16 }}>
+        <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 14 }}>
+          你的决策 · 点击下方任一按钮
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10, marginBottom: 16 }}>
+          {/* 通过 */}
+          <DecisionButton
+            active={decision === 'approve'}
+            recommended={aiRecommendation === 'approve'}
+            color="#16a34a"
+            bg="#f0fdf4"
+            icon={<CheckCircleFilled />}
+            label="通过"
+            shortcut="y"
+            desc="医嘱合理，通过审查"
+            onClick={() => setDecision('approve')}
+          />
+          {/* 退改 (常见) */}
+          <DecisionButton
+            active={decision === 'amend'}
+            recommended={aiRecommendation === 'amend'}
+            color="#d97706"
+            bg="#fffbeb"
+            icon={<SwapOutlined />}
+            label="退改"
+            shortcut="r"
+            desc="按 AI 建议修改后重新提交"
+            onClick={() => setDecision('amend')}
+          />
+          {/* 驳回 */}
+          <DecisionButton
+            active={decision === 'reject'}
+            recommended={false}
+            color="#dc2626"
+            bg="#fef2f2"
+            icon={<CloseCircleFilled />}
+            label="驳回"
+            shortcut="n"
+            desc="医嘱不合理，拒绝执行"
+            onClick={() => setDecision('reject')}
+          />
+        </div>
+
+        {/* 备注 */}
+        <div style={{ marginBottom: 16 }}>
+          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 6 }}>
+            备注 {decision !== 'approve' && <span style={{ color: '#dc2626', textTransform: 'none', letterSpacing: 0 }}>· 必填</span>}
+          </div>
+          <TextArea
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            rows={2}
+            placeholder={decision === 'approve' ? '可选，添加备注...' : decision === 'amend' ? '请说明退改原因，将随消息推送给医师' : '请说明驳回原因（必填）'}
+          />
+        </div>
+
+        {/* 提交按钮 */}
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span style={{ fontSize: 11, color: '#a1a1aa' }}>
+            提交后自动跳转 {hasNext ? `下一条 (#${nextId})` : '完成页'} · 快捷键 <kbd>⌘ Enter</kbd>
+          </span>
+          <Button
+            type="primary"
+            size="large"
+            onClick={submit}
+            disabled={decision !== 'approve' && !note.trim()}
+            style={{
+              height: 44,
+              padding: '0 32px',
+              fontWeight: 600,
+              background: decision === 'approve' ? '#16a34a' : decision === 'amend' ? '#d97706' : '#dc2626',
+              border: 'none',
+            }}
+          >
+            提交 · {decision === 'approve' ? '通过' : decision === 'amend' ? '退改' : '驳回'}{hasNext ? ' & 下一条' : ''}
+          </Button>
+        </div>
+      </Surface>
+
+      {/* ========== 折叠的详情区 ========== */}
+      <Surface padding={0}>
+        <div
+          onClick={() => setShowDetail(!showDetail)}
+          style={{
+            padding: '12px 20px',
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+            cursor: 'pointer',
+            borderBottom: showDetail ? '1px solid rgba(9,9,11,0.06)' : 'none',
+            transition: 'background 100ms cubic-bezier(0.2,0.8,0.2,1)',
+          }}
+          onMouseEnter={(e) => { e.currentTarget.style.background = '#fafaf9'; }}
+          onMouseLeave={(e) => { e.currentTarget.style.background = 'transparent'; }}
+        >
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>
+              详细信息
+            </div>
+            <div style={{ fontSize: 12, color: '#a1a1aa', marginTop: 2 }}>
+              {showDetail ? '点击折叠' : '点击展开 · 患者档案 / AI 详细依据 / 用药史'}
+            </div>
+          </div>
+          <span style={{ color: '#71717a', fontFamily: "'JetBrains Mono'", fontSize: 18 }}>
+            {showDetail ? '▴' : '▾'}
+          </span>
+        </div>
+
+        {showDetail && (
+          <div style={{ padding: 20, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            {/* 左 - 患者断面 */}
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 12 }}>
+                患者档案
+              </div>
+
+              <div style={{
+                padding: '12px 14px', background: '#fef3c7', borderRadius: 6,
+                border: '1px solid #fde68a', marginBottom: 14,
+              }}>
+                <div style={{ fontSize: 11, fontWeight: 600, color: '#92400e', marginBottom: 4 }}>本次医嘱</div>
+                <div style={{ fontSize: 16, fontWeight: 600, color: '#09090b' }}>{review.drugName}</div>
+                <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 13, color: '#09090b', marginTop: 4 }}>
+                  {review.dosageText} × 7d
+                </div>
+                <div style={{ marginTop: 6, fontSize: 11, color: '#92400e' }}>
+                  开方 {review.prescriberName} · {new Date(review.submittedAt).toLocaleString('zh-CN')}
+                </div>
+              </div>
+
+              <KeyValue label="主诊">{patient.primaryDiagnosis}</KeyValue>
+              <KeyValue label="年龄/性别" mono>{patient.age} · {patient.gender === 'male' ? '男' : '女'}</KeyValue>
+              <KeyValue label="体重/身高" mono>{patient.weightKg}kg / {patient.heightCm}cm</KeyValue>
+              <KeyValue label="入院天数" mono>{patient.lengthOfStayDays} 天</KeyValue>
+
+              <div style={{ marginTop: 14, marginBottom: 10 }}>
+                <div style={{ fontSize: 11, color: '#71717a', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: 6 }}>过敏史</div>
+                <Space size={4} wrap>
+                  {patient.allergies?.length ? patient.allergies.map((a) => <StatusPill key={a} tone="danger">{a}</StatusPill>) : <span style={{ fontSize: 12, color: '#a1a1aa' }}>无</span>}
+                </Space>
+              </div>
+
+              <div style={{ marginBottom: 10 }}>
+                <div style={{ fontSize: 11, color: '#71717a', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: 6 }}>关键检验</div>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 6, fontSize: 12 }}>
+                  <div>
+                    eGFR: <strong style={{ color: '#dc2626', fontFamily: "'JetBrains Mono'" }}>
+                      28 ml/min <WarningOutlined style={{ fontSize: 10 }} />
+                    </strong>
+                  </div>
+                  <div>
+                    Scr: <strong style={{ fontFamily: "'JetBrains Mono'" }}>285 <ArrowUpOutlined style={{ fontSize: 10 }} /></strong>
+                  </div>
+                  <div>
+                    K+: <strong style={{ color: '#d97706', fontFamily: "'JetBrains Mono'" }}>5.1 <ArrowUpOutlined style={{ fontSize: 10 }} /></strong>
+                  </div>
+                  <div>
+                    Hb: <strong style={{ fontFamily: "'JetBrains Mono'" }}>128 g/L</strong>
+                  </div>
+                </div>
+              </div>
+
+              <Button size="small" block onClick={() => navigate(`/patients/${patient.id}`)}>查看完整患者档案 →</Button>
+            </div>
+
+            {/* 右 - AI 详细依据 */}
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 12 }}>
+                AI 详细发现 · {review.aiFindings.length} 条
+              </div>
+
+              {review.aiFindings.map((f: AiFinding, i: number) => (
+                <div key={i} style={{
+                  marginBottom: 10,
+                  border: '1px solid rgba(9,9,11,0.08)',
+                  borderLeft: `3px solid ${f.level === 'high' ? '#dc2626' : f.level === 'medium' ? '#d97706' : '#0f766e'}`,
+                  borderRadius: 4,
+                  padding: 12,
+                  background: f.level === 'high' ? '#fef2f2' : f.level === 'medium' ? '#fffbeb' : '#f0fdfa',
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
+                    <RiskBadge level={f.level} />
+                    <strong style={{ fontSize: 13, color: '#09090b' }}>{f.title}</strong>
+                  </div>
+                  <div style={{ fontSize: 12, color: '#3f3f46', lineHeight: 1.65, marginBottom: 8 }}>
+                    {f.detail}
+                  </div>
+                  {f.evidence && (
+                    <div style={{ background: '#ffffff', padding: 8, borderRadius: 3, fontSize: 11, color: '#475569', borderLeft: '2px solid #0f766e' }}>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
+                        <LinkOutlined style={{ color: '#0f766e', fontSize: 11 }} />
+                        <strong>{f.evidence.source}</strong>
+                        {f.evidence.page && <span style={{ color: '#94a3b8', fontFamily: "'JetBrains Mono'" }}>p.{f.evidence.page}</span>}
+                      </div>
+                      <div style={{ fontStyle: 'italic', paddingLeft: 18 }}>"{f.evidence.quote}"</div>
+                    </div>
+                  )}
+                </div>
+              ))}
+
+              <div style={{ marginTop: 14, fontSize: 11, color: '#a1a1aa', textAlign: 'right' }}>
+                生成耗时 2.3s · 抗菌药物审查 v3.2 · Qwen2.5-32B
+              </div>
+            </div>
+          </div>
+        )}
+      </Surface>
+    </div>
+  );
+}
+
+// ========== 决策大按钮 ==========
+function DecisionButton({
+  active, recommended, color, bg, icon, label, shortcut, desc, onClick,
+}: {
+  active: boolean; recommended: boolean;
+  color: string; bg: string;
+  icon: React.ReactNode; label: string; shortcut: string; desc: string;
+  onClick: () => void;
+}) {
+  return (
+    <div
+      onClick={onClick}
+      style={{
+        position: 'relative',
+        padding: '18px 16px',
+        background: active ? bg : '#ffffff',
+        border: active ? `2px solid ${color}` : '2px solid rgba(9,9,11,0.08)',
+        borderRadius: 8,
+        cursor: 'pointer',
+        transition: 'all 140ms cubic-bezier(0.2,0.8,0.2,1)',
+      }}
+      onMouseEnter={(e) => {
+        if (!active) {
+          e.currentTarget.style.borderColor = color + '66';
+          e.currentTarget.style.background = bg;
+        }
+      }}
+      onMouseLeave={(e) => {
+        if (!active) {
+          e.currentTarget.style.borderColor = 'rgba(9,9,11,0.08)';
+          e.currentTarget.style.background = '#ffffff';
+        }
+      }}
+    >
+      {recommended && (
+        <div style={{
+          position: 'absolute', top: -1, right: -1,
+          background: color, color: '#ffffff',
+          fontSize: 10, fontWeight: 600, letterSpacing: '0.05em',
+          padding: '2px 8px', borderRadius: '0 6px 0 6px',
+        }}>AI 推荐</div>
+      )}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+        <span style={{ fontSize: 20, color }}>{icon}</span>
+        <span style={{ fontSize: 16, fontWeight: 600, color: active ? color : '#09090b' }}>{label}</span>
+        <kbd style={{ marginLeft: 'auto' }}>{shortcut}</kbd>
+      </div>
+      <div style={{ fontSize: 12, color: '#71717a', lineHeight: 1.5 }}>{desc}</div>
     </div>
   );
 }
