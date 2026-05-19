@@ -56,16 +56,22 @@ export default function Dashboard() {
   });
   const firstUrgent = urgent[0];
 
-  // 我的一天
-  const dayFlow = [
-    { time: '08:00', icon: <ReadOutlined />,        label: '晨间扫描',  done: 47, total: 47, color: '#16a34a' },
-    { time: '09:00', icon: <MedicineBoxOutlined />, label: '审方',     done: 3, total: 8, color: '#dc2626', filter: { key: 'type', val: 'prescription_review' } },
-    { time: '10:00', icon: <MonitorOutlined />,     label: '用药监护', done: 2, total: 6, color: '#d97706', filter: { key: 'type', val: 'monitoring' } },
-    { time: '14:00', icon: <ApartmentOutlined />,   label: '查房会诊', done: 0, total: 4, color: '#2563eb', filter: { key: 'type', val: 'consultation' } },
-    { time: '16:00', icon: <FileTextOutlined />,    label: '出院教育', done: 0, total: 4, color: '#7c3aed', filter: { key: 'type', val: 'discharge_education' } },
+  // 任务桶 —— 按药师业务分类聚合，数字从 todoTasks 真实计算
+  const buckets: { key: string; label: string; types: TaskType[]; icon: JSX.Element; color: string }[] = [
+    { key: 'review',    label: '审方',     types: ['prescription_review'],                   icon: <MedicineBoxOutlined />, color: '#0f766e' },
+    { key: 'monitor',   label: '用药监护', types: ['monitoring', 'critical_value', 'adr_followup'], icon: <MonitorOutlined />, color: '#2563eb' },
+    { key: 'ward',      label: '查房会诊', types: ['consultation', 'mdt'],                   icon: <ApartmentOutlined />, color: '#7c3aed' },
+    { key: 'discharge', label: '出院相关', types: ['discharge_education', 'reconciliation'], icon: <FileTextOutlined />,   color: '#d97706' },
+    { key: 'report',    label: '审报告',   types: ['report_review'],                         icon: <ReadOutlined />,       color: '#0369a1' },
   ];
-  const totalDone = dayFlow.reduce((s, d) => s + d.done, 0);
-  const totalAll = dayFlow.reduce((s, d) => s + d.total, 0);
+  const bucketStats = buckets.map((b) => {
+    const inBucket = todoTasks.filter((t) => b.types.includes(t.type as TaskType));
+    const pending  = inBucket.filter((t) => t.status === 'pending').length;
+    const done     = inBucket.filter((t) => t.status === 'completed').length;
+    return { ...b, pending, done, total: pending + done };
+  });
+  const totalPending = bucketStats.reduce((s, b) => s + b.pending, 0);
+  const totalDone    = bucketStats.reduce((s, b) => s + b.done, 0);
 
   // ── Filter ──
   const filteredTasks = todoTasks.filter((t) => {
@@ -130,77 +136,68 @@ export default function Dashboard() {
         )}
       </div>
 
-      {/* ========== 我的一天 时间轴 ========== */}
+      {/* ========== 待办分类（任务桶） ========== */}
       <Surface padding={0} style={{ marginBottom: 16 }}>
-        <div style={{ padding: '12px 20px', borderBottom: '1px solid rgba(9,9,11,0.06)', display: 'flex', justifyContent: 'space-between' }}>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 2 }}>
-              我的一天
-            </div>
-            <div style={{ fontSize: 12, color: '#71717a' }}>
-              当前 <span style={{ fontFamily: "'JetBrains Mono'", color: '#09090b', fontWeight: 500 }}>
-                {today.toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' })}
-              </span>
-              {' · 进度 '}
-              <span style={{ fontFamily: "'JetBrains Mono'", color: '#16a34a' }}>{totalDone}</span>
-              {' / '}
-              <span style={{ fontFamily: "'JetBrains Mono'" }}>{totalAll}</span>
-              {' · 点击时段直接过滤下方任务列表'}
-            </div>
+        <div style={{ padding: '12px 20px', borderBottom: '1px solid rgba(9,9,11,0.06)' }}>
+          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 2 }}>
+            待办分类
+          </div>
+          <div style={{ fontSize: 12, color: '#71717a' }}>
+            今日待处理 <span style={{ fontFamily: "'JetBrains Mono'", color: '#dc2626', fontWeight: 600 }}>{totalPending}</span>
+            {' · 已完成 '}
+            <span style={{ fontFamily: "'JetBrains Mono'", color: '#16a34a', fontWeight: 600 }}>{totalDone}</span>
+            {' · 点击分类过滤下方任务列表'}
           </div>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${dayFlow.length}, 1fr)`, gap: 0 }}>
-          {dayFlow.map((d, i) => {
-            const pct = d.total > 0 ? Math.round((d.done / d.total) * 100) : 0;
-            const remaining = d.total - d.done;
-            const isNow = i === 1;
-            const filterActive = d.filter && (selectedFilters[d.filter.key] ?? []).includes(d.filter.val);
+        <div style={{ display: 'grid', gridTemplateColumns: `repeat(${bucketStats.length}, 1fr)`, gap: 0 }}>
+          {bucketStats.map((b, i) => {
+            const pct = b.total > 0 ? Math.round((b.done / b.total) * 100) : 0;
+            const allDone = b.total > 0 && b.pending === 0;
+            const filterActive = b.types.some((t) => (selectedFilters.type ?? []).includes(t));
             return (
-              <div key={d.time}
+              <div key={b.key}
                 onClick={() => {
-                  if (!d.filter) return;
-                  // 切换 filter
-                  const cur = selectedFilters[d.filter.key] ?? [];
-                  const next = filterActive ? cur.filter((x) => x !== d.filter!.val) : [...cur, d.filter.val];
-                  setSelectedFilters({ ...selectedFilters, [d.filter.key]: next });
+                  const cur = new Set(selectedFilters.type ?? []);
+                  if (filterActive) b.types.forEach((t) => cur.delete(t));
+                  else b.types.forEach((t) => cur.add(t));
+                  setSelectedFilters({ ...selectedFilters, type: Array.from(cur) });
                 }}
                 style={{
                   padding: '16px 14px',
-                  borderRight: i < dayFlow.length - 1 ? '1px solid rgba(9,9,11,0.04)' : 'none',
-                  cursor: d.filter ? 'pointer' : 'default',
+                  borderRight: i < bucketStats.length - 1 ? '1px solid rgba(9,9,11,0.04)' : 'none',
+                  cursor: 'pointer',
                   transition: 'background 120ms cubic-bezier(0.2,0.8,0.2,1)',
-                  background: filterActive ? '#f0fdfa' : (isNow ? '#fffbeb' : 'transparent'),
-                  position: 'relative',
+                  background: filterActive ? '#f0fdfa' : 'transparent',
                 }}>
-                {isNow && (
-                  <div style={{ position: 'absolute', top: 6, right: 8, fontSize: 9, fontWeight: 600, letterSpacing: '0.08em', color: '#d97706', textTransform: 'uppercase' }}>NOW</div>
-                )}
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 10 }}>
                   <div style={{
-                    width: 26, height: 26, borderRadius: 5,
-                    background: pct === 100 ? '#dcfce7' : '#fafaf9',
-                    color: pct === 100 ? '#16a34a' : d.color,
+                    width: 28, height: 28, borderRadius: 5,
+                    background: allDone ? '#dcfce7' : '#fafaf9',
+                    color: allDone ? '#16a34a' : b.color,
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 12, flexShrink: 0,
-                  }}>{pct === 100 ? <CheckCircleFilled /> : d.icon}</div>
-                  <div>
-                    <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>{d.time}</div>
-                    <div style={{ fontSize: 12, fontWeight: 600, color: '#09090b' }}>{d.label}</div>
-                  </div>
+                    fontSize: 13, flexShrink: 0,
+                  }}>{allDone ? <CheckCircleFilled /> : b.icon}</div>
+                  <div style={{ fontSize: 13, fontWeight: 600, color: '#09090b' }}>{b.label}</div>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'baseline', gap: 3, marginBottom: 5 }}>
-                  <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 16, fontWeight: 600, color: pct === 100 ? '#16a34a' : '#09090b' }}>{d.done}</span>
-                  <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#a1a1aa' }}>/ {d.total}</span>
+
+                <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 6 }}>
+                  <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: b.pending > 0 ? '#09090b' : '#a1a1aa' }}>
+                    {b.pending}
+                  </span>
+                  <span style={{ fontSize: 11, color: '#71717a' }}>待处理</span>
                 </div>
-                <div style={{ height: 3, background: '#f4f4f5', borderRadius: 2, overflow: 'hidden' }}>
+
+                <div style={{ height: 3, background: '#f4f4f5', borderRadius: 2, overflow: 'hidden', marginBottom: 6 }}>
                   <div style={{
                     width: `${pct}%`, height: '100%',
-                    background: pct === 100 ? '#16a34a' : d.color,
+                    background: allDone ? '#16a34a' : b.color,
                     transition: 'width 400ms cubic-bezier(0.2,0.8,0.2,1)',
                   }} />
                 </div>
-                <div style={{ marginTop: 5, fontSize: 10, color: '#71717a' }}>
-                  {pct === 100 ? '✓ 完成' : `${remaining} 待处理`}
+
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 10, color: '#a1a1aa', fontFamily: "'JetBrains Mono'" }}>
+                  <span>已完成 {b.done}</span>
+                  <span>今日 {b.total}</span>
                 </div>
               </div>
             );
