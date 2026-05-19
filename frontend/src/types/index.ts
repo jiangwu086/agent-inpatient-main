@@ -231,18 +231,57 @@ export interface AiFinding {
   evidence?: { source: string; quote: string; page?: number };
 }
 
+// 群组规则条件
+export type CohortField =
+  | 'dept'          // 科室
+  | 'ward'          // 病区
+  | 'diagnosis'     // 诊断（含 ICD-10）
+  | 'medication'    // 在用医嘱（药品名/类别）
+  | 'lab'           // 化验值（eGFR/K/CR/ALT 等）
+  | 'age'           // 年龄
+  | 'gender'        // 性别
+  | 'stayDays'      // 住院天数
+  | 'riskLevel'     // 风险等级
+  | 'allergy'       // 过敏
+  | 'tag'           // 标签
+  | 'attendingPhysician'  // 主治医师
+  | 'admittedWithin';     // 入院 N 小时内
+
+export type CohortOp = 'eq' | 'neq' | 'in' | 'notIn' | 'contains' | 'gt' | 'gte' | 'lt' | 'lte' | 'between' | 'exists';
+
+export interface CohortCondition {
+  id: string;
+  field: CohortField;
+  fieldDetail?: string;        // lab 字段细化：'eGFR' / 'K+' / 'CR' 等
+  op: CohortOp;
+  value: string | number | (string | number)[];
+  value2?: string | number;    // between 的上限
+  unit?: string;
+}
+
+export interface CohortRule {
+  combine: 'AND' | 'OR';       // 顶层组合
+  conditions: CohortCondition[];
+}
+
 export interface Cohort {
   id: number;
   name: string;
   description?: string;
   type: 'dynamic' | 'static';
+  rule?: CohortRule;           // 动态群组的规则定义
   memberCount: number;
   riskDistribution: { high: number; medium: number; low: number; normal: number };
+  refreshInterval?: '1h' | '4h' | '24h' | 'manual';   // 动态群组刷新频率
   lastRefreshedAt: string;
   ownerName: string;
   visibility: 'private' | 'department' | 'public';
   subscriberCount?: number;
+  subscriberNames?: string[];   // 订阅者列表
   isSubscribed?: boolean;
+  createdAt?: string;
+  agentRunCount?: number;       // 累计跑过的智能体次数
+  alertCount?: number;          // 该群组累计产生的 AI 预警数
 }
 
 export type AgentStage = 'admission' | 'inpatient' | 'discharge' | 'post_discharge' | 'cross_stage';

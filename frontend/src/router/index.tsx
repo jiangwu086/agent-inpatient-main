@@ -13,6 +13,7 @@ import AdverseEvents from '@/pages/AdverseEvents';
 import DischargeEducation from '@/pages/DischargeEducation';
 import CohortList from '@/pages/CohortList';
 import CohortEditor from '@/pages/CohortEditor';
+import CohortDetail from '@/pages/CohortDetail';
 import AgentList from '@/pages/AgentList';
 import AgentEditor from '@/pages/AgentEditor';
 import AgentGroups from '@/pages/AgentGroups';
@@ -66,7 +67,8 @@ const router = createBrowserRouter([
 
       { path: '/cohorts',               element: <CohortList /> },
       { path: '/cohorts/new',           element: <CohortEditor /> },
-      { path: '/cohorts/:id',           element: <CohortEditor /> },
+      { path: '/cohorts/:id',           element: <CohortDetail /> },
+      { path: '/cohorts/:id/edit',      element: <CohortEditor /> },
 
       { path: '/knowledge', element: <Knowledge /> },
       { path: '/prompts',   element: <PromptTemplates /> },
