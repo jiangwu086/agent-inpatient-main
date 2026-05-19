@@ -136,7 +136,6 @@ export default function Dashboard() {
       margin: -24, height: 'calc(100vh - 52px)',
       display: 'flex', flexDirection: 'column',
       background: '#ffffff',
-      borderTop: '1px solid rgba(9,9,11,0.06)',
     }}>
       {/* 三栏主体 */}
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
@@ -195,10 +194,9 @@ export default function Dashboard() {
         <Resizer onDrag={(dx) => setLeftW((w) => Math.max(140, Math.min(360, w + dx)))} />
 
         {/* ─── 中栏 ─── */}
-        <div style={{ width: centerW, flexShrink: 0, display: 'flex', flexDirection: 'column', borderLeft: '1px solid rgba(9,9,11,0.06)' }}>
+        <div style={{ width: centerW, flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
           <div style={{
-            padding: '10px 14px', flexShrink: 0,
-            borderBottom: '1px solid rgba(9,9,11,0.06)',
+            padding: '12px 14px 8px', flexShrink: 0,
             display: 'flex', alignItems: 'center', gap: 6,
           }}>
             <div style={{ flex: 1, minWidth: 0 }}>
@@ -215,7 +213,7 @@ export default function Dashboard() {
               ]} />
           </div>
 
-          <div style={{ padding: '8px 14px', flexShrink: 0, borderBottom: '1px solid rgba(9,9,11,0.04)' }}>
+          <div style={{ padding: '4px 14px 8px', flexShrink: 0 }}>
             <Input size="small" prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 11 }} />}
               placeholder="搜索患者 / 床号 / 任务" value={search} onChange={(e) => setSearch(e.target.value)} allowClear />
           </div>
@@ -234,12 +232,15 @@ export default function Dashboard() {
               return (
                 <div key={t.id} onClick={() => setSelectedId(t.id)}
                   style={{
-                    padding: '10px 14px',
-                    borderBottom: '1px solid rgba(9,9,11,0.04)',
-                    borderLeft: active ? '3px solid #2563eb' : '3px solid transparent',
+                    margin: '2px 8px',
+                    padding: '10px 12px',
+                    borderRadius: 8,
                     background: active ? '#eff6ff' : 'transparent',
-                    cursor: 'pointer', transition: 'background 100ms',
-                  }}>
+                    cursor: 'pointer',
+                    transition: 'background 120ms',
+                  }}
+                  onMouseEnter={(e) => { if (!active) (e.currentTarget as HTMLElement).style.background = '#fafafa'; }}
+                  onMouseLeave={(e) => { if (!active) (e.currentTarget as HTMLElement).style.background = 'transparent'; }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
                     {t.riskLevel && <RiskBadge level={t.riskLevel} />}
                     <span style={{ fontSize: 11, color: tc.color, fontWeight: 600 }}>{tc.label}</span>
@@ -268,16 +269,15 @@ export default function Dashboard() {
         <Resizer onDrag={(dx) => setCenterW((w) => Math.max(240, Math.min(600, w + dx)))} />
 
         {/* ─── 右栏：完整任务报告 ─── */}
-        <div style={{ flex: 1, minWidth: 480, display: 'flex', flexDirection: 'column', background: '#fafaf9', borderLeft: '1px solid rgba(9,9,11,0.06)' }}>
+        <div style={{ flex: 1, minWidth: 480, display: 'flex', flexDirection: 'column', background: '#f8fafc' }}>
           {!selected ? (
             <div style={{ padding: 60, textAlign: 'center', color: '#a1a1aa' }}>选择任务查看详情</div>
           ) : (
             <>
-              {/* 单据标题条 —— 现代简洁蓝 */}
+              {/* 单据标题条 */}
               <div style={{
-                padding: '10px 16px', flexShrink: 0,
-                background: '#ffffff',
-                borderBottom: '1px solid rgba(9,9,11,0.08)',
+                padding: '12px 16px', flexShrink: 0,
+                background: 'transparent',
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -412,8 +412,8 @@ export default function Dashboard() {
 
               {/* 决策按钮 + SLA */}
               <div style={{
-                padding: '10px 16px', flexShrink: 0,
-                background: '#ffffff', borderTop: '1px solid rgba(9,9,11,0.06)',
+                padding: '12px 16px', flexShrink: 0,
+                background: 'transparent',
               }}>
                 {selectedSla && (
                   <div style={{
@@ -448,21 +448,22 @@ export default function Dashboard() {
   );
 }
 
-/* Section Box —— 现代蓝色简洁卡片 */
+/* Section Box —— 柔化无边框 */
 function HisBox({ title, children, danger }: { title: string; children: React.ReactNode; danger?: boolean }) {
   return (
     <div style={{
-      background: '#ffffff', border: '1px solid #e2e8f0',
-      borderRadius: 6, marginBottom: 8, overflow: 'hidden',
+      background: '#ffffff',
+      borderRadius: 10,
+      marginBottom: 10,
+      overflow: 'hidden',
+      boxShadow: '0 0 0 1px rgba(15, 23, 42, 0.04)',
     }}>
       <div style={{
-        padding: '8px 14px',
-        background: '#f8fafc',
-        borderBottom: '1px solid #e2e8f0',
+        padding: '10px 16px 6px',
         color: '#0f172a',
         fontSize: 12, fontWeight: 600,
         letterSpacing: '0.01em',
-        display: 'flex', alignItems: 'center', gap: 6,
+        display: 'flex', alignItems: 'center', gap: 8,
       }}>
         <span style={{
           width: 3, height: 12,
@@ -476,7 +477,7 @@ function HisBox({ title, children, danger }: { title: string; children: React.Re
   );
 }
 
-/* 现代化 2/3 列信息网格 */
+/* 信息网格 —— 去单元格 border，靠极浅背景区分 */
 function HisGrid({ items, cols = 2 }: {
   items: { k: string; v?: string | null; bold?: boolean; danger?: boolean; warn?: boolean; success?: boolean; span?: number }[];
   cols?: 2 | 3;
@@ -489,20 +490,19 @@ function HisGrid({ items, cols = 2 }: {
         ? `${labelW} 1fr ${labelW} 1fr`
         : `${labelW} 1fr ${labelW} 1fr ${labelW} 1fr`,
       fontSize: 12,
+      padding: '4px 8px 10px',
     }}>
       {items.map((it, i) => (
         <div key={i} style={{ display: 'contents' }}>
           <div style={{
-            padding: '6px 12px', background: '#fafafa',
-            borderBottom: '1px solid #f1f5f9',
+            padding: '5px 8px',
             color: '#71717a', fontSize: 11,
             whiteSpace: 'nowrap', display: 'flex', alignItems: 'center',
           }}>
             {it.k}
           </div>
           <div style={{
-            padding: '6px 12px', background: '#ffffff',
-            borderBottom: '1px solid #f1f5f9',
+            padding: '5px 8px',
             color: it.danger ? '#dc2626' : it.warn ? '#d97706' : it.success ? '#16a34a' : '#0f172a',
             fontWeight: it.bold ? 600 : 400,
             gridColumn: it.span === 2 ? 'span 3' : undefined,

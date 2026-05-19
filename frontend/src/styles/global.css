@@ -176,35 +176,39 @@ code, pre, .mono, .tabular {
   font-size: 13px !important;
 }
 
-/* 工作台审方单表格 —— 现代蓝色调 */
+/* 工作台审方单表格 —— 柔和无边框 */
 .his-table {
   width: 100%; border-collapse: collapse; font-size: 12px;
+  margin: 0 8px 8px;
+  width: calc(100% - 16px);
 }
-.his-table thead tr { background: #f1f5f9; }
+.his-table thead tr { background: transparent; }
 .his-table th {
-  padding: 6px 10px; text-align: left; font-weight: 600;
-  color: #475569; border-bottom: 1px solid #e2e8f0; white-space: nowrap;
-  font-size: 11px; letter-spacing: 0.02em;
+  padding: 4px 10px; text-align: left; font-weight: 500;
+  color: #94a3b8; white-space: nowrap;
+  font-size: 10px; letter-spacing: 0.06em; text-transform: uppercase;
 }
 .his-table td {
-  padding: 6px 10px; border-bottom: 1px solid #f1f5f9;
+  padding: 6px 10px;
   color: #0f172a; font-size: 12px;
 }
-.his-table tbody tr:hover { background: #f8fafc; }
+.his-table tbody tr:hover td { background: #f8fafc; }
+.his-table tbody tr:hover td:first-child { border-top-left-radius: 6px; border-bottom-left-radius: 6px; }
+.his-table tbody tr:hover td:last-child  { border-top-right-radius: 6px; border-bottom-right-radius: 6px; }
 .his-table .danger { color: #dc2626; font-weight: 500; }
 .his-table .warn   { color: #d97706; font-weight: 500; }
 .his-table .ok     { color: #16a34a; }
 .his-table .mono   { font-family: 'JetBrains Mono', monospace; }
 
-/* 三栏拖动条 */
+/* 三栏拖动条 —— 默认隐形，hover 才显示 */
 .col-resizer {
-  transition: background 100ms;
+  transition: background 160ms;
 }
 .col-resizer:hover {
-  background: rgba(37, 99, 235, 0.3) !important;
+  background: rgba(37, 99, 235, 0.18) !important;
 }
 .col-resizer:active {
-  background: #2563eb !important;
+  background: rgba(37, 99, 235, 0.35) !important;
 }
 
 /* AppLayout Sider —— 隐藏滚动条，折叠按钮底色与 sider 一致 */
