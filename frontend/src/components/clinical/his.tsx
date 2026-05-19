@@ -173,9 +173,14 @@ export function useSectionSpy(scrollRef: React.RefObject<HTMLDivElement | null>,
     if (sections.length === 0) return;
 
     const compute = () => {
+      // 已经滚到底部：高亮最后一个 section
+      if (root.scrollTop + root.clientHeight >= root.scrollHeight - 4) {
+        const last = sections[sections.length - 1];
+        if (last?.id) setActiveId(last.id);
+        return;
+      }
       const rootRect = root.getBoundingClientRect();
-      const trigger = rootRect.top + 80;  // 距 root 顶部 80px 处的位置
-      // 找出顶部位置 <= trigger 的最后一个 section
+      const trigger = rootRect.top + 80;
       let current = sections[0];
       for (const el of sections) {
         const top = el.getBoundingClientRect().top;
