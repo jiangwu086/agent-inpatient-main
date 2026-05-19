@@ -67,7 +67,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
         },
         components: {
           Layout: {
-            headerBg: '#ffffff',
+            headerBg: '#fafaf9',
             headerHeight: 52,
             headerPadding: '0 20px',
             siderBg: '#09090b',
