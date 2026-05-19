@@ -1,5 +1,5 @@
 // 工作台 v4 · 合并任务 · 一站式工作中心
-import { Button, Tabs, Tooltip, Table } from 'antd';
+import { Button, Tabs, Tooltip, Table, Select } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import {
@@ -9,7 +9,7 @@ import {
   ApartmentOutlined, MedicineBoxOutlined, ExportOutlined, EyeInvisibleOutlined,
 } from '@ant-design/icons';
 import { todoTasks, currentUser, executionBatches, reports } from '@/mock';
-import { Surface, StatusPill, RiskBadge, FilterPills, ViewToggle } from '@/components/ui';
+import { Surface, StatusPill, RiskBadge, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
 
 // ── Task 类型配置 ──
@@ -228,27 +228,25 @@ export default function Dashboard() {
           <ViewToggle value={view} onChange={setView} />
         </div>
 
-        {/* Filter Pills (多选 AND) */}
-        <div style={{ padding: '14px 20px', borderBottom: '1px solid rgba(9,9,11,0.06)' }}>
-          <FilterPills
-            groups={[
-              {
-                key: 'type', label: '类型',
-                options: typeCounts.map((s) => ({
-                  key: s.type, label: s.conf.label, count: s.count, color: s.conf.color,
-                })),
-              },
-              {
-                key: 'risk', label: '风险',
-                options: [
-                  { key: 'high',   label: '高危', count: todoTasks.filter((t) => t.riskLevel === 'high').length, color: '#dc2626' },
-                  { key: 'medium', label: '中危', count: todoTasks.filter((t) => t.riskLevel === 'medium').length, color: '#d97706' },
-                  { key: 'low',    label: '关注', count: todoTasks.filter((t) => t.riskLevel === 'low').length, color: '#2563eb' },
-                ],
-              },
+        {/* Filter 下拉 (多选 AND) */}
+        <div style={{ padding: '12px 20px', borderBottom: '1px solid rgba(9,9,11,0.06)', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          <Select
+            mode="multiple" allowClear placeholder="类型"
+            value={selectedFilters.type ?? []}
+            onChange={(v) => setSelectedFilters({ ...selectedFilters, type: v })}
+            style={{ minWidth: 180 }} maxTagCount="responsive"
+            options={typeCounts.map((s) => ({ value: s.type, label: `${s.conf.label} (${s.count})` }))}
+          />
+          <Select
+            mode="multiple" allowClear placeholder="风险"
+            value={selectedFilters.risk ?? []}
+            onChange={(v) => setSelectedFilters({ ...selectedFilters, risk: v })}
+            style={{ minWidth: 160 }} maxTagCount="responsive"
+            options={[
+              { value: 'high',   label: `高危 (${todoTasks.filter((t) => t.riskLevel === 'high').length})` },
+              { value: 'medium', label: `中危 (${todoTasks.filter((t) => t.riskLevel === 'medium').length})` },
+              { value: 'low',    label: `关注 (${todoTasks.filter((t) => t.riskLevel === 'low').length})` },
             ]}
-            selected={selectedFilters}
-            onChange={(k, v) => setSelectedFilters({ ...selectedFilters, [k]: v })}
           />
         </div>
 
