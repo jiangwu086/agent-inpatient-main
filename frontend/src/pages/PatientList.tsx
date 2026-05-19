@@ -13,58 +13,64 @@ import type { Patient } from '@/types';
 
 function PatientCard({ p, navigate }: { p: Patient; navigate: any }) {
   const dayColor = p.lengthOfStayDays <= 1 ? '#2563eb' : p.lengthOfStayDays >= 7 ? '#d97706' : '#71717a';
+  const medCount = (p.medications?.length ?? p.currentMedications?.length) ?? 0;
   return (
-    <Surface hoverable onClick={() => navigate(`/patients/${p.id}`)} padding={14}>
-      <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 12 }}>
-        <Avatar size={36} style={{
+    <Surface hoverable onClick={() => navigate(`/patients/${p.id}`)} padding={12}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
+        <Avatar size={32} style={{
           background: p.gender === 'male' ? 'linear-gradient(135deg, #2563eb, #3b82f6)' : 'linear-gradient(135deg, #be185d, #ec4899)',
-          fontSize: 14, fontWeight: 600, flexShrink: 0,
+          fontSize: 13, fontWeight: 600, flexShrink: 0,
         }}>{p.name.charAt(0)}</Avatar>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#09090b', letterSpacing: '-0.01em' }}>{p.name}</h3>
-            <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{p.age} · {p.gender === 'male' ? '男' : '女'}</span>
+            <span style={{ fontSize: 11, color: '#71717a' }}>{p.age}{p.gender === 'male' ? '男' : '女'}</span>
+            <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>{p.bedNo}</span>
           </div>
-          <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa', letterSpacing: '0.04em' }}>MRN {p.mrn}</div>
+          <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa', marginTop: 1 }}>
+            MRN {p.mrn} · {p.attendingPhysician}
+          </div>
         </div>
         <RiskBadge level={p.riskLevel} />
       </div>
 
-      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 12 }}>
-        <StatusPill tone="accent">床 {p.bedNo}</StatusPill>
-        <StatusPill tone="neutral">{p.deptName}</StatusPill>
-        {p.attendingPhysician && <StatusPill tone="neutral">{p.attendingPhysician}</StatusPill>}
-        {p.tags.includes('新入院') && <StatusPill tone="info" dot>新入院</StatusPill>}
-      </div>
-
       <div style={{
-        padding: 10, background: '#fafaf9', borderRadius: 6,
-        marginBottom: 12, fontSize: 12, color: '#3f3f46', lineHeight: 1.55,
+        padding: '6px 10px', background: '#fafaf9', borderRadius: 5,
+        marginBottom: 8, fontSize: 12, color: '#3f3f46', lineHeight: 1.5,
+        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
       }}>{p.primaryDiagnosis}</div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid rgba(9,9,11,0.04)' }}>
-        <Tooltip title="入院 / 住院天数">
-          <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>
-            <span style={{ color: '#09090b' }}>{p.admittedAt.substring(5, 10)}</span>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11 }}>
+        <Tooltip title="入院日期 · 住院天数">
+          <span style={{ fontFamily: "'JetBrains Mono'", color: '#71717a' }}>
+            <span style={{ color: '#3f3f46' }}>{p.admittedAt.substring(5, 10)}</span>
             <span style={{ color: '#d4d4d8' }}> · </span>
             <span style={{ color: dayColor, fontWeight: 500 }}>D{p.lengthOfStayDays}</span>
           </span>
         </Tooltip>
-        {p.aiAlerts > 0 ? (
-          <Space size={4}>
-            <AlertOutlined style={{ fontSize: 11, color: '#d97706' }} />
-            <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, fontWeight: 500, color: '#d97706' }}>
-              {p.aiAlerts} 条预警
-            </span>
-          </Space>
-        ) : (
-          <Space size={4}>
-            <MedicineBoxOutlined style={{ fontSize: 11, color: '#16a34a' }} />
-            <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#16a34a' }}>
-              {p.currentMedications?.length ?? 0} 种用药
-            </span>
-          </Space>
-        )}
+        <Space size={10}>
+          {medCount > 0 && (
+            <Tooltip title={`在用 ${medCount} 种`}>
+              <Space size={3} style={{ color: '#3f3f46' }}>
+                <MedicineBoxOutlined style={{ fontSize: 11 }} />
+                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11 }}>{medCount}</span>
+              </Space>
+            </Tooltip>
+          )}
+          {p.aiAlerts > 0 && (
+            <Tooltip title={`AI 预警 ${p.aiAlerts} 条`}>
+              <Space size={3} style={{ color: '#d97706' }}>
+                <AlertOutlined style={{ fontSize: 11 }} />
+                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, fontWeight: 600 }}>{p.aiAlerts}</span>
+              </Space>
+            </Tooltip>
+          )}
+          {(p.allergies?.length ?? 0) > 0 && (
+            <Tooltip title={`过敏 ${(p.allergies ?? []).join('、')}`}>
+              <span style={{ color: '#dc2626', fontWeight: 600 }}>过敏</span>
+            </Tooltip>
+          )}
+        </Space>
       </div>
     </Surface>
   );
