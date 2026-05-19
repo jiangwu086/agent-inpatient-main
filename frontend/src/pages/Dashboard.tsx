@@ -317,91 +317,144 @@ export default function Dashboard() {
             <div style={{ padding: 60, textAlign: 'center', color: '#a1a1aa' }}>选择任务查看详情</div>
           ) : (
             <>
-              {/* 报告头部 —— HIS 风 */}
+              {/* 单据标题条（HIS 风深 teal）*/}
               <div style={{
-                padding: '8px 14px', flexShrink: 0,
-                borderBottom: '1px solid rgba(9,9,11,0.12)',
-                background: '#ffffff',
+                padding: '6px 14px', flexShrink: 0,
+                background: 'linear-gradient(to bottom, #0f766e, #134e4a)',
+                color: '#ffffff',
+                borderBottom: '2px solid #f59e0b',
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
               }}>
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: '#09090b' }}>
-                    审方单 · {selected.patientName} · {selected.title}
-                  </div>
-                  <div style={{ fontSize: 11, color: '#71717a', marginTop: 1 }}>
-                    单号 RPT-{selected.id} · 生成 {new Date(selected.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })} · 来源 医嘱审核 #5 v4.1
-                  </div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.5px' }}>
+                    住院医嘱审查单
+                  </span>
+                  <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#5eead4' }}>
+                    单号 RPT-{selected.id}
+                  </span>
+                  <span style={{ fontSize: 10, padding: '1px 6px', background: '#dc2626', color: '#ffffff', borderRadius: 2, fontWeight: 600, letterSpacing: '0.5px' }}>
+                    高风险
+                  </span>
                 </div>
-                {selected.link && (
-                  <Tooltip title="打开完整审方页">
-                    <Button size="small" type="text" icon={<ArrowRightOutlined />} onClick={() => navigate(selected.link!)} />
-                  </Tooltip>
-                )}
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, color: '#a7f3d0' }}>
+                  <span>生成 {new Date(selected.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+                  <span style={{ opacity: 0.4 }}>|</span>
+                  <span>医嘱审核 #5 v4.1</span>
+                  {selected.link && (
+                    <Tooltip title="打开完整审方页">
+                      <Button size="small" type="text" icon={<ArrowRightOutlined style={{ color: '#a7f3d0' }} />} onClick={() => navigate(selected.link!)} />
+                    </Tooltip>
+                  )}
+                </div>
               </div>
 
-              {/* 报告 Body —— 一份连续的审方单 */}
-              <div style={{ flex: 1, overflowY: 'auto', background: '#ffffff', padding: '10px 16px' }}>
-                <HisSection title="基本信息" first>
-                  <HisRow k="姓名 / 性别 / 年龄" v={`${selected.patientName} · 男 · 68`} />
-                  <HisRow k="病案号 / 床位"      v={`${selected.patientMrn} · ${selected.bedNo}`} mono />
-                  <HisRow k="科室"               v={selected.deptName} />
-                  <HisRow k="主治"               v={selected.attendingPhysician} />
-                  <HisRow k="主要诊断"           v={selected.primaryDiagnosis} />
-                  <HisRow k="入院 / 住院天数"    v="2026-05-15 · D3" mono />
-                </HisSection>
+              {/* 单据 Body —— 浅灰底 + section box */}
+              <div style={{ flex: 1, overflowY: 'auto', background: '#eef2f6', padding: 8 }}>
+                {/* 基本信息 - 4 列 grid */}
+                <HisBox title="患者基本信息 & 本次入院情况">
+                  <HisGrid items={[
+                    { k: '姓名',         v: selected.patientName, bold: true },
+                    { k: '性别 / 年龄',  v: '男 / 68岁' },
+                    { k: '住院号',       v: selected.patientMrn },
+                    { k: '床位号',       v: selected.bedNo },
+                    { k: '科室',         v: selected.deptName },
+                    { k: '主管医师',     v: `${selected.attendingPhysician}（主治医师）` },
+                    { k: '主要诊断',     v: selected.primaryDiagnosis, danger: true, bold: true },
+                    { k: '入院日期',     v: '2026-05-15 · D3' },
+                    { k: '风险评估',     v: '高危 · 入院评估已完成', danger: true, bold: true, span: 2 },
+                  ]} />
+                </HisBox>
 
-                <HisSection title="过敏 / 实验室关键值">
-                  <HisRow k="药物过敏"    v="青霉素（皮疹）" danger />
-                  <HisRow k="eGFR"        v="28 mL/min ↓ （CKD 3b）" danger mono />
-                  <HisRow k="ALT"         v="42 U/L" mono />
-                  <HisRow k="K+"          v="4.2 mmol/L" mono />
-                  <HisRow k="同期肾毒药"  v="呋塞米 20mg bid（肾毒性叠加）" warn />
-                </HisSection>
+                {/* 实验室关键值 - 表格 */}
+                <HisBox title="过敏史 & 实验室关键值">
+                  <table className="his-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: 100 }}>项目</th>
+                        <th style={{ width: 140 }}>当前值</th>
+                        <th style={{ width: 100 }}>参考范围</th>
+                        <th>评估</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr><td>药物过敏</td>          <td className="danger">青霉素</td>            <td>—</td>               <td className="danger">皮疹·重要警示</td></tr>
+                      <tr><td>eGFR</td>              <td className="danger mono">28 mL/min ↓↓</td><td className="mono">≥ 60</td><td className="danger">CKD 3b · 显著降低</td></tr>
+                      <tr><td>ALT</td>               <td className="mono">42 U/L</td>             <td className="mono">≤ 40</td><td className="warn">轻度升高</td></tr>
+                      <tr><td>血钾 K+</td>           <td className="mono">4.2 mmol/L</td>         <td className="mono">3.5-5.5</td><td className="ok">正常</td></tr>
+                      <tr><td>同期肾毒性药</td>      <td className="warn">呋塞米 20mg bid</td>    <td>—</td>                <td className="warn">肾毒性叠加</td></tr>
+                    </tbody>
+                  </table>
+                </HisBox>
 
-                <HisSection title="本次医嘱">
-                  <HisRow k="药品名称" v="万古霉素" />
-                  <HisRow k="剂量频次" v="1g q12h" mono />
-                  <HisRow k="给药途径" v="静脉滴注" />
-                  <HisRow k="医嘱类型" v="长期医嘱" />
-                  <HisRow k="开方医师" v={selected.attendingPhysician} />
-                  <HisRow k="开方时间" v={new Date(selected.createdAt).toLocaleString('zh-CN')} mono />
-                </HisSection>
+                {/* 本次医嘱 - grid */}
+                <HisBox title="本次医嘱">
+                  <HisGrid items={[
+                    { k: '药品名称',  v: '万古霉素', bold: true },
+                    { k: '剂量频次',  v: '1g q12h' },
+                    { k: '给药途径',  v: '静脉滴注' },
+                    { k: '医嘱类型',  v: '长期医嘱' },
+                    { k: '开方医师',  v: selected.attendingPhysician },
+                    { k: '开方时间',  v: new Date(selected.createdAt).toLocaleString('zh-CN') },
+                  ]} cols={2} />
+                </HisBox>
 
-                <HisSection title="AI 评估结论">
-                  <HisRow k="审查结果" v="不通过" danger bold />
-                  <HisRow k="主因"     v="剂量过高（CKD 3b）" danger />
-                  <HisRow k="详述"     v={selected.description} />
-                  <HisRow k="依据"     v="Sanford 2024；TDM 实验室规则 v1.2；患者实测 eGFR" />
-                </HisSection>
-
-                <HisSection title="风险点 · 3 项">
-                  {[
-                    { level: '高', color: '#dc2626', title: '剂量过高（CKD 3b）',  desc: '总日剂量 2g，按 eGFR 28 应降至 1g/日', src: 'Sanford 2024' },
-                    { level: '中', color: '#d97706', title: '需 TDM 监测',         desc: '给药 24h 后采血测谷浓度，目标 10-15 mg/L', src: 'TDM 规则 v1.2' },
-                    { level: '低', color: '#2563eb', title: '潜在肾毒性叠加',     desc: '同期呋塞米 20mg bid，注意肾功能动态', src: 'DDI 库' },
-                  ].map((r, i) => (
-                    <div key={i} style={{ display: 'flex', gap: 8, fontSize: 12, padding: '4px 0', borderBottom: i < 2 ? '1px dashed rgba(9,9,11,0.06)' : 'none' }}>
-                      <span style={{ width: 26, color: r.color, fontWeight: 600, flexShrink: 0 }}>{r.level}</span>
-                      <div style={{ flex: 1, minWidth: 0 }}>
-                        <div><strong style={{ color: '#09090b' }}>{r.title}</strong></div>
-                        <div style={{ color: '#3f3f46', marginTop: 1 }}>{r.desc}</div>
-                      </div>
-                      <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa', flexShrink: 0 }}>{r.src}</span>
+                {/* AI 评估结论 - 警示框 */}
+                <HisBox title="AI 评估结论" danger>
+                  <div style={{
+                    background: '#fef2f2', borderLeft: '4px solid #c0392b',
+                    padding: '8px 12px', fontSize: 12, color: '#7a1a12', lineHeight: 1.7,
+                  }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>
+                      ⚠ 审查结果：不通过（剂量过高）
                     </div>
-                  ))}
-                </HisSection>
+                    <div style={{ marginBottom: 4 }}>
+                      <strong>详述：</strong>{selected.description}
+                    </div>
+                    <div>
+                      <strong>依据：</strong>Sanford 2024 · TDM 实验室规则 v1.2 · 患者实测 eGFR
+                    </div>
+                  </div>
+                </HisBox>
 
-                <HisSection title="建议处置">
-                  <HisRow k="建议方案" v="万古霉素 1g iv q24h" success bold />
-                  <HisRow k="首剂"     v="25 mg/kg（按 70kg 计 1.75g）" mono />
-                  <HisRow k="监测 1"   v="给药 24h 后采血测谷浓度（10-15 mg/L）" />
-                  <HisRow k="监测 2"   v="每 48h 复查肾功能" />
-                  <HisRow k="联用调整" v="停用呋塞米或换螺内酯" warn />
-                </HisSection>
+                {/* 风险点 - 表格 */}
+                <HisBox title="风险点明细（3 项）">
+                  <table className="his-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: 50 }}>等级</th>
+                        <th style={{ width: 160 }}>风险项</th>
+                        <th>说明</th>
+                        <th style={{ width: 120 }}>证据来源</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      <tr><td className="danger" style={{ fontWeight: 600, textAlign: 'center' }}>高</td><td><strong>剂量过高（CKD 3b）</strong></td><td>总日剂量 2g，按 eGFR 28 应降至 1g/日</td><td className="mono">Sanford 2024</td></tr>
+                      <tr><td className="warn"   style={{ fontWeight: 600, textAlign: 'center' }}>中</td><td><strong>需 TDM 监测</strong></td>           <td>给药 24h 后采血测谷浓度，目标 10-15 mg/L</td><td className="mono">TDM 规则 v1.2</td></tr>
+                      <tr><td style={{ color: '#2563eb', fontWeight: 600, textAlign: 'center' }}>低</td><td><strong>潜在肾毒性叠加</strong></td>          <td>同期呋塞米 20mg bid，注意肾功能动态</td><td className="mono">DDI 库</td></tr>
+                    </tbody>
+                  </table>
+                </HisBox>
 
-                <HisSection title="药师备注">
-                  <Input.TextArea rows={3} placeholder="写明决策理由（驳回 / 退改时必填，用于归档审计）" />
-                </HisSection>
+                {/* 建议处置 - 黄底警示框 */}
+                <HisBox title="药学建议处置">
+                  <div style={{
+                    background: '#fff9e6', border: '1px solid #f0c060', borderLeft: '4px solid #e0a000',
+                    padding: '10px 12px', fontSize: 12, lineHeight: 1.85, color: '#3a2a00',
+                  }}>
+                    <div style={{ fontSize: 13, fontWeight: 700, color: '#a05000', marginBottom: 6 }}>
+                      💡 建议方案：万古霉素 1g iv q24h
+                    </div>
+                    <div>① 首剂 25 mg/kg（按 70kg 计 1.75g）</div>
+                    <div>② 给药 24h 后采血测谷浓度（目标 10-15 mg/L）</div>
+                    <div>③ 每 48h 复查肾功能，必要时再调整剂量</div>
+                    <div>④ 停用呋塞米或换螺内酯，降低肾毒性叠加</div>
+                  </div>
+                </HisBox>
+
+                {/* 药师备注 */}
+                <HisBox title="药师审查意见">
+                  <Input.TextArea rows={3} placeholder="写明审查结论（驳回 / 退改时必填，用于归档审计）" style={{ background: '#ffffff' }} />
+                </HisBox>
               </div>
 
               {/* 决策按钮 + SLA */}
@@ -442,13 +495,20 @@ export default function Dashboard() {
   );
 }
 
-/* 单据小标题 - 纯文字，没有底色块 */
-function HisSection({ title, children, first }: { title: string; children: React.ReactNode; first?: boolean }) {
+/* HIS 风 Section Box：白底 + 蓝渐变标题栏 */
+function HisBox({ title, children, danger }: { title: string; children: React.ReactNode; danger?: boolean }) {
   return (
-    <div style={{ paddingTop: first ? 0 : 10, marginTop: first ? 0 : 8, borderTop: first ? 'none' : '1px solid rgba(9,9,11,0.06)' }}>
+    <div style={{
+      background: '#ffffff', border: '1px solid #c5d3e2',
+      borderRadius: 2, marginBottom: 8, overflow: 'hidden',
+    }}>
       <div style={{
-        fontSize: 11, fontWeight: 600, color: '#71717a',
-        letterSpacing: '0.04em', marginBottom: 4,
+        padding: '5px 12px',
+        background: danger
+          ? 'linear-gradient(to bottom, #c0392b, #922b21)'
+          : 'linear-gradient(to bottom, #0f766e, #115e59)',
+        color: '#ffffff', fontSize: 12, fontWeight: 700,
+        letterSpacing: '0.5px',
       }}>
         {title}
       </div>
@@ -457,22 +517,44 @@ function HisSection({ title, children, first }: { title: string; children: React
   );
 }
 
-/* HIS 风：标签值行 */
-function HisRow({ k, v, danger, warn, success, bold, mono }: {
-  k: string; v?: string | null;
-  danger?: boolean; warn?: boolean; success?: boolean;
-  bold?: boolean; mono?: boolean;
+/* HIS 风 4 列信息网格 */
+function HisGrid({ items, cols = 2 }: {
+  items: { k: string; v?: string | null; bold?: boolean; danger?: boolean; warn?: boolean; success?: boolean; span?: number }[];
+  cols?: 2 | 3;
 }) {
-  const color = danger ? '#dc2626' : warn ? '#d97706' : success ? '#15803d' : '#09090b';
+  const labelW = cols === 2 ? '85px' : '70px';
   return (
-    <div style={{ display: 'flex', alignItems: 'baseline', fontSize: 12, padding: '2px 0', lineHeight: 1.6 }}>
-      <span style={{ width: 110, color: '#71717a', flexShrink: 0 }}>{k}</span>
-      <span style={{
-        flex: 1, minWidth: 0, color, fontWeight: bold ? 600 : 400,
-        fontFamily: mono ? "'JetBrains Mono'" : undefined,
-      }}>
-        {v ?? '—'}
-      </span>
+    <div style={{
+      display: 'grid',
+      gridTemplateColumns: cols === 2
+        ? `${labelW} 1fr ${labelW} 1fr`
+        : `${labelW} 1fr ${labelW} 1fr ${labelW} 1fr`,
+      fontSize: 12,
+    }}>
+      {items.map((it, i) => (
+        <div key={i} style={{ display: 'contents' }}>
+          <div style={{
+            padding: '4px 10px', background: '#dde6ef',
+            borderBottom: '1px solid #c5d3e2',
+            borderRight: '1px solid #c5d3e2',
+            color: '#3a5070', fontSize: 11, fontWeight: 600,
+            whiteSpace: 'nowrap', display: 'flex', alignItems: 'center',
+          }}>
+            {it.k}
+          </div>
+          <div style={{
+            padding: '4px 10px', background: '#ffffff',
+            borderBottom: '1px solid #c5d3e2',
+            borderRight: '1px solid #c5d3e2',
+            color: it.danger ? '#c0392b' : it.warn ? '#c07020' : it.success ? '#1a6a1a' : '#1a2a3a',
+            fontWeight: it.bold ? 700 : 400,
+            gridColumn: it.span === 2 ? 'span 3' : undefined,
+            display: 'flex', alignItems: 'center',
+          }}>
+            {it.v ?? '—'}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

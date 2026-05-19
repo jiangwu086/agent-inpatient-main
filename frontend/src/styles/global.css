@@ -176,6 +176,27 @@ code, pre, .mono, .tabular {
   font-size: 13px !important;
 }
 
+/* HIS 风表格 —— 工作台审方单使用 */
+.his-table {
+  width: 100%; border-collapse: collapse; font-size: 12px;
+}
+.his-table thead tr { background: #dde6ef; }
+.his-table th {
+  padding: 4px 8px; text-align: left; font-weight: 700;
+  color: #1a3558; border: 1px solid #c5d3e2; white-space: nowrap;
+  font-size: 11px;
+}
+.his-table td {
+  padding: 4px 8px; border: 1px solid #dde6ef;
+  color: #1a2a3a; font-size: 12px;
+}
+.his-table tbody tr:nth-child(even) { background: #f5f8fc; }
+.his-table tbody tr:hover, .his-table tbody tr:nth-child(even):hover { background: #eaf0f8; }
+.his-table .danger { color: #c0392b; font-weight: 600; }
+.his-table .warn   { color: #c07020; font-weight: 500; }
+.his-table .ok     { color: #1a6a1a; }
+.his-table .mono   { font-family: 'JetBrains Mono', monospace; }
+
 /* 三栏拖动条 */
 .col-resizer {
   transition: background 100ms;
