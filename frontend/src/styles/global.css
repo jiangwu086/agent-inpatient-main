@@ -176,6 +176,12 @@ code, pre, .mono, .tabular {
   font-size: 13px !important;
 }
 
+/* 打字机光标闪烁 */
+@keyframes blink {
+  0%, 50% { opacity: 1; }
+  50.01%, 100% { opacity: 0; }
+}
+
 /* 工作台审方单表格 —— 柔和无边框 */
 .his-table {
   width: 100%; border-collapse: collapse; font-size: 12px;

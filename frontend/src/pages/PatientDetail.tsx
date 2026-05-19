@@ -1,14 +1,14 @@
 // 患者详情 v3 · 核心是 AI 报告 + 可执行智能体，档案次要
-import { Button, Space, Avatar, Tabs, Input, Tooltip, Segmented, Checkbox } from 'antd';
+import { Button, Space, Avatar, Tabs, Input, Tooltip, Segmented, Checkbox, Drawer, Modal, Progress } from 'antd';
 import {
   ArrowLeftOutlined, DownloadOutlined, PlayCircleOutlined,
   CheckCircleFilled, ExclamationCircleFilled, ClockCircleOutlined, AlertOutlined,
   ThunderboltFilled, FileTextOutlined, RightOutlined,
   CheckOutlined, RollbackOutlined, StopOutlined,
-  AppstoreOutlined, UnorderedListOutlined,
+  AppstoreOutlined, UnorderedListOutlined, LoadingOutlined,
 } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
-import { useRef, useState, useMemo } from 'react';
+import { useRef, useState, useMemo, useEffect } from 'react';
 import { patients, runsByPatient, agents } from '@/mock';
 import { stageInfo } from '@/mock/agents';
 import { RiskBadge, StatusPill } from '@/components/ui';
@@ -41,6 +41,137 @@ function fmtDate(s?: string) {
   return new Date(s).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
+/* 流式运行中的报告 */
+interface RunningRun {
+  id: number;           // 临时 id，负数
+  agentId: number;
+  agentName: string;
+  agentCategory: string;
+  startedAt: string;
+  status: 'running' | 'done';
+  progress: number;     // 0-100
+  output: string;       // 已输出
+  fullOutput: string;   // 完整输出（mock）
+  title?: string;       // 完成后的标题
+  summary?: string;     // 完成后的简要
+  riskLevel?: 'high' | 'medium' | 'low' | 'normal';
+}
+
+const mockAgentOutputs: Record<string, { title: string; output: string; riskLevel: 'high' | 'medium' | 'low' | 'normal' }> = {
+  '医嘱审核 & 实时干预': {
+    title: '万古霉素剂量需调整（CKD 3b）',
+    riskLevel: 'high',
+    output: [
+      '【AI 实时审方】启动…',
+      '> 拉取患者实验室数据：eGFR 28 mL/min · ALT 42 U/L · 白蛋白 26.5 g/L',
+      '> 拉取当前医嘱：万古霉素 1g iv q12h（开方时间 2026-05-19 09:32）',
+      '> 调用规则引擎匹配：抗菌药物剂量调整规则（Sanford 2024 + DDI 库 v3.2）',
+      '',
+      '【主结论】',
+      '审查结果：不通过（剂量过高）',
+      '',
+      '【依据】',
+      '患者 eGFR=28 mL/min（CKD 3b），按 Matzke 公式：',
+      '  - 维持剂量应降至 1g q24h',
+      '  - 谷浓度目标 10-15 mg/L',
+      '当前总日剂量 2g，按肌酐清除率应降至 1g/日',
+      '',
+      '【风险点】',
+      '1. [高危] 剂量过高（CKD 3b）— 总日剂量 2g 应降至 1g/日（Sanford 2024）',
+      '2. [中] 需 TDM 监测 — 给药 24h 后采血测谷浓度（TDM 规则 v1.2）',
+      '3. [低] 潜在肾毒性叠加 — 同期使用呋塞米 20mg bid（DDI 库）',
+      '',
+      '【建议方案】',
+      '调整为：万古霉素 1g iv q24h',
+      '  ① 首剂 25 mg/kg（按 70kg 计 1.75g）',
+      '  ② 给药 24h 后采血测谷浓度（10-15 mg/L）',
+      '  ③ 每 48h 复查肾功能，必要时再调整',
+      '  ④ 停用呋塞米或换螺内酯，降低肾毒性叠加',
+      '',
+      '【执行完成】',
+      '生成结构化审方单 RPT-12001，等待药师确认。',
+    ].join('\n'),
+  },
+  '药学查房': {
+    title: '住院日 D3 查房要点',
+    riskLevel: 'medium',
+    output: [
+      '【AI 查房助手】启动…',
+      '> 汇总过去 24h 数据：医嘱 / 体征 / 化验 / 病程',
+      '> 患者 王某某 男 56 岁 急性 NSTEMI 入院 D3',
+      '',
+      '【病情评估】',
+      '入院第 3 天，气管插管 + 呼吸机辅助通气，最高 T 38.6℃，',
+      '感染指标较前下降：CRP 80 → 较前 91 mg/L 下降 12%，PCT 1.55 ng/mL',
+      '肾功能稳定：CR 302 → 持平，eGFR 28 mL/min',
+      '',
+      '【关注点】',
+      '1. 双肺弥漫渗出，今日复查 CT 评估治疗反应',
+      '2. mNGS 报告肺克 + PCP + CMV 三重感染，确认抗感染方案覆盖',
+      '3. 凝血 D-二聚体 1.64↑，关注血栓风险',
+      '',
+      '【用药建议】',
+      '继续：复方磺胺甲噁唑 0.96g q12h（PCP 一线）',
+      '调整：万古霉素剂量已审方建议调至 1g q24h（待医师确认）',
+      '加用：美罗培南 1g q12h iv（覆盖 mNGS 检出的肺炎克雷伯菌）',
+      '',
+      '【生成报告】 药学查房记录已归档。',
+    ].join('\n'),
+  },
+  'TDM 解读 & 个体化推荐': {
+    title: 'TDM 浓度解读（万古霉素谷浓度）',
+    riskLevel: 'medium',
+    output: [
+      '【AI TDM 解读】启动…',
+      '> 接收 TDM 实验室结果：万古霉素谷浓度 8.2 mg/L（2026-05-19 06:00 采血）',
+      '> 调用 PK/PD 模型：基于患者 eGFR 28、体重 66kg、Vd 0.7 L/kg',
+      '',
+      '【解读】',
+      '当前谷浓度 8.2 mg/L 略低于治疗窗（目标 10-15 mg/L）',
+      '推测原因：CRRT 透析清除增加',
+      '',
+      '【建议】',
+      '剂量增加至 1.25g q24h，并在 24h 后复测谷浓度',
+      '继续监测肾功能',
+      '',
+      '【执行完成】 TDM 解读报告已生成。',
+    ].join('\n'),
+  },
+  '药学监护': {
+    title: '高危用药监护（万古霉素+呋塞米）',
+    riskLevel: 'high',
+    output: [
+      '【AI 用药监护】启动…',
+      '> 监测 5 项风险维度：剂量 / DDI / 过敏 / 肝肾毒性 / 治疗效应',
+      '',
+      '【发现 3 条风险点】',
+      '1. 万古霉素 + 呋塞米 — 肾毒性叠加（中危）',
+      '2. 万古霉素 + 他克莫司 — CNI 浓度波动监测',
+      '3. PCT 1.55 ng/mL，提示细菌感染未完全控制',
+      '',
+      '【建议跟踪】每 48h 复查肾功能 + TDM 谷浓度',
+      '',
+      '【执行完成】 监护任务已派单至病区。',
+    ].join('\n'),
+  },
+};
+
+function pickOutput(agentName: string) {
+  return mockAgentOutputs[agentName] ?? {
+    title: `${agentName} 执行完成`,
+    riskLevel: 'low' as const,
+    output: [
+      `【${agentName}】启动…`,
+      '> 加载患者上下文数据',
+      '> 调用大模型推理',
+      '> 生成结构化输出',
+      '',
+      '执行完成，结构化报告已生成。',
+      '本智能体 mock 输出，实际产品中由后端 AI 引擎实时返回。',
+    ].join('\n'),
+  };
+}
+
 function timeAgo(s: string) {
   const ms = Date.now() - new Date(s).getTime();
   const mins = Math.floor(ms / 60000);
@@ -62,21 +193,118 @@ export default function PatientDetail() {
   const [statusTab, setStatusTab] = useState<'all' | 'attention' | 'pending' | 'success'>('all');
   const [reportView, setReportView] = useState<'cards' | 'list'>('cards');
   const [expandedRun, setExpandedRun] = useState<number | null>(null);
+  const [runningRuns, setRunningRuns] = useState<RunningRun[]>([]);
+  const [drawerRunId, setDrawerRunId] = useState<number | null>(null);
+  const [modalRunId, setModalRunId] = useState<number | null>(null);
+  const intervalsRef = useRef<Record<number, ReturnType<typeof setInterval>>>({});
+
+  // 启动一批智能体（页内执行 + 切换到报告视图）
+  const startBatch = (agentIds: number[]) => {
+    const now = Date.now();
+    const newRuns: RunningRun[] = agentIds.map((aid, i) => {
+      const a = agents.find((x) => x.id === aid)!;
+      const tmpl = pickOutput(a.name);
+      return {
+        id: -(now + i),
+        agentId: aid,
+        agentName: a.name,
+        agentCategory: a.category,
+        startedAt: new Date().toISOString(),
+        status: 'running',
+        progress: 0,
+        output: '',
+        fullOutput: tmpl.output,
+        title: tmpl.title,
+        summary: tmpl.output.split('\n').filter((l) => l.trim() && !l.startsWith('【') && !l.startsWith('>'))[0] ?? '',
+        riskLevel: tmpl.riskLevel,
+      };
+    });
+    setRunningRuns((prev) => [...newRuns, ...prev]);
+    setView('reports');
+    setStatusTab('all');
+    // 启动打字机模拟
+    newRuns.forEach((r, idx) => {
+      // 每个 agent 错开 200ms 启动，避免同时刷屏
+      setTimeout(() => simulateTyping(r.id), idx * 200);
+    });
+  };
+
+  const simulateTyping = (runId: number) => {
+    intervalsRef.current[runId] = setInterval(() => {
+      setRunningRuns((prev) => {
+        const target = prev.find((r) => r.id === runId);
+        if (!target || target.status === 'done') {
+          clearInterval(intervalsRef.current[runId]);
+          delete intervalsRef.current[runId];
+          return prev;
+        }
+        const step = Math.floor(Math.random() * 6) + 2;  // 2-7 字符/帧
+        const nextIdx = Math.min(target.output.length + step, target.fullOutput.length);
+        const done = nextIdx >= target.fullOutput.length;
+        return prev.map((r) => r.id !== runId ? r : ({
+          ...r,
+          output: r.fullOutput.slice(0, nextIdx),
+          progress: Math.round((nextIdx / r.fullOutput.length) * 100),
+          status: done ? 'done' : 'running',
+        }));
+      });
+    }, 60);
+  };
+
+  useEffect(() => {
+    return () => {
+      Object.values(intervalsRef.current).forEach((id) => clearInterval(id));
+    };
+  }, []);
+
+  const drawerRun = runningRuns.find((r) => r.id === drawerRunId);
+  const modalRun  = runningRuns.find((r) => r.id === modalRunId);
 
   const archiveScrollRef = useRef<HTMLDivElement>(null);
   const [activeArchive] = useSectionSpy(archiveScrollRef, 'sec-basic', `${patient.id}-${view}`);
 
-  // 按 Tab 过滤报告
-  const filteredRuns = allRuns.filter((r) => {
+  // 把运行中的 runs 合并进时间倒序展示（运行中的总在最前）
+  const allDisplayRuns = useMemo(() => {
+    const running = runningRuns.map((r): PatientAgentRun => ({
+      id: r.id,
+      patientId: patient.id,
+      agentId: r.agentId,
+      agentName: r.agentName,
+      agentCategory: r.agentCategory,
+      stage: 'inpatient',
+      riskLevel: r.riskLevel ?? 'low',
+      status: r.status === 'done' ? 'success' : 'pending',  // running 暂时按 pending 显示
+      recordedAt: r.startedAt,
+      title: r.status === 'done' ? (r.title ?? r.agentName) : `${r.agentName} 执行中…`,
+      summary: r.output ? r.output.split('\n').slice(-1)[0] : '正在初始化…',
+    }));
+    return [...running, ...allRuns];
+  }, [runningRuns, allRuns, patient.id]);
+
+  // 按 Tab 过滤
+  const filteredRuns = allDisplayRuns.filter((r) => {
     if (statusTab === 'all') return true;
     return r.status === statusTab;
   });
 
   const counts = {
-    all: allRuns.length,
-    attention: allRuns.filter((r) => r.status === 'attention').length,
-    pending: allRuns.filter((r) => r.status === 'pending').length,
-    success: allRuns.filter((r) => r.status === 'success').length,
+    all: allDisplayRuns.length,
+    attention: allDisplayRuns.filter((r) => r.status === 'attention').length,
+    pending: allDisplayRuns.filter((r) => r.status === 'pending').length,
+    success: allDisplayRuns.filter((r) => r.status === 'success').length,
+  };
+
+  // 当用户点击某条任务卡片：如果是 running 状态，打开抽屉；done 打开报告 modal
+  const onClickReportCard = (run: PatientAgentRun) => {
+    // 是否是运行中的（id < 0）
+    const rr = runningRuns.find((x) => x.id === run.id);
+    if (rr) {
+      if (rr.status === 'running') setDrawerRunId(rr.id);
+      else setModalRunId(rr.id);
+    } else {
+      // 历史 run - 切换展开
+      setExpandedRun(expandedRun === run.id ? null : run.id);
+    }
   };
 
   // 推荐执行的智能体（住院期间 P0/P1）
@@ -176,10 +404,11 @@ export default function PatientDetail() {
               statusTab={statusTab}
               setStatusTab={setStatusTab}
               expandedRun={expandedRun}
-              setExpandedRun={setExpandedRun}
               viewMode={reportView}
               setViewMode={setReportView}
               navigate={navigate}
+              runningRuns={runningRuns}
+              onClickCard={onClickReportCard}
             />
           ) : (
             <>
@@ -194,8 +423,106 @@ export default function PatientDetail() {
           patient={patient}
           recommendedAgents={recommendedAgents}
           onViewArchive={() => setView('archive')}
+          onStartBatch={startBatch}
         />
       </div>
+
+      {/* 抽屉：运行中实时输出 */}
+      <Drawer
+        open={drawerRunId !== null}
+        onClose={() => setDrawerRunId(null)}
+        width={560}
+        title={drawerRun && (
+          <Space>
+            {drawerRun.status === 'running'
+              ? <LoadingOutlined spin style={{ color: '#2563eb' }} />
+              : <CheckCircleFilled style={{ color: '#15803d' }} />}
+            <span style={{ fontWeight: 600 }}>{drawerRun.agentName}</span>
+            <span style={{ fontSize: 12, color: '#71717a' }}>{drawerRun.agentCategory}</span>
+          </Space>
+        )}
+      >
+        {drawerRun && (
+          <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+            <Progress
+              percent={drawerRun.progress}
+              status={drawerRun.status === 'done' ? 'success' : 'active'}
+              size="small"
+              style={{ marginBottom: 12 }}
+            />
+            <div style={{
+              flex: 1, overflowY: 'auto',
+              padding: 14, background: '#0f172a', borderRadius: 8,
+              fontFamily: "'JetBrains Mono', monospace", fontSize: 12,
+              color: '#e2e8f0', lineHeight: 1.7, whiteSpace: 'pre-wrap',
+              minHeight: 320,
+            }}>
+              {drawerRun.output || '> 初始化中…'}
+              {drawerRun.status === 'running' && (
+                <span style={{
+                  display: 'inline-block', width: 8, height: 14,
+                  background: '#2563eb', marginLeft: 2, verticalAlign: 'middle',
+                  animation: 'blink 1s step-end infinite',
+                }} />
+              )}
+            </div>
+            {drawerRun.status === 'done' && (
+              <Button
+                type="primary"
+                style={{ marginTop: 14 }}
+                block
+                icon={<FileTextOutlined />}
+                onClick={() => { setDrawerRunId(null); setModalRunId(drawerRun.id); }}
+              >
+                查看完整报告
+              </Button>
+            )}
+          </div>
+        )}
+      </Drawer>
+
+      {/* 报告 Modal */}
+      <Modal
+        open={modalRunId !== null}
+        onCancel={() => setModalRunId(null)}
+        width={760}
+        title={modalRun && (
+          <Space>
+            <CheckCircleFilled style={{ color: '#15803d' }} />
+            <span>{modalRun.title ?? modalRun.agentName}</span>
+          </Space>
+        )}
+        footer={
+          <Space>
+            <Button onClick={() => setModalRunId(null)}>关闭</Button>
+            <Button>退改</Button>
+            <Button danger>驳回</Button>
+            <Button type="primary" icon={<CheckOutlined />}>通过</Button>
+          </Space>
+        }
+      >
+        {modalRun && (
+          <div>
+            <div style={{
+              padding: '8px 12px', background: '#fafaf9', borderRadius: 6,
+              fontSize: 11, color: '#71717a', marginBottom: 12,
+              display: 'flex', justifyContent: 'space-between',
+            }}>
+              <span>来源 <strong style={{ color: '#3f3f46' }}>{modalRun.agentName}</strong></span>
+              <span>生成时间 {fmtDate(modalRun.startedAt)}</span>
+            </div>
+            <div style={{
+              fontFamily: "'JetBrains Mono', monospace", fontSize: 12,
+              color: '#0f172a', lineHeight: 1.75, whiteSpace: 'pre-wrap',
+              padding: 14, background: '#ffffff',
+              border: '1px solid rgba(15,23,42,0.06)', borderRadius: 8,
+              maxHeight: 520, overflowY: 'auto',
+            }}>
+              {modalRun.fullOutput}
+            </div>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
@@ -203,14 +530,17 @@ export default function PatientDetail() {
 /* ─── 左主区：AI 报告时间轴 ─── */
 function ReportsView({
   runs, counts, statusTab, setStatusTab,
-  expandedRun, setExpandedRun, viewMode, setViewMode, navigate,
+  expandedRun, viewMode, setViewMode, navigate,
+  runningRuns, onClickCard,
 }: {
   runs: PatientAgentRun[];
   counts: { all: number; attention: number; pending: number; success: number };
   statusTab: string; setStatusTab: (v: any) => void;
-  expandedRun: number | null; setExpandedRun: (v: number | null) => void;
+  expandedRun: number | null;
   viewMode: 'cards' | 'list'; setViewMode: (v: 'cards' | 'list') => void;
   navigate: any;
+  runningRuns: RunningRun[];
+  onClickCard: (run: PatientAgentRun) => void;
 }) {
   return (
     <>
@@ -248,14 +578,18 @@ function ReportsView({
             <div style={{ fontSize: 13 }}>暂无报告</div>
           </div>
         ) : viewMode === 'cards' ? (
-          runs.map((r) => (
-            <ReportCard
-              key={r.id}
-              run={r}
-              expanded={expandedRun === r.id}
-              onToggle={() => setExpandedRun(expandedRun === r.id ? null : r.id)}
-            />
-          ))
+          runs.map((r) => {
+            const running = runningRuns.find((x) => x.id === r.id);
+            return (
+              <ReportCard
+                key={r.id}
+                run={r}
+                running={running}
+                expanded={expandedRun === r.id}
+                onClick={() => onClickCard(r)}
+              />
+            );
+          })
         ) : (
           <ReportListTable runs={runs} navigate={navigate} />
         )}
@@ -313,17 +647,28 @@ function ReportListTable({ runs, navigate }: { runs: PatientAgentRun[]; navigate
 }
 
 /* ─── 报告卡片 ─── */
-function ReportCard({ run, expanded, onToggle }: { run: PatientAgentRun; expanded: boolean; onToggle: () => void }) {
-  const sc = statusConf[run.status];
+function ReportCard({ run, running, expanded, onClick }: {
+  run: PatientAgentRun;
+  running?: RunningRun;
+  expanded: boolean;
+  onClick: () => void;
+}) {
+  const isRunning = running?.status === 'running';
+  const sc = isRunning
+    ? { icon: <LoadingOutlined spin />, color: '#2563eb', label: '执行中', tone: 'info' as const }
+    : statusConf[run.status];
   return (
     <div style={{
-      background: '#ffffff', borderRadius: 8, marginBottom: 8,
-      boxShadow: '0 0 0 1px rgba(15,23,42,0.04)',
+      background: isRunning ? '#eff6ff' : '#ffffff',
+      borderRadius: 8, marginBottom: 8,
+      boxShadow: isRunning
+        ? '0 0 0 1px #2563eb, 0 4px 12px -6px rgba(37,99,235,0.20)'
+        : '0 0 0 1px rgba(15,23,42,0.04)',
       overflow: 'hidden',
       transition: 'box-shadow 120ms',
     }}>
       <div
-        onClick={onToggle}
+        onClick={onClick}
         style={{
           padding: '12px 14px', cursor: 'pointer',
           display: 'flex', alignItems: 'flex-start', gap: 10,
@@ -335,9 +680,22 @@ function ReportCard({ run, expanded, onToggle }: { run: PatientAgentRun; expande
             <span style={{ fontSize: 14, fontWeight: 600, color: '#0f172a' }}>{run.title}</span>
             <RiskBadge level={run.riskLevel} />
             <StatusPill tone={sc.tone}>{sc.label}</StatusPill>
+            {isRunning && running && (
+              <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb', marginLeft: 'auto', fontWeight: 600 }}>
+                {running.progress}%
+              </span>
+            )}
           </div>
-          <div style={{ fontSize: 12, color: '#3f3f46', lineHeight: 1.55, marginBottom: 6 }}>
-            {run.summary}
+          {isRunning && running && (
+            <div style={{ height: 3, background: '#dbeafe', borderRadius: 2, overflow: 'hidden', marginBottom: 6 }}>
+              <div style={{ width: `${running.progress}%`, height: '100%', background: '#2563eb', transition: 'width 120ms' }} />
+            </div>
+          )}
+          <div style={{
+            fontSize: 12, color: '#3f3f46', lineHeight: 1.55, marginBottom: 6,
+            fontFamily: isRunning ? "'JetBrains Mono'" : undefined,
+          }}>
+            {isRunning && running ? (running.output.split('\n').slice(-2).join(' · ') || '初始化中…') : run.summary}
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#71717a' }}>
             <Space size={4}>
@@ -606,10 +964,11 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
 }
 
 /* ─── 右侧栏：智能体 + 档案摘要 ─── */
-function SidePanel({ patient, recommendedAgents, onViewArchive }: {
+function SidePanel({ patient, recommendedAgents, onViewArchive, onStartBatch }: {
   patient: any;
   recommendedAgents: AgentItem[];
   onViewArchive: () => void;
+  onStartBatch: (agentIds: number[]) => void;
 }) {
   const navigate = useNavigate();
   const [agentSearch, setAgentSearch] = useState('');
@@ -624,8 +983,11 @@ function SidePanel({ patient, recommendedAgents, onViewArchive }: {
   const toggleAll = () =>
     setSelectedAgents(allSelected ? [] : filteredAgents.map((a) => a.id));
   const runBatch = () => {
-    const ids = selectedAgents.join(',');
-    navigate(`/runs/new?patients=${patient.id}&agents=${ids}`);
+    onStartBatch(selectedAgents);
+    setSelectedAgents([]);  // 清空选中
+  };
+  const runOne = (id: number) => {
+    onStartBatch([id]);
   };
 
   const abnormalLabs = (patient.labResults ?? [])
@@ -685,7 +1047,7 @@ function SidePanel({ patient, recommendedAgents, onViewArchive }: {
               </div>
               <Tooltip title="立即运行单个">
                 <Button size="small" type="text" icon={<PlayCircleOutlined />}
-                  onClick={() => navigate(`/runs/new?patients=${patient.id}&agents=${a.id}`)} />
+                  onClick={(e) => { e.stopPropagation(); runOne(a.id); }} />
               </Tooltip>
             </div>
           );
