@@ -720,16 +720,16 @@ function SectionNav({ scrollRef, activeId }: { scrollRef: React.RefObject<HTMLDi
   return (
     <div style={{
       position: 'absolute',
-      top: 14, right: 10,
+      top: 60, right: 10,
       width: 78,
-      maxHeight: 'calc(100% - 28px)',
+      maxHeight: 'calc(100% - 80px)',
       padding: '6px 0', overflowY: 'auto',
-      background: 'rgba(255,255,255,0.45)',
-      backdropFilter: 'saturate(180%) blur(14px)',
-      WebkitBackdropFilter: 'saturate(180%) blur(14px)',
+      background: 'rgba(255,255,255,0.22)',
+      backdropFilter: 'saturate(180%) blur(16px)',
+      WebkitBackdropFilter: 'saturate(180%) blur(16px)',
       borderRadius: 12,
-      border: '1px solid rgba(255,255,255,0.5)',
-      boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 8px 24px -12px rgba(15,23,42,0.10)',
+      border: '1px solid rgba(255,255,255,0.4)',
+      boxShadow: '0 1px 2px rgba(15,23,42,0.03), 0 6px 20px -12px rgba(15,23,42,0.08)',
       pointerEvents: 'auto',
       zIndex: 5,
     }}>
