@@ -3,7 +3,8 @@ FROM node:20-alpine AS build
 WORKDIR /build
 
 COPY package.json ./
-RUN npm install --no-audit --no-fund
+# --ignore-scripts: 跳过 @antv 包的 postinstall (它会调用 bun 但 alpine 没装)
+RUN npm install --no-audit --no-fund --ignore-scripts
 
 COPY tsconfig.json vite.config.ts index.html ./
 COPY src ./src
