@@ -861,9 +861,8 @@ function SectionNav({ scrollRef, activeId }: { scrollRef: React.RefObject<HTMLDi
   return (
     <div style={{
       position: 'absolute',
-      top: 60, right: 10,
+      top: 60, right: 10, bottom: 16,
       width: 78,
-      maxHeight: 'calc(100% - 80px)',
       padding: '6px 0', overflowY: 'auto',
       background: 'rgba(255,255,255,0.22)',
       backdropFilter: 'saturate(180%) blur(16px)',

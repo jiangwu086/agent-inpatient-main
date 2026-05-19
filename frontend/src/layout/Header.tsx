@@ -106,25 +106,8 @@ export function AppHeader() {
         zIndex: 10,
       }}
     >
-      {/* Left - Logo */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-        <div style={{
-          width: 26, height: 26, borderRadius: 5,
-          background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontFamily: "'JetBrains Mono', monospace",
-          fontSize: 12, fontWeight: 700, color: '#ffffff', letterSpacing: '-0.04em',
-          boxShadow: '0 0 0 0.5px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255,255,255,0.18)',
-        }}>cw</div>
-        <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1.2 }}>
-          <span style={{ fontSize: 13, fontWeight: 600, color: '#09090b', letterSpacing: '-0.01em' }}>
-            院内 AI 系统
-          </span>
-          <span style={{ fontSize: 10, color: '#a1a1aa', letterSpacing: '0.06em', textTransform: 'uppercase', fontWeight: 500 }}>
-            chocwell · v0.1
-          </span>
-        </div>
-      </div>
+      {/* Logo 已浮动到 AppLayout 顶层（始终显示），此处留 spacer 占位 */}
+      <div style={{ width: 232 }} />
 
       {/* Right - Notifications + User */}
       <Space size={16}>
