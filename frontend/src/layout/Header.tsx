@@ -1,14 +1,18 @@
-import { Layout, Space, Avatar, Dropdown, Badge } from 'antd';
+import { Layout, Space, Avatar, Dropdown, Badge, Select } from 'antd';
 import {
   BellOutlined, MessageOutlined, UserOutlined, LogoutOutlined,
-  SettingOutlined, BankOutlined, EnvironmentOutlined,
+  SettingOutlined, BankOutlined, EnvironmentOutlined, SwapOutlined,
 } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
 import { currentUser, currentHospital } from '@/mock';
+import { roleProfiles } from '@/mock/roles';
+import { useRoleStore, useCurrentRole } from '@/stores/role';
 
 const { Header: AntHeader } = Layout;
 
 export function AppHeader() {
+  const setRole = useRoleStore((s) => s.setRole);
+  const currentRole = useCurrentRole();
   const dropdownItems: MenuProps['items'] = [
     {
       key: 'info',
@@ -46,10 +50,39 @@ export function AppHeader() {
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#3f3f46' }}>
               <UserOutlined style={{ color: '#71717a', fontSize: 11 }} />
-              <span style={{ color: '#a1a1aa' }}>角色</span>
+              <span style={{ color: '#a1a1aa' }}>权限</span>
               <span style={{ fontWeight: 500, color: '#09090b', marginLeft: 'auto' }}>
                 {currentUser.roles.map((r) => r === 'pharmacist' ? '药师' : r === 'admin' ? '管理员' : r).join(' / ')}
               </span>
+            </div>
+          </div>
+
+          {/* 角色场景切换器 */}
+          <div style={{ marginTop: 10 }}>
+            <div style={{ fontSize: 10, color: '#a1a1aa', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 6, display: 'flex', alignItems: 'center', gap: 4 }}>
+              <SwapOutlined style={{ fontSize: 10 }} />
+              工作场景
+            </div>
+            <Select
+              value={currentRole.id}
+              onChange={(v) => setRole(v)}
+              style={{ width: '100%' }}
+              options={roleProfiles.map((r) => ({ value: r.id, label: r.name }))}
+              optionRender={(opt) => {
+                const r = roleProfiles.find((x) => x.id === opt.value);
+                if (!r) return null;
+                return (
+                  <div style={{ padding: '2px 0' }}>
+                    <div style={{ fontSize: 12, fontWeight: 600, color: '#09090b' }}>{r.name}</div>
+                    <div style={{ fontSize: 10, color: '#71717a', marginTop: 2, lineHeight: 1.4 }}>{r.description}</div>
+                  </div>
+                );
+              }}
+              dropdownStyle={{ minWidth: 320 }}
+            />
+            <div style={{ fontSize: 10, color: '#71717a', marginTop: 4, lineHeight: 1.5 }}>
+              当前 scope: <strong style={{ color: '#09090b' }}>{currentRole.scope.label}</strong>
+              {currentRole.scope.detail && <span style={{ color: '#a1a1aa' }}> · {currentRole.scope.detail}</span>}
             </div>
           </div>
         </div>

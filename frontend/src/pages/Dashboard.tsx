@@ -2,6 +2,7 @@
 import { Button, Select, Input, Avatar, Tooltip, Divider } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { useState, useMemo, useRef, useEffect } from 'react';
+import { DirectorDashboard } from './DirectorDashboard';
 import {
   ArrowRightOutlined, CheckCircleFilled, FileTextOutlined, MonitorOutlined,
   ApartmentOutlined, MedicineBoxOutlined, ReadOutlined, ThunderboltFilled,
@@ -10,6 +11,7 @@ import {
 } from '@ant-design/icons';
 import { todoTasks, currentUser } from '@/mock';
 import { RiskBadge } from '@/components/ui';
+import { useCurrentRole } from '@/stores/role';
 
 type TaskType = (typeof todoTasks)[number]['type'];
 
@@ -80,10 +82,21 @@ function Resizer({ onDrag }: { onDrag: (dx: number) => void }) {
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const [bucketKey, setBucketKey] = useState('all');
-  const [riskFilter, setRiskFilter] = useState<string[]>([]);
+  const role = useCurrentRole();
+
+  // 角色变化时重置默认 bucket / filter
+  const [bucketKey, setBucketKey] = useState(role.defaultBucket);
+  const [riskFilter, setRiskFilter] = useState<string[]>(role.defaultRiskFilter ?? []);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(todoTasks[0]?.id ?? null);
+
+  useEffect(() => {
+    setBucketKey(role.defaultBucket);
+    setRiskFilter(role.defaultRiskFilter ?? []);
+  }, [role.id]);
+
+  // 主任 / 质控角色走 dashboard 模式
+  if (role.layoutMode === 'dashboard') return <DirectorDashboard />;
 
   // 三栏可拖动宽度
   const [leftW, setLeftW] = useState(220);
@@ -163,6 +176,11 @@ export default function Dashboard() {
           <span style={{ color: '#71717a' }}>
             采纳率 <strong style={{ color: '#16a34a', fontFamily: "'JetBrains Mono'" }}>89%</strong>
           </span>
+          <div style={{ width: 1, height: 16, background: 'rgba(9,9,11,0.1)' }} />
+          <span style={{ color: '#71717a' }}>
+            {role.shortName}
+            <span style={{ color: '#a1a1aa', marginLeft: 6 }}>· {role.scope.label}</span>
+          </span>
         </div>
       </div>
 
@@ -176,7 +194,7 @@ export default function Dashboard() {
           <div style={{ padding: '14px 16px 8px', fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#a1a1aa' }}>
             待办
           </div>
-          {buckets.map((b) => {
+          {buckets.filter((b) => role.visibleBuckets.includes(b.key)).map((b) => {
             const active = b.key === bucketKey;
             const count = bucketCount(b);
             return (
@@ -210,11 +228,7 @@ export default function Dashboard() {
           </div>
 
           <div style={{ padding: '14px 16px 8px', marginTop: 8, fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#a1a1aa' }}>快捷入口</div>
-          {[
-            { label: '我的患者', count: 8, link: '/patients' },
-            { label: '我的群组', count: 5, link: '/cohorts' },
-            { label: '本周报告', count: 12, link: '/reports' },
-          ].map((q) => (
+          {role.quickAccess.map((q) => (
             <button key={q.label} onClick={() => navigate(q.link)}
               style={{ width: '100%', padding: '6px 16px', display: 'flex', justifyContent: 'space-between',
                 background: 'transparent', border: 'none', color: '#3f3f46', cursor: 'pointer', fontSize: 13, textAlign: 'left' }}>
