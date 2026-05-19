@@ -93,10 +93,29 @@ export default function Dashboard() {
   const [leftW, setLeftW] = useState(160);
   const [centerW, setCenterW] = useState(280);
 
+  // 右栏 ToC
+  const bodyScrollRef = useRef<HTMLDivElement>(null);
+  const [activeSec, setActiveSec] = useState<string>('sec-basic');
+
   useEffect(() => {
     setBucketKey(role.defaultBucket);
     setRiskFilter(role.defaultRiskFilter ?? []);
   }, [role.id]);
+
+  // 监听右栏滚动，高亮当前 section
+  useEffect(() => {
+    const root = bodyScrollRef.current;
+    if (!root) return;
+    const obs = new IntersectionObserver(
+      (entries) => {
+        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
+        if (visible[0]?.target?.id) setActiveSec(visible[0].target.id);
+      },
+      { root, rootMargin: '-10% 0px -70% 0px', threshold: [0, 0.25, 0.5, 1] }
+    );
+    root.querySelectorAll('[id^="sec-"]').forEach((el) => obs.observe(el));
+    return () => obs.disconnect();
+  }, [selectedId]);
 
   const bucket = buckets.find((b) => b.key === bucketKey) ?? buckets[0];
 
@@ -304,10 +323,11 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              {/* 单据 Body —— 浅蓝灰底 + section box */}
-              <div style={{ flex: 1, overflowY: 'auto', background: '#f8fafc', padding: 10 }}>
+              {/* 单据 Body + 右侧 ToC nav —— flex 横排 */}
+              <div style={{ flex: 1, display: 'flex', overflow: 'hidden', background: '#f8fafc' }}>
+                <div ref={bodyScrollRef} style={{ flex: 1, overflowY: 'auto', padding: 10 }}>
                 {/* ─── 病案首页 ─── */}
-                <HisBox title="病案首页 / 入院信息">
+                <HisBox id="sec-basic" title="病案首页 / 入院信息">
                   <HisGrid items={[
                     { k: '姓名',     v: `${detailedPatient.name} (${detailedPatient.gender === 'male' ? '男' : '女'})`, bold: true },
                     { k: '年龄',     v: `${detailedPatient.age} 岁`        },
@@ -326,7 +346,7 @@ export default function Dashboard() {
 
                 {/* ─── 入院体征 ─── */}
                 {detailedPatient.vitals && (
-                  <HisBox title="入院体征">
+                  <HisBox id="sec-vitals" title="入院体征">
                     <HisGrid cols={3} items={[
                       { k: '体温 T',  v: `${detailedPatient.vitals.t} °C`, danger: (detailedPatient.vitals.t ?? 0) > 37.3 },
                       { k: '脉搏 P',  v: `${detailedPatient.vitals.p} bpm` },
@@ -339,7 +359,7 @@ export default function Dashboard() {
                 )}
 
                 {/* ─── 病史 ─── */}
-                <HisBox title="病史">
+                <HisBox id="sec-history" title="病史">
                   <div style={{ padding: '6px 14px 10px', fontSize: 12, lineHeight: 1.75 }}>
                     <BlockLine k="主诉"     v={detailedPatient.chiefComplaint} />
                     <BlockLine k="现病史"   v={detailedPatient.presentIllness} />
@@ -353,7 +373,7 @@ export default function Dashboard() {
                 </HisBox>
 
                 {/* ─── 过敏史 ─── */}
-                <HisBox title="过敏史" danger>
+                <HisBox id="sec-allergy" title="过敏史" danger>
                   <div style={{ padding: '6px 14px 10px' }}>
                     {(detailedPatient.allergyDetails ?? []).map((a, i) => (
                       <div key={i} style={{ fontSize: 12, color: '#dc2626', marginBottom: 4 }}>
@@ -365,7 +385,7 @@ export default function Dashboard() {
                 </HisBox>
 
                 {/* ─── 诊断 ─── */}
-                <HisBox title="当前诊断">
+                <HisBox id="sec-diagnosis" title="当前诊断">
                   <table className="his-table">
                     <thead><tr><th style={{ width: 40 }}>#</th><th style={{ width: 100 }}>ICD-10</th><th>诊断名称</th><th style={{ width: 60 }}>主诊</th></tr></thead>
                     <tbody>
@@ -382,7 +402,7 @@ export default function Dashboard() {
                 </HisBox>
 
                 {/* ─── 在用医嘱 ─── */}
-                <HisBox title={`当前医嘱（长期 ${(detailedPatient.medications ?? []).filter((m) => m.type === 'long_term' && !m.stoppedAt).length}）`}>
+                <HisBox id="sec-meds" title={`当前医嘱（长期 ${(detailedPatient.medications ?? []).filter((m) => m.type === 'long_term' && !m.stoppedAt).length}）`}>
                   <table className="his-table">
                     <thead>
                       <tr>
@@ -444,7 +464,7 @@ export default function Dashboard() {
 
                 {/* ─── 微生物 ─── */}
                 {(detailedPatient.microbiology ?? []).length > 0 && (
-                  <HisBox title="微生物 / 病原学">
+                  <HisBox id="sec-micro" title="微生物 / 病原学">
                     <table className="his-table">
                       <thead><tr><th style={{ width: 140 }}>样本</th><th style={{ width: 80 }}>方法</th><th style={{ width: 90 }}>采集</th><th>结果</th></tr></thead>
                       <tbody>
@@ -480,7 +500,7 @@ export default function Dashboard() {
 
                 {/* ─── 影像 ─── */}
                 {(detailedPatient.imagings ?? []).length > 0 && (
-                  <HisBox title="影像 / 检查报告">
+                  <HisBox id="sec-imaging" title="影像 / 检查报告">
                     {detailedPatient.imagings!.map((img, i) => (
                       <div key={i} style={{ padding: '8px 14px', borderBottom: i < detailedPatient.imagings!.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -498,7 +518,7 @@ export default function Dashboard() {
 
                 {/* ─── 病程记录 ─── */}
                 {(detailedPatient.progressNotes ?? []).length > 0 && (
-                  <HisBox title="病程记录">
+                  <HisBox id="sec-progress" title="病程记录">
                     {detailedPatient.progressNotes!.map((n, i) => (
                       <div key={i} style={{ padding: '8px 14px', borderBottom: i < detailedPatient.progressNotes!.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -513,7 +533,7 @@ export default function Dashboard() {
 
                 {/* ─── 出入量 ─── */}
                 {(detailedPatient.intakeOutput ?? []).length > 0 && (
-                  <HisBox title="近期出入量">
+                  <HisBox id="sec-io" title="近期出入量">
                     <table className="his-table">
                       <thead><tr><th style={{ width: 90 }}>日期</th><th>入量</th><th>出量</th><th>尿量</th><th>CRRT</th><th>平衡</th></tr></thead>
                       <tbody>
@@ -536,7 +556,7 @@ export default function Dashboard() {
                 )}
 
                 {/* AI 评估结论 */}
-                <HisBox title="AI 评估结论" danger>
+                <HisBox id="sec-ai" title="AI 评估结论" danger>
                   <div style={{
                     padding: '10px 14px', fontSize: 12, color: '#3f3f46', lineHeight: 1.7,
                   }}>
@@ -553,7 +573,7 @@ export default function Dashboard() {
                 </HisBox>
 
                 {/* 风险点 - 表格 */}
-                <HisBox title="风险点明细（3 项）">
+                <HisBox id="sec-risks" title="风险点明细（3 项）">
                   <table className="his-table">
                     <thead>
                       <tr>
@@ -572,7 +592,7 @@ export default function Dashboard() {
                 </HisBox>
 
                 {/* 建议处置 */}
-                <HisBox title="药学建议处置">
+                <HisBox id="sec-plan" title="药学建议处置">
                   <div style={{ padding: '10px 14px', fontSize: 12, lineHeight: 1.85, color: '#3f3f46' }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: '#2563eb', marginBottom: 6 }}>
                       建议方案：万古霉素 1g iv q24h
@@ -587,9 +607,13 @@ export default function Dashboard() {
                 </HisBox>
 
                 {/* 药师备注 */}
-                <HisBox title="药师审查意见">
+                <HisBox id="sec-note" title="药师审查意见">
                   <Input.TextArea rows={3} placeholder="写明审查结论（驳回 / 退改时必填，用于归档审计）" style={{ background: '#ffffff' }} />
                 </HisBox>
+                </div>
+
+                {/* ─── 右侧 ToC 导航 ─── */}
+                <SectionNav scrollRef={bodyScrollRef} activeId={activeSec} />
               </div>
 
               {/* 决策按钮 + SLA */}
@@ -630,16 +654,19 @@ export default function Dashboard() {
   );
 }
 
-/* Section Box —— 柔化无边框 */
-function HisBox({ title, children, danger }: { title: string; children: React.ReactNode; danger?: boolean }) {
+/* Section Box —— 柔化无边框 + anchor */
+function HisBox({ id, title, children, danger }: { id?: string; title: string; children: React.ReactNode; danger?: boolean }) {
   return (
-    <div style={{
-      background: '#ffffff',
-      borderRadius: 10,
-      marginBottom: 10,
-      overflow: 'hidden',
-      boxShadow: '0 0 0 1px rgba(15, 23, 42, 0.04)',
-    }}>
+    <div
+      id={id}
+      style={{
+        background: '#ffffff',
+        borderRadius: 10,
+        marginBottom: 10,
+        overflow: 'hidden',
+        boxShadow: '0 0 0 1px rgba(15, 23, 42, 0.04)',
+        scrollMarginTop: 16,
+      }}>
       <div style={{
         padding: '10px 16px 6px',
         color: '#0f172a',
@@ -655,6 +682,65 @@ function HisBox({ title, children, danger }: { title: string; children: React.Re
         {title}
       </div>
       {children}
+    </div>
+  );
+}
+
+/* 右栏 ToC 导航 —— 点击跳转 + 当前位置高亮 */
+const navSections = [
+  { id: 'sec-basic',     label: '病案首页' },
+  { id: 'sec-vitals',    label: '入院体征' },
+  { id: 'sec-history',   label: '病史' },
+  { id: 'sec-allergy',   label: '过敏' },
+  { id: 'sec-diagnosis', label: '诊断' },
+  { id: 'sec-meds',      label: '当前医嘱' },
+  { id: 'sec-micro',     label: '微生物' },
+  { id: 'sec-imaging',   label: '影像' },
+  { id: 'sec-progress',  label: '病程' },
+  { id: 'sec-io',        label: '出入量' },
+  { id: 'sec-ai',        label: 'AI 评估', accent: true },
+  { id: 'sec-risks',     label: '风险点',  accent: true },
+  { id: 'sec-plan',      label: '建议处置', accent: true },
+  { id: 'sec-note',      label: '审查意见' },
+];
+
+function SectionNav({ scrollRef, activeId }: { scrollRef: React.RefObject<HTMLDivElement | null>; activeId: string }) {
+  return (
+    <div style={{
+      width: 76, flexShrink: 0,
+      borderLeft: '1px solid rgba(15,23,42,0.04)',
+      padding: '10px 0', overflowY: 'auto',
+      background: '#f8fafc',
+    }}>
+      {navSections.map((s) => {
+        const active = s.id === activeId;
+        return (
+          <button
+            key={s.id}
+            onClick={() => {
+              const el = scrollRef.current?.querySelector('#' + s.id) as HTMLElement | null;
+              if (el && scrollRef.current) {
+                scrollRef.current.scrollTo({ top: el.offsetTop - 8, behavior: 'smooth' });
+              }
+            }}
+            style={{
+              width: '100%', padding: '5px 8px 5px 10px',
+              display: 'flex', alignItems: 'center', gap: 6,
+              border: 'none', background: 'transparent', cursor: 'pointer',
+              borderLeft: active ? '2px solid #2563eb' : '2px solid transparent',
+              color: active ? '#2563eb' : (s.accent ? '#3f3f46' : '#71717a'),
+              fontSize: 11, fontWeight: active ? 600 : 400, textAlign: 'left',
+              transition: 'all 120ms',
+            }}
+          >
+            <span style={{
+              width: 4, height: 4, borderRadius: 2, flexShrink: 0,
+              background: active ? '#2563eb' : (s.accent ? '#d97706' : '#cbd5e1'),
+            }} />
+            {s.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
