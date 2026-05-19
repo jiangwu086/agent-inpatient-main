@@ -153,7 +153,7 @@ export default function ConnectorEditor() {
             <SectionHeader title="连接类型" subtitle="不同类型的 Connector 后续的连接配置不同" />
             <Form.Item name="sourceType">
               <Radio.Group buttonStyle="solid">
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 10 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10 }}>
                   {sourceTypeOptions.map((o) => (
                     <Radio.Button key={o.value} value={o.value} style={{
                       height: 'auto', padding: '10px 12px',

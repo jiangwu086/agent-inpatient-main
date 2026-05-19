@@ -387,7 +387,7 @@ export default function AgentEditor() {
               </Field>
             </Row2>
             <Field label="关联 Skill / 工具">
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 6 }}>
                 {skillPool.map((s) => {
                   const checked = draft.skillIds.includes(s.id);
                   return (

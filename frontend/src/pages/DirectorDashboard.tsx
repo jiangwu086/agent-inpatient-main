@@ -17,7 +17,7 @@ export function DirectorDashboard() {
       />
 
       {/* 核心 KPI */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 16 }}>
         <KPI label="本月审方" value="2,847" trend="+12%" trendUp />
         <KPI label="本月报告" value="158"   trend="+8%"  trendUp />
         <KPI label="采纳率"   value="89%"  trend="+3%"  trendUp accent="success" />
@@ -37,7 +37,7 @@ export function DirectorDashboard() {
             查看详细报表 <ArrowRightOutlined />
           </button>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
           <Sub label="使用率"     value="38.4%" target="≤ 40%" ok />
           <Sub label="DDDs/100"   value="42.6"  target="≤ 50"  ok />
           <Sub label="送检率"     value="91%"   target="≥ 80%" ok />

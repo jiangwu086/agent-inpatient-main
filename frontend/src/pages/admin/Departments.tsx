@@ -9,7 +9,7 @@ import {
   CaretRightOutlined, CaretDownOutlined,
 } from '@ant-design/icons';
 import { adminDepartments, adminUsers } from '@/mock';
-import { Surface, PageTitle, StatusPill, Metric } from '@/components/ui';
+import { Surface, StatusPill, Metric } from '@/components/ui';
 import { HisBox, HisGrid } from '@/components/clinical/his';
 import type { DepartmentItem, DeptKind } from '@/types';
 
@@ -123,66 +123,71 @@ export default function Departments() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="组织"
-        title="科室管理"
-        description={`协和医院组织树 · ${adminDepartments.length} 个科室节点 · 物化路径优化查询 · 与 HIS 字典联动`}
-        action={
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 16, gap: 12, flexWrap: 'wrap',
+      }}>
+        <Space size={8} />
+        <Space size={8}>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setShowCreate(true)}>
             新建科室
           </Button>
-        }
-      />
+        </Space>
+      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 20 }}>
         <Surface><Metric label="科室节点" value={adminDepartments.length} sublabel="含医院 / 大科 / 病区 / 小组" /></Surface>
         <Surface><Metric label="临床科室" value={adminDepartments.filter((d) => d.kind === 'clinical' || d.kind === 'ward').length} accent="success" /></Surface>
         <Surface><Metric label="层级深度" value={Math.max(...adminDepartments.map((d) => d.level))} accent="info" /></Surface>
         <Surface><Metric label="HIS 字典对齐" value="100%" accent="success" sublabel="人工 + 自动" /></Surface>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '30% 1fr', gap: 16, alignItems: 'flex-start' }}>
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
         {/* 左：科室树 */}
-        <Surface padding={0}>
-          <div style={{
-            padding: '12px 14px', borderBottom: '1px solid rgba(9,9,11,0.06)',
-            display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
-          }}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb' }}>
-              组织树
+        <div style={{ flex: '1 1 320px', minWidth: 0 }}>
+          <Surface padding={0}>
+            <div style={{
+              padding: '12px 14px', borderBottom: '1px solid rgba(9,9,11,0.06)',
+              display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
+            }}>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb' }}>
+                组织树
+              </div>
+              <Input size="small" allowClear
+                prefix={<SearchOutlined style={{ color: '#a1a1aa' }} />}
+                placeholder="搜索科室"
+                value={q} onChange={(e) => setQ(e.target.value)}
+                style={{ width: 180 }}
+              />
             </div>
-            <Input size="small" allowClear
-              prefix={<SearchOutlined style={{ color: '#a1a1aa' }} />}
-              placeholder="搜索科室"
-              value={q} onChange={(e) => setQ(e.target.value)}
-              style={{ width: 180 }}
-            />
-          </div>
-          <div style={{ padding: '12px 8px', maxHeight: 720, overflow: 'auto' }}>
-            <Tree
-              treeData={tree as any}
-              titleRender={titleRender}
-              defaultExpandAll
-              showLine={{ showLeafIcon: false }}
-              switcherIcon={({ expanded }: any) => expanded
-                ? <CaretDownOutlined style={{ color: '#71717a' }} />
-                : <CaretRightOutlined style={{ color: '#71717a' }} />}
-              selectedKeys={[String(selectedId)]}
-              onSelect={(keys, info: any) => {
-                if (keys.length > 0) setSelectedId(info.node.dept.id);
-              }}
-              blockNode
-            />
-          </div>
-        </Surface>
+            <div style={{ padding: '12px 8px', maxHeight: 720, overflow: 'auto' }}>
+              <Tree
+                treeData={tree as any}
+                titleRender={titleRender}
+                defaultExpandAll
+                showLine={{ showLeafIcon: false }}
+                switcherIcon={({ expanded }: any) => expanded
+                  ? <CaretDownOutlined style={{ color: '#71717a' }} />
+                  : <CaretRightOutlined style={{ color: '#71717a' }} />}
+                selectedKeys={[String(selectedId)]}
+                onSelect={(keys, info: any) => {
+                  if (keys.length > 0) setSelectedId(info.node.dept.id);
+                }}
+                blockNode
+              />
+            </div>
+          </Surface>
+        </div>
 
         {/* 右：选中科室详情 */}
-        <DeptDetail
-          dept={selected}
-          onEdit={() => setShowEdit(true)}
-          onSelectDept={(id) => setSelectedId(id)}
-          onNavigateUser={(uid) => navigate(`/admin/users/${uid}`)}
-        />
+        <div style={{ flex: '1 1 480px', minWidth: 0 }}>
+          <DeptDetail
+            dept={selected}
+            onEdit={() => setShowEdit(true)}
+            onSelectDept={(id) => setSelectedId(id)}
+            onNavigateUser={(uid) => navigate(`/admin/users/${uid}`)}
+          />
+        </div>
       </div>
 
       <DeptModal
@@ -291,7 +296,7 @@ function DeptDetail({ dept, onEdit, onSelectDept, onNavigateUser }: {
                   <div style={{ fontSize: 11, fontWeight: 600, color: '#71717a', letterSpacing: '0.04em', marginBottom: 6 }}>
                     药师 · {pharmacists.length}
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 6 }}>
                     {pharmacists.map((u) => (
                       <MemberRow key={u.id} u={u} dept={dept} onClick={() => onNavigateUser(u.id)} />
                     ))}
@@ -303,7 +308,7 @@ function DeptDetail({ dept, onEdit, onSelectDept, onNavigateUser }: {
                   <div style={{ fontSize: 11, fontWeight: 600, color: '#71717a', letterSpacing: '0.04em', marginBottom: 6 }}>
                     其他角色 · {others.length}
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 6 }}>
                     {others.map((u) => (
                       <MemberRow key={u.id} u={u} dept={dept} onClick={() => onNavigateUser(u.id)} />
                     ))}

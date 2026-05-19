@@ -372,6 +372,7 @@ function TestCasesTab({ tpl, current }: { tpl: PromptTemplateItem; current: Prom
           rowKey="id"
           size="middle"
           pagination={false}
+          scroll={{ x: 'max-content' }}
           locale={{ emptyText: '尚未配置测试用例' }}
           columns={[
             {
@@ -454,7 +455,7 @@ function UsageTab({ tpl }: { tpl: PromptTemplateItem }) {
   return (
     <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* KPI */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12 }}>
         <Surface padding={14}>
           <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 8 }}>
             引用智能体
@@ -491,6 +492,7 @@ function UsageTab({ tpl }: { tpl: PromptTemplateItem }) {
           rowKey="id"
           size="middle"
           pagination={false}
+          scroll={{ x: 'max-content' }}
           locale={{ emptyText: '尚无智能体引用此模板' }}
           columns={[
             {

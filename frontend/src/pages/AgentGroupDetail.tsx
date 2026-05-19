@@ -250,7 +250,7 @@ function HistoryTab({ runs }: { runs: Array<{
 
   return (
     <div style={{ padding: 16, overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
         <Kpi label="累计执行" value={String(total)} color="#0f172a" />
         <Kpi label="成功" value={String(success)} color="#16a34a" />
         <Kpi label="部分成功" value={String(partial)} color="#d97706" />
@@ -262,6 +262,7 @@ function HistoryTab({ runs }: { runs: Array<{
           rowKey="id"
           size="middle"
           pagination={{ pageSize: 10 }}
+          scroll={{ x: 'max-content' }}
           locale={{ emptyText: '暂无执行记录' }}
           columns={[
             { title: '时间', dataIndex: 'date', width: 150,
@@ -394,7 +395,7 @@ function TriggerTab({ group }: { group: AgentGroupItem }) {
         累计统计
       </div>
       <Surface padding={16}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16 }}>
           <KV k="7 天调用" v={String(group.invocations7d)} mono />
           <KV k="采纳率" v={group.acceptanceRate != null ? `${Math.round(group.acceptanceRate * 100)}%` : '—'} mono />
           <KV k="平均耗时" v={group.avgDurationMs != null ? `${(group.avgDurationMs / 1000).toFixed(1)}s` : '—'} mono />

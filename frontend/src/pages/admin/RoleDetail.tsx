@@ -146,7 +146,7 @@ function MatrixTab({ role }: { role: RoleItem }) {
 
   return (
     <div style={{ padding: 16, overflowY: 'auto', flex: 1 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, marginBottom: 16 }}>
         {catStats.map((s) => (
           <Surface key={s.cat} padding={14}>
             <div style={{
@@ -256,6 +256,7 @@ function UsersTab({ users }: { users: typeof adminUsers }) {
             rowKey="id"
             size="middle"
             pagination={false}
+            scroll={{ x: 'max-content' }}
             onRow={(u) => ({
               onClick: () => navigate(`/admin/users/${u.id}`),
               style: { cursor: 'pointer' },
@@ -329,7 +330,7 @@ function HistoryTab({ role }: { role: RoleItem }) {
       </HisBox>
 
       <HisBox title="元数据">
-        <div style={{ padding: '4px 14px 14px', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '10px 24px', fontSize: 12 }}>
+        <div style={{ padding: '4px 14px 14px', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '10px 24px', fontSize: 12 }}>
           <KV k="ID" v={role.id} mono />
           <KV k="Code" v={role.code} mono />
           <KV k="类型" v={role.isSystem ? '系统内置' : '自定义'} />

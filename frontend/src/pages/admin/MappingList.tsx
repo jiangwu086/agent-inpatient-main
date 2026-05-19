@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Table, Space, Button, Input } from 'antd';
 import { PlusOutlined, EditOutlined, SearchOutlined, FileSearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { mappingRules, connectorsFull } from '@/mock';
-import { StatusPill, Surface, PageTitle, Metric } from '@/components/ui';
+import { StatusPill, Surface, Metric } from '@/components/ui';
 import type { MappingRuleItem } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -52,40 +52,37 @@ export default function MappingList() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="数据接入"
-        title="Mapping 配置"
-        description="字段映射 — 把原始数据转成 CDR 标准模型，是产品的核心 IP"
-        action={
-          <Space>
-            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/admin/mappings/new')}>新建 Mapping</Button>
-          </Space>
-        }
-      />
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 16, gap: 12, flexWrap: 'wrap',
+      }}>
+        <Space size={8} wrap>
+          <Input
+            size="small" placeholder="搜索 code / resource / connector"
+            prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+            style={{ width: 320 }} value={search} onChange={(e) => setSearch(e.target.value)}
+            allowClear
+          />
+          {connectorIdFilter && (
+            <StatusPill tone="info">
+              筛选: connectorId={connectorIdFilter}
+            </StatusPill>
+          )}
+          <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: MONO }}>
+            {filtered.length} / {stats.total}
+          </span>
+        </Space>
+        <Space size={8}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/admin/mappings/new')}>新建 Mapping</Button>
+        </Space>
+      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
         <Surface padding={14}><Metric label="总 Mapping" value={stats.total} /></Surface>
         <Surface padding={14}><Metric label="已发布" value={stats.active} accent="success" /></Surface>
         <Surface padding={14}><Metric label="草稿" value={stats.draft} accent="warning" /></Surface>
         <Surface padding={14}><Metric label="平均命中率" value={`${(stats.avgCov * 100).toFixed(0)}%`} accent="info" /></Surface>
         <Surface padding={14}><Metric label="LLM 抽取字段" value={stats.llmFields} accent="info" sublabel="跨所有 Mapping" /></Surface>
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <Input
-          size="small" placeholder="搜索 code / resource / connector"
-          prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
-          style={{ width: 320 }} value={search} onChange={(e) => setSearch(e.target.value)}
-          allowClear
-        />
-        {connectorIdFilter && (
-          <StatusPill tone="info">
-            筛选: connectorId={connectorIdFilter}
-          </StatusPill>
-        )}
-        <span style={{ fontSize: 11, color: '#94a3b8', marginLeft: 'auto', fontFamily: MONO }}>
-          {filtered.length} / {stats.total}
-        </span>
       </div>
 
       {grouped.map((g) => (
@@ -113,6 +110,7 @@ export default function MappingList() {
             rowKey="id"
             size="middle"
             pagination={false}
+            scroll={{ x: 'max-content' }}
             onRow={(r) => ({ onClick: () => navigate(`/admin/mappings/${r.id}`), style: { cursor: 'pointer' } })}
             columns={[
               {

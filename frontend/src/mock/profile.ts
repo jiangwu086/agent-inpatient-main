@@ -1,0 +1,56 @@
+import type { UserProfile } from '@/types';
+
+export const currentUserProfile: UserProfile = {
+  id: 12,
+  staffNo: 'RX-0012',
+  username: '13800138000',
+  displayName: '张药师',
+  gender: 'female',
+  birthYear: 1989,
+  email: 'zhang.pharm@xy-hospital.cn',
+  phone: '138-0013-8000',
+  officeLocation: '门诊楼 7F · 临床药学组',
+  avatarColor: '#2563eb',
+  primaryDeptName: '心血管内科',
+  extraDeptNames: ['ICU', '抗菌药专项小组'],
+  title: '主管药师',
+  certificates: [
+    { name: '执业药师（西药）', no: '20180004127', issuedAt: '2018-09-22' },
+    { name: '抗菌药物处方权',   no: 'XY-AB-2021-088', issuedAt: '2021-04-10' },
+  ],
+  joinedAt: '2014-07-01',
+  passwordChangedAt: '2026-03-08T09:12:00Z',
+  mfaEnabled: true,
+  backupEmail: 'zhang.pharm@gmail.com',
+  securityQuestion: '小学班主任的姓氏？',
+  tokens: [
+    {
+      id: 'tok-1',
+      name: '查房随手记 iPad',
+      token: 'sk-cw_xy_001************************a3f1',
+      createdAt: '2026-02-14T10:00:00Z',
+      lastUsedAt: '2026-05-19T16:32:00Z',
+      expiresAt: '2026-12-31T00:00:00Z',
+      scope: ['patient:read', 'prescription:read'],
+    },
+    {
+      id: 'tok-2',
+      name: 'CI 脚本 · 周报导出',
+      token: 'sk-cw_xy_002************************b87c',
+      createdAt: '2026-04-01T08:00:00Z',
+      lastUsedAt: '2026-05-20T07:00:00Z',
+      scope: ['report:read', 'cohort:read'],
+    },
+  ],
+  sessions: [
+    { id: 's-1', ip: '10.13.4.88',   userAgent: 'Chrome 124 · macOS 14', location: '协和医院 · 门诊楼 7F', loggedInAt: '2026-05-20T07:00:00Z', isCurrent: true },
+    { id: 's-2', ip: '10.13.4.88',   userAgent: 'Chrome 124 · macOS 14', location: '协和医院 · 门诊楼 7F', loggedInAt: '2026-05-19T08:02:00Z' },
+    { id: 's-3', ip: '10.13.18.221', userAgent: 'Safari 17 · iPadOS 17', location: '协和医院 · 心内科 03 病区', loggedInAt: '2026-05-18T09:14:00Z' },
+    { id: 's-4', ip: '10.13.4.88',   userAgent: 'Chrome 124 · macOS 14', location: '协和医院 · 门诊楼 7F', loggedInAt: '2026-05-17T07:48:00Z' },
+    { id: 's-5', ip: '120.244.x.x',  userAgent: 'WeCom Mobile · iOS',     location: '北京 · 朝阳区',         loggedInAt: '2026-05-16T22:10:00Z' },
+  ],
+  bindings: [
+    { provider: 'dingtalk', bound: true,  account: '张某某 · 协和医院',  boundAt: '2025-09-12T10:20:00Z' },
+    { provider: 'wecom',    bound: false },
+  ],
+};

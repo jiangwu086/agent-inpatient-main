@@ -90,7 +90,7 @@ function GroupCard({ g }: { g: AgentGroupItem }) {
       <DagMini group={g} />
 
       <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginTop: 14,
+        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginTop: 14,
       }}>
         <Stat label="节点数" value={`${g.nodes.length}`} mono />
         <Stat label="7d 调用" value={`${g.invocations7d}`} mono />
@@ -140,6 +140,7 @@ function GroupTable({ data }: { data: AgentGroupItem[] }) {
   return (
     <Surface padding={0}>
       <Table dataSource={data} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+        scroll={{ x: 'max-content' }}
         onRow={(g) => ({ onClick: () => navigate(`/agent-groups/${g.id}`), style: { cursor: 'pointer' } })}
         columns={[
           { title: '状态', dataIndex: 'status', width: 90,
@@ -239,7 +240,7 @@ export default function AgentGroups() {
       </div>
 
       {view === 'cards' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 12 }}>
           {filtered.map((g) => <GroupCard key={g.id} g={g} />)}
         </div>
       )}

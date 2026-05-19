@@ -179,7 +179,7 @@ function OverviewTab({ exec }: { exec: Detail }) {
 
   return (
     <div style={{ padding: 16, overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
         <KpiBox label="总耗时" value={fmtDuration(exec.durationMs)} color={exec.durationMs > 10000 ? '#dc2626' : '#0f172a'} />
         <KpiBox label="Skill 调用" value={String(skillSteps)} color="#d97706" />
         <KpiBox label="LLM 调用" value={String(llmSteps)} color="#dc2626" />

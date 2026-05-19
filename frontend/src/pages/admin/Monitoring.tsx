@@ -108,7 +108,7 @@ export default function Monitoring() {
       {/* KPI 4 大卡 */}
       <div style={{
         flexShrink: 0, padding: '12px 16px 0',
-        display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12,
+        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12,
         background: '#f8fafc',
       }}>
         <KpiCard label="系统整体状态" value={kpiLabel} accent={kpiTone} icon={<ThunderboltOutlined />}
@@ -373,7 +373,7 @@ function SystemResSection({ data }: { data: typeof monitoringData }) {
     <MonSection id="sec-system" icon={<DesktopOutlined />}
       title="系统资源"
       subtitle="CPU / 内存 / 磁盘 / 网络（24h）">
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
         <MetricCard label="CPU"        m={s.cpu}     color="#2563eb" fmt={(v) => v.toFixed(0)} />
         <MetricCard label="内存"       m={s.memory}  color="#16a34a" fmt={(v) => v.toFixed(0)} />
         <MetricCard label="磁盘"       m={s.disk}    color="#7c3aed" fmt={(v) => v.toFixed(0)} />
@@ -391,7 +391,7 @@ function BusinessAppSection({ data }: { data: typeof monitoringData }) {
     <MonSection id="sec-app" icon={<ApiOutlined />}
       title={`业务后端 · business-app × ${b.instances}`}
       subtitle="JVM / HTTP / 错误率 / 线程池">
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
         <MetricCard label="JVM 堆"      m={b.jvmHeapMb} color="#2563eb" fmt={(v) => `${(v / 1024).toFixed(1)} GB / `} />
         <MetricCard label="GC 频率"     m={b.gcPerMin}  color="#7c3aed" fmt={(v) => v.toFixed(1)} />
         <MetricCard label="HTTP QPS"    m={b.httpQps}   color="#16a34a" fmt={(v) => v.toFixed(0)} />
@@ -440,7 +440,7 @@ function AiEngineSection({ data }: { data: typeof monitoringData }) {
     <MonSection id="sec-ai" icon={<RobotOutlined />}
       title={`AI Engine · Python × ${a.instances}`}
       subtitle="推理 QPS / 平均耗时 / 解析失败 / vLLM 队列 / Token 速率">
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
         <MetricCard label="调用 QPS"        m={a.qps}              color="#2563eb" fmt={(v) => v.toFixed(1)} />
         <MetricCard label="平均推理"        m={a.avgLatencyMs}     color="#7c3aed" fmt={(v) => v.toFixed(0)} />
         <MetricCard label="Pydantic 失败"   m={a.pydanticFailRate} color="#dc2626" fmt={(v) => v.toFixed(2)} />
@@ -452,7 +452,7 @@ function AiEngineSection({ data }: { data: typeof monitoringData }) {
           fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a',
           marginBottom: 8,
         }}>GPU 使用</div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 8 }}>
           {a.gpuUsage.map((g) => {
             const memPct = g.memUsedGb / g.memTotalGb;
             const utilColor = g.utilization > 80 ? '#dc2626' : g.utilization > 60 ? '#d97706' : '#16a34a';

@@ -124,6 +124,7 @@ function PromptTable({ data }: { data: PromptTemplateItem[] }) {
         rowKey="id"
         size="middle"
         pagination={{ pageSize: 20 }}
+        scroll={{ x: 'max-content' }}
         onRow={(t) => ({ onClick: () => navigate('/prompts/' + t.id), style: { cursor: 'pointer' } })}
         columns={[
           {

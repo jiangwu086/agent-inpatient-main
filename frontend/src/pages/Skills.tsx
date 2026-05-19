@@ -69,7 +69,7 @@ function SkillCard({ s, onToggleSub }: { s: SkillItem; onToggleSub: (id: number)
 
       {/* mini 元信息 */}
       <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 10,
+        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10,
         padding: 12, background: '#fafaf9', borderRadius: 6, border: '1px solid #f1f5f9',
         marginBottom: 10,
       }}>
@@ -133,6 +133,7 @@ function SkillsTable({ data, onToggleSub }: { data: SkillItem[]; onToggleSub: (i
         rowKey="id"
         size="middle"
         pagination={{ pageSize: 20 }}
+        scroll={{ x: 'max-content' }}
         onRow={(s) => ({ onClick: () => navigate(`/skills/${s.id}`), style: { cursor: 'pointer' } })}
         columns={[
           {

@@ -322,7 +322,7 @@ export default function ReportList() {
       </div>
 
       {view === 'cards' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 12 }}>
           {filtered.map((r) => <ReportCard key={r.id} r={r} navigate={navigate} onAction={onAction} />)}
         </div>
       )}

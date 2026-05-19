@@ -442,7 +442,7 @@ export default function AgentGroupEditor() {
         <Input placeholder="按名称 / 类别搜索"
           value={pickerKeyword} onChange={(e) => setPickerKeyword(e.target.value)}
           style={{ marginBottom: 12 }} allowClear />
-        <div style={{ maxHeight: 420, overflow: 'auto', display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+        <div style={{ maxHeight: 420, overflow: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 6 }}>
           {pickerList.map((a) => {
             const checked = pickerSelected.includes(a.id);
             return (

@@ -7,7 +7,7 @@ import {
   LockOutlined, ReloadOutlined, StopOutlined,
 } from '@ant-design/icons';
 import { adminUsers, adminRoles, adminDepartments } from '@/mock';
-import { Surface, PageTitle, StatusPill, Metric, ViewToggle } from '@/components/ui';
+import { Surface, StatusPill, Metric, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
 import type { UserItem, UserStatus } from '@/types';
 
@@ -60,18 +60,57 @@ export default function Users() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="组织"
-        title="用户管理"
-        description="账号 / 角色 / 科室绑定 / 重置密码 / 会话审计 · 等保三级合规"
-        action={
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 16, gap: 12, flexWrap: 'wrap',
+      }}>
+        <Space size={8} wrap>
+          <Select
+            size="small" value={statusFilter} onChange={setStatusFilter as any} style={{ width: 130 }}
+            options={[
+              { value: 'all', label: '全部状态' },
+              { value: 'active', label: '在用' },
+              { value: 'pending', label: '待激活' },
+              { value: 'locked', label: '已锁定' },
+              { value: 'disabled', label: '已停用' },
+            ]}
+          />
+          <Select
+            size="small" value={roleFilter} onChange={setRoleFilter} style={{ width: 160 }}
+            options={[
+              { value: 'all', label: '全部角色' },
+              ...adminRoles.map((r) => ({ value: r.id, label: r.name })),
+            ]}
+          />
+          <Select
+            size="small" value={deptFilter} onChange={setDeptFilter} style={{ width: 180 }}
+            options={[
+              { value: 'all', label: '全部科室' },
+              ...adminDepartments
+                .filter((d) => d.level >= 2)
+                .map((d) => ({ value: String(d.id), label: '· '.repeat(d.level - 2) + d.name })),
+            ]}
+          />
+          <Input
+            size="small" allowClear
+            prefix={<SearchOutlined style={{ color: '#a1a1aa' }} />}
+            placeholder="姓名 / 工号 / 手机"
+            value={q} onChange={(e) => setQ(e.target.value)}
+            style={{ width: 200 }}
+          />
+          <span style={{ fontSize: 11, color: '#a1a1aa', fontFamily: MONO }}>
+            {filtered.length} / {total}
+          </span>
+        </Space>
+        <Space size={8}>
+          <ViewToggle value={view} onChange={setView} />
           <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/admin/users/new')}>
             新建用户
           </Button>
-        }
-      />
+        </Space>
+      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 20 }}>
         <Surface><Metric label="账号总数" value={total} sublabel={`含 ${adminUsers.filter((u) => !u.roleIds.includes('super_admin')).length} 个业务账号`} /></Surface>
         <Surface><Metric label="启用中" value={activeCount} accent="success" sublabel={`占比 ${Math.round(activeCount / total * 100)}%`} /></Surface>
         <Surface><Metric label="今日已登录" value={todayLoginCount} accent="info" /></Surface>
@@ -79,50 +118,6 @@ export default function Users() {
       </div>
 
       <Surface padding={0}>
-        <div style={{
-          padding: '12px 16px', borderBottom: '1px solid rgba(9,9,11,0.06)',
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-        }}>
-          <Space size={8} wrap>
-            <Select
-              size="small" value={statusFilter} onChange={setStatusFilter as any} style={{ width: 130 }}
-              options={[
-                { value: 'all', label: '全部状态' },
-                { value: 'active', label: '在用' },
-                { value: 'pending', label: '待激活' },
-                { value: 'locked', label: '已锁定' },
-                { value: 'disabled', label: '已停用' },
-              ]}
-            />
-            <Select
-              size="small" value={roleFilter} onChange={setRoleFilter} style={{ width: 160 }}
-              options={[
-                { value: 'all', label: '全部角色' },
-                ...adminRoles.map((r) => ({ value: r.id, label: r.name })),
-              ]}
-            />
-            <Select
-              size="small" value={deptFilter} onChange={setDeptFilter} style={{ width: 180 }}
-              options={[
-                { value: 'all', label: '全部科室' },
-                ...adminDepartments
-                  .filter((d) => d.level >= 2)
-                  .map((d) => ({ value: String(d.id), label: '· '.repeat(d.level - 2) + d.name })),
-              ]}
-            />
-            <Input
-              size="small" allowClear
-              prefix={<SearchOutlined style={{ color: '#a1a1aa' }} />}
-              placeholder="姓名 / 工号 / 手机"
-              value={q} onChange={(e) => setQ(e.target.value)}
-              style={{ width: 200 }}
-            />
-            <span style={{ fontSize: 11, color: '#a1a1aa', fontFamily: MONO }}>
-              {filtered.length} / {total}
-            </span>
-          </Space>
-          <ViewToggle value={view} onChange={setView} />
-        </div>
 
         {view === 'list' ? (
           <Table<UserItem>
@@ -130,6 +125,7 @@ export default function Users() {
             rowKey="id"
             size="middle"
             pagination={false}
+            scroll={{ x: 'max-content' }}
             onRow={(u) => ({
               onClick: () => navigate(`/admin/users/${u.id}`),
               style: { cursor: 'pointer' },

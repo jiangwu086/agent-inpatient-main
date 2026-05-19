@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import { Table, Space, Button, Select, Input, DatePicker, message } from 'antd';
 import { ExportOutlined, SearchOutlined, ReloadOutlined, FilterOutlined } from '@ant-design/icons';
 import { agentExecutions } from '@/mock';
-import { Surface, StatusPill, PageTitle } from '@/components/ui';
+import { Surface, StatusPill } from '@/components/ui';
 import type { AgentExecutionItem, AgentExecutionStatus, AgentExecutionTrigger } from '@/types';
 
 const { RangePicker } = DatePicker;
@@ -91,19 +91,18 @@ export default function AgentExecutions() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="审计"
-        title="Agent 执行历史"
-        description="全院所有智能体执行记录 · 按月分区 · 热数据 90 天 + 冷归档 1 年"
-        action={
-          <Space>
-            <Button icon={<ExportOutlined />} onClick={() => message.success('导出 CSV（mock）')}>导出</Button>
-            <Button icon={<ReloadOutlined />} onClick={() => message.success('已刷新')}>刷新</Button>
-          </Space>
-        }
-      />
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 16, gap: 12, flexWrap: 'wrap',
+      }}>
+        <Space size={8} />
+        <Space size={8}>
+          <Button icon={<ExportOutlined />} onClick={() => message.success('导出 CSV（mock）')}>导出</Button>
+          <Button icon={<ReloadOutlined />} onClick={() => message.success('已刷新')}>刷新</Button>
+        </Space>
+      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
         <KpiCard label="今日执行" value={todayCount} sub="24h 滚动" color="#2563eb" />
         <KpiCard label="成功率" value={successRate} sub={`${todaySuccess}/${todayCount}`} color="#16a34a" />
         <KpiCard label="P95 耗时" value={p95} sub="全量分位" color="#0f172a" />

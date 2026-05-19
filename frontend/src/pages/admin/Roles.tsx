@@ -6,7 +6,7 @@ import {
   PlusOutlined, SearchOutlined, EditOutlined, CopyOutlined,
 } from '@ant-design/icons';
 import { adminRoles, adminPermissions } from '@/mock';
-import { Surface, PageTitle, StatusPill, Metric } from '@/components/ui';
+import { Surface, StatusPill, Metric } from '@/components/ui';
 import type { RoleItem, PermissionCategory } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -45,18 +45,38 @@ export default function Roles() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="组织"
-        title="角色权限"
-        description={`基于 RBAC 的角色 / 权限编排 · ${adminPermissions.length} 权限点 / ${total} 个角色 · 等保 RBAC 合规`}
-        action={
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 16, gap: 12, flexWrap: 'wrap',
+      }}>
+        <Space size={8} wrap>
+          <Select
+            size="small" value={typeFilter} onChange={setTypeFilter} style={{ width: 130 }}
+            options={[
+              { value: 'all', label: '全部角色' },
+              { value: 'system', label: '内置' },
+              { value: 'custom', label: '自定义' },
+            ]}
+          />
+          <Input
+            size="small" allowClear
+            prefix={<SearchOutlined style={{ color: '#a1a1aa' }} />}
+            placeholder="角色名 / Code"
+            value={q} onChange={(e) => setQ(e.target.value)}
+            style={{ width: 220 }}
+          />
+          <span style={{ fontSize: 11, color: '#a1a1aa', fontFamily: MONO }}>
+            {filtered.length} / {total}
+          </span>
+        </Space>
+        <Space size={8}>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/admin/roles/new')}>
             新建角色
           </Button>
-        }
-      />
+        </Space>
+      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 20 }}>
         <Surface><Metric label="角色总数" value={total} sublabel={`${systemCount} 内置 / ${customCount} 自定义`} /></Surface>
         <Surface><Metric label="权限点" value={adminPermissions.length} sublabel="5 类 · 数据 / 智能体 / 配置 / 管理 / 审计" /></Surface>
         <Surface><Metric label="正在被使用" value={usedCount} accent="info" /></Surface>
@@ -64,37 +84,13 @@ export default function Roles() {
       </div>
 
       <Surface padding={0}>
-        <div style={{
-          padding: '12px 16px', borderBottom: '1px solid rgba(9,9,11,0.06)',
-          display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap',
-        }}>
-          <Space size={8} wrap>
-            <Select
-              size="small" value={typeFilter} onChange={setTypeFilter} style={{ width: 130 }}
-              options={[
-                { value: 'all', label: '全部角色' },
-                { value: 'system', label: '内置' },
-                { value: 'custom', label: '自定义' },
-              ]}
-            />
-            <Input
-              size="small" allowClear
-              prefix={<SearchOutlined style={{ color: '#a1a1aa' }} />}
-              placeholder="角色名 / Code"
-              value={q} onChange={(e) => setQ(e.target.value)}
-              style={{ width: 220 }}
-            />
-            <span style={{ fontSize: 11, color: '#a1a1aa', fontFamily: MONO }}>
-              {filtered.length} / {total}
-            </span>
-          </Space>
-        </div>
 
         <Table<RoleItem>
           dataSource={filtered}
           rowKey="id"
           size="middle"
           pagination={false}
+          scroll={{ x: 'max-content' }}
           onRow={(r) => ({
             onClick: () => navigate(`/admin/roles/${r.id}`),
             style: { cursor: 'pointer' },

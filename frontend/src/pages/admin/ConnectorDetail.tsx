@@ -118,7 +118,7 @@ export default function ConnectorDetail() {
 function OverviewTab({ c }: { c: ConnectorItem }) {
   return (
     <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
         <Kpi label="今日事件" value={c.todayEvents.toLocaleString('zh-CN')} sub="条" />
         <Kpi label="成功率" value={`${(c.successRate * 100).toFixed(1)}%`}
           color={c.successRate > 0.95 ? '#16a34a' : c.successRate > 0 ? '#d97706' : '#dc2626'} sub="最近 24h" />
@@ -329,6 +329,7 @@ function ErrorsTab({ c }: { c: ConnectorItem }) {
           rowKey="id"
           size="middle"
           pagination={{ pageSize: 20 }}
+          scroll={{ x: 'max-content' }}
           columns={[
             { title: '时间', dataIndex: 'ts', width: 150, render: (v) => <span style={{ fontFamily: MONO, fontSize: 11, color: '#64748b' }}>{fmtDateTime(v)}</span> },
             { title: '级别', dataIndex: 'level', width: 80, render: (v) => v === 'error' ? <StatusPill tone="danger" dot>error</StatusPill> : <StatusPill tone="warning" dot>warn</StatusPill> },
@@ -366,6 +367,7 @@ function MappingTab({ c }: { c: ConnectorItem }) {
           rowKey="id"
           size="middle"
           pagination={false}
+          scroll={{ x: 'max-content' }}
           onRow={(r) => ({ onClick: () => navigate(`/admin/mappings/${r.id}`), style: { cursor: 'pointer' } })}
           columns={[
             { title: '编码', dataIndex: 'code', width: 200, render: (v) => <code style={{ fontFamily: MONO, fontSize: 12, color: '#2563eb' }}>{v}</code> },

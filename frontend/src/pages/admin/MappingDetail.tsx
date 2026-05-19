@@ -105,7 +105,7 @@ function RulesTab({ m }: { m: MappingRuleItem }) {
   const fields = m.fields ?? [];
   return (
     <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
         <Kpi label="字段总数" value={String(m.fieldCount)} sub={`${fields.length} 已配置`} />
         <Kpi label="字段命中率" value={`${(m.coverage * 100).toFixed(0)}%`} color={m.coverage > 0.9 ? '#16a34a' : m.coverage > 0.7 ? '#d97706' : '#dc2626'} sub="平均" />
         <Kpi label="LLM 字段" value={String(m.llmFieldCount)} color="#dc2626" sub="需 LLM 抽取" />
@@ -122,6 +122,7 @@ function RulesTab({ m }: { m: MappingRuleItem }) {
         <Table
           dataSource={fields} rowKey="id"
           size="middle" pagination={false}
+          scroll={{ x: 'max-content' }}
           columns={[
             {
               title: '源字段', dataIndex: 'sourceField', width: 200,
@@ -248,7 +249,7 @@ function TestTab({ m }: { m: MappingRuleItem }) {
 
       <Surface padding={14}>
         <SectionHeader title="测试统计" subtitle="基于近 100 次回归测试的统计" />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, padding: '6px 0' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16, padding: '6px 0' }}>
           <Kpi label="通过率" value={`${((m.testPassRate ?? 0) * 100).toFixed(0)}%`} color="#16a34a" />
           <Kpi label="平均耗时" value="142ms" sub="P50" />
           <Kpi label="字段覆盖" value={`${(m.coverage * 100).toFixed(0)}%`} color={m.coverage > 0.9 ? '#16a34a' : '#d97706'} />
@@ -292,6 +293,7 @@ function HistoryTab({ m }: { m: MappingRuleItem }) {
           dataSource={history}
           rowKey="version"
           size="middle" pagination={false}
+          scroll={{ x: 'max-content' }}
           columns={[
             {
               title: '版本', dataIndex: 'version', width: 90,

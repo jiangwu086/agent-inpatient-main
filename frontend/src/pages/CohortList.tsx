@@ -93,6 +93,7 @@ function CohortTable({ data }: { data: Cohort[] }) {
   return (
     <Surface padding={0}>
       <Table dataSource={data} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+        scroll={{ x: 'max-content' }}
         onRow={(c) => ({ onClick: () => navigate('/cohorts/' + c.id), style: { cursor: 'pointer' } })}
         columns={[
           { title: '群组', render: (_, c: Cohort) => (

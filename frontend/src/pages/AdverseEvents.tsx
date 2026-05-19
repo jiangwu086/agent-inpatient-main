@@ -150,7 +150,7 @@ export default function AdverseEvents() {
       </div>
 
       {view === 'cards' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 12 }}>
           {reports.map((r) => <AdrCard key={r.id} r={r} />)}
         </div>
       )}
@@ -158,6 +158,7 @@ export default function AdverseEvents() {
       {view === 'list' && (
         <Surface padding={0}>
           <Table dataSource={reports} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+            scroll={{ x: 'max-content' }}
             columns={[
               { title: '编号', dataIndex: 'id', width: 100, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb' }}>ADR-{v}</code> },
               { title: '患者', width: 140, render: (_, r: AdrReport) => <span><strong>{r.patient}</strong> <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 6 }}>{r.bed}</span></span> },

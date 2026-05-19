@@ -182,7 +182,7 @@ export default function SkillDetail() {
 function OverviewTab({ skill }: { skill: SkillItem }) {
   return (
     <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
         <KpiCard label="近 7 天调用" value={fmtNum(skill.invocations7d)} sub={`日均 ${fmtNum(Math.round((skill.invocations7d ?? 0) / 7))}`} color="#0f172a" />
         <KpiCard label="平均耗时" value={`${((skill.avgDurationMs ?? 0) / 1000).toFixed(1)}s`} sub="P50" color="#0f172a" />
         <KpiCard
@@ -284,6 +284,7 @@ function SpecTab({ skill }: { skill: SkillItem }) {
           rowKey="code"
           size="small"
           pagination={false}
+          scroll={{ x: 'max-content' }}
           columns={[
             { title: '错误码', dataIndex: 'code', width: 200, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", color: '#dc2626' }}>{v}</code> },
             { title: 'HTTP', dataIndex: 'httpStatus', width: 80, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'" }}>{v}</span> },
@@ -306,6 +307,7 @@ function HistoryTab({ calls }: { calls: ReturnType<typeof genCallHistory> }) {
           rowKey="id"
           size="middle"
           pagination={{ pageSize: 15 }}
+          scroll={{ x: 'max-content' }}
           columns={[
             {
               title: '时间', dataIndex: 'ts', width: 140,

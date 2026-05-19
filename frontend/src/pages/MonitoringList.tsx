@@ -131,7 +131,7 @@ export default function MonitoringList() {
       </div>
 
       {view === 'cards' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 12 }}>
           {filtered.map((t) => <MonitoringCard key={t.id} t={t} navigate={navigate} />)}
         </div>
       )}
@@ -139,6 +139,7 @@ export default function MonitoringList() {
       {view === 'list' && (
         <Surface padding={0}>
           <Table dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+            scroll={{ x: 'max-content' }}
             onRow={(t) => ({ onClick: () => navigate(`/patients/${t.patient.id}`), style: { cursor: 'pointer' } })}
             columns={[
               { title: '风险', width: 80, render: (_, t: MonitoringTask) => <RiskBadge level={t.patient.riskLevel} /> },

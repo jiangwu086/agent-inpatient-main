@@ -209,6 +209,7 @@ function DocsTab({ kb }: { kb: KnowledgeBaseItem }) {
         <Table
           dataSource={docs} rowKey="id" size="middle"
           pagination={{ pageSize: 20 }}
+          scroll={{ x: 'max-content' }}
           columns={[
             {
               title: '文件名', dataIndex: 'filename',
@@ -346,8 +347,9 @@ function SearchTab({ kb }: { kb: KnowledgeBaseItem }) {
         </Space>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: 16 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, alignItems: 'flex-start' }}>
         {/* 左：检索面板 */}
+        <div style={{ flex: '1 1 320px', minWidth: 0 }}>
         <Surface>
           <div style={{
             fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
@@ -376,9 +378,10 @@ function SearchTab({ kb }: { kb: KnowledgeBaseItem }) {
             将根据嵌入模型 <code style={{ fontFamily: "'JetBrains Mono'" }}>{kb.embedModel}</code> 对查询编码，从 <strong>{kb.chunks.toLocaleString()}</strong> 个切片中召回。
           </div>
         </Surface>
+        </div>
 
         {/* 右：检索结果 */}
-        <div>
+        <div style={{ flex: '1 1 480px', minWidth: 0 }}>
           <div style={{
             fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
             textTransform: 'uppercase', color: '#71717a', marginBottom: 8,
@@ -525,6 +528,7 @@ function UsageTab({ kb }: { kb: KnowledgeBaseItem }) {
           引用此知识库的智能体
         </div>
         <Table
+          scroll={{ x: 'max-content' }}
           dataSource={agents.map((a) => ({
             ...a,
             category: '药学审核',

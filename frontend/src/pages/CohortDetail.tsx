@@ -189,6 +189,7 @@ function MembersTab({ cohort, members, navigate }: { cohort: any; members: Patie
       <Surface padding={0}>
         <Table
           dataSource={members} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+          scroll={{ x: 'max-content' }}
           onRow={(p) => ({ onClick: () => navigate(`/patients/${p.id}`), style: { cursor: 'pointer' } })}
           columns={[
             { title: '床位', dataIndex: 'bedNo', width: 70, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 500 }}>{v}</span> },
@@ -309,6 +310,7 @@ function HistoryTab({ cohort, runs }: { cohort: any; runs: any[] }) {
       <Surface padding={0}>
         <Table
           dataSource={runs} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+          scroll={{ x: 'max-content' }}
           columns={[
             { title: '时间', dataIndex: 'date', width: 130, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmtTime(v)}</span> },
             { title: '智能体', dataIndex: 'agentName', render: (v, r: any) => (

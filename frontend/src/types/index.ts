@@ -1169,6 +1169,117 @@ export interface MonitoringData {
   alerts: MonitorAlert[];
 }
 
+// ─── 消息中心 ─────────────────────────────────────────
+export type MessageCategory = 'task' | 'alert' | 'chat' | 'system' | 'approval';
+export type MessagePriority = 'normal' | 'high' | 'urgent';
+export type MessageStatus = 'unread' | 'read' | 'archived';
+
+export interface MessageRelatedResource {
+  type: 'patient' | 'agent' | 'order' | 'cohort' | 'report' | 'skill' | 'prompt';
+  id: string | number;
+  label: string;
+  link: string;
+}
+
+export interface MessageItem {
+  id: string;
+  category: MessageCategory;
+  priority: MessagePriority;
+  status: MessageStatus;
+  title: string;
+  summary: string;
+  body: string;
+  sender: {
+    name: string;
+    role?: string;     // 系统 / 药师 / 主任 / 医生
+    avatarColor?: string;
+  };
+  sentAt: string;       // ISO
+  related?: MessageRelatedResource[];
+  actionLabel?: string; // 例如 "去审方"
+}
+
+// ─── 个人资料扩展 ─────────────────────────────────────
+export interface ProfileToken {
+  id: string;
+  name: string;
+  token: string;       // 只展示前缀 + 撇号样式
+  createdAt: string;
+  lastUsedAt?: string;
+  expiresAt?: string;
+  scope: string[];
+}
+
+export interface LoginSession {
+  id: string;
+  ip: string;
+  userAgent: string;
+  location: string;
+  loggedInAt: string;
+  isCurrent?: boolean;
+}
+
+export interface UserProfile {
+  id: number;
+  staffNo: string;
+  username: string;
+  displayName: string;
+  gender: 'male' | 'female';
+  birthYear: number;
+  email: string;
+  phone: string;
+  officeLocation: string;
+  avatarColor: string;             // 当前头像背景
+  primaryDeptName: string;
+  extraDeptNames: string[];
+  title: string;                   // 主管药师 / 副主任药师
+  certificates: { name: string; no: string; issuedAt: string }[];
+  joinedAt: string;
+  passwordChangedAt: string;
+  mfaEnabled: boolean;
+  backupEmail?: string;
+  securityQuestion?: string;
+  tokens: ProfileToken[];
+  sessions: LoginSession[];
+  bindings: { provider: 'dingtalk' | 'wecom'; bound: boolean; account?: string; boundAt?: string }[];
+}
+
+// ─── 偏好设置 ────────────────────────────────────────
+export type NotificationChannel = 'inapp' | 'email' | 'sms' | 'dingtalk';
+
+export interface Preferences {
+  appearance: {
+    theme: 'light' | 'dark' | 'system';
+    accent: 'blue' | 'green' | 'violet' | 'amber';
+    fontSize: 'small' | 'medium' | 'large';
+    dense: boolean;
+    monoFont: 'jetbrains' | 'sf' | 'menlo';
+  };
+  workScene: { roleId: string };
+  defaultView: {
+    patients: 'cards' | 'list';
+    cohorts: 'cards' | 'list';
+    agents: 'cards' | 'list';
+    skills: 'cards' | 'list';
+    knowledge: 'cards' | 'list';
+    pageSize: 10 | 20 | 50 | 100;
+  };
+  shortcuts: { id: string; combo: string; label: string; category: string }[];
+  notifications: Record<MessageCategory, Record<NotificationChannel, boolean>>;
+  data: {
+    timeFormat: '24h' | '12h';
+    dateMode: 'relative' | 'absolute';
+    thousandSeparator: boolean;
+    timezone: string;
+    language: 'zh-CN' | 'en-US';
+  };
+  privacy: {
+    showPatientAvatar: boolean;
+    auditMyActions: boolean;
+    autoLockMin: number;
+  };
+}
+
 export interface ConnectorSyncRate {
   code: string;
   name: string;

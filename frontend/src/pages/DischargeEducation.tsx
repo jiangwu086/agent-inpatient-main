@@ -131,7 +131,7 @@ export default function DischargeEducation() {
       </div>
 
       {view === 'cards' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 12 }}>
           {items.map((i) => <EduCard key={i.id} i={i} />)}
         </div>
       )}
@@ -139,6 +139,7 @@ export default function DischargeEducation() {
       {view === 'list' && (
         <Surface padding={0}>
           <Table dataSource={items} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+            scroll={{ x: 'max-content' }}
             columns={[
               { title: '患者', width: 180, render: (_, i: EducationItem) => (
                 <Space><Avatar size={26} style={{ background: 'linear-gradient(135deg, #2563eb, #3b82f6)', fontSize: 11, fontWeight: 600 }}>{i.patient.charAt(0)}</Avatar><div><div style={{ fontWeight: 500 }}>{i.patient}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{i.bed} · {i.age}岁</div></div></Space>

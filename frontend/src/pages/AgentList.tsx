@@ -147,7 +147,7 @@ export default function AgentList() {
       </div>
 
       {view === 'cards' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
           {filtered.map((a) => <AgentCard key={a.id} a={a} />)}
         </div>
       )}
@@ -155,6 +155,7 @@ export default function AgentList() {
       {view === 'list' && (
         <Surface padding={0}>
           <Table dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+            scroll={{ x: 'max-content' }}
             onRow={(a) => ({ onClick: () => navigate(`/agents/${a.id}`), style: { cursor: 'pointer' } })}
             columns={[
               { title: '智能体', render: (_, a: AgentItem) => (

@@ -164,8 +164,8 @@ export default function UserEditor() {
 
       {/* Body */}
       <div style={{ flex: 1, overflow: 'auto', padding: '20px 24px', background: '#fafafa' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 360px', gap: 16, maxWidth: 1320, margin: '0 auto' }}>
-          <div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16, maxWidth: 1320, margin: '0 auto', alignItems: 'flex-start' }}>
+          <div style={{ flex: '1 1 480px', minWidth: 0 }}>
             <SectionBox title="基本信息" subtitle="工号 / 姓名 / 性别 / 职称 / 联系方式">
               <Row2>
                 <Field label="工号" required>
@@ -292,7 +292,7 @@ export default function UserEditor() {
             </SectionBox>
 
             <SectionBox title="角色绑定" subtitle="可叠加多个角色，权限取并集">
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 10 }}>
                 {adminRoles.map((r) => {
                   const checked = draft.roleIds.includes(r.id);
                   return (
@@ -335,7 +335,7 @@ export default function UserEditor() {
           </div>
 
           {/* 右栏：实时预览 */}
-          <div>
+          <div style={{ flex: '1 1 320px', minWidth: 0 }}>
             <div style={{ position: 'sticky', top: 0 }}>
               <Surface padding={14}>
                 <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 8 }}>

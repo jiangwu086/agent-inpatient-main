@@ -33,6 +33,9 @@ import SkillEditor from '@/pages/SkillEditor';
 import ReportList from '@/pages/ReportList';
 import ReportDetail from '@/pages/ReportDetail';
 import RunNew from '@/pages/RunNew';
+import Messages from '@/pages/Messages';
+import Profile from '@/pages/Profile';
+import Preferences from '@/pages/Preferences';
 
 import ConnectorList from '@/pages/admin/ConnectorList';
 import ConnectorDetail from '@/pages/admin/ConnectorDetail';
@@ -65,6 +68,11 @@ const router = createBrowserRouter([
 
       // 4 大核心 Entity
       { path: '/dashboard',     element: <Dashboard /> },
+
+      // 全局
+      { path: '/messages',      element: <Messages /> },
+      { path: '/profile',       element: <Profile /> },
+      { path: '/preferences',   element: <Preferences /> },
 
       { path: '/patients',      element: <PatientList /> },
       { path: '/patients/:id',  element: <PatientDetail /> },

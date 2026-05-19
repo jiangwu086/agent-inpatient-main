@@ -161,6 +161,7 @@ function KnowledgeTable({ data }: { data: KnowledgeBaseItem[] }) {
         rowKey="id"
         size="middle"
         pagination={{ pageSize: 20 }}
+        scroll={{ x: 'max-content' }}
         onRow={(kb) => ({ onClick: () => navigate('/knowledge/' + kb.id), style: { cursor: 'pointer' } })}
         columns={[
           {

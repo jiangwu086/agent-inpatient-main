@@ -151,12 +151,13 @@ export default function RoleEditor() {
       </div>
 
       {/* Body */}
-      <div style={{ flex: 1, overflow: 'hidden', display: 'grid', gridTemplateColumns: '180px 1fr 280px', background: '#fafafa' }}>
+      <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexWrap: 'wrap', gap: 0, background: '#fafafa' }}>
         {/* 左侧：分类导航 */}
         <div style={{
           borderRight: '1px solid rgba(9,9,11,0.06)',
           background: '#ffffff', overflow: 'auto',
           padding: '16px 0',
+          flex: '1 1 200px', minWidth: 0,
         }}>
           <div style={{ padding: '0 14px 10px', fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#a1a1aa' }}>
             权限分类
@@ -224,7 +225,7 @@ export default function RoleEditor() {
         </div>
 
         {/* 中间：权限勾选树 */}
-        <div style={{ overflow: 'auto', padding: 20 }}>
+        <div style={{ overflow: 'auto', padding: 20, flex: '2 1 480px', minWidth: 0 }}>
           <div style={{
             display: 'flex', alignItems: 'center', justifyContent: 'space-between',
             marginBottom: 14,
@@ -264,7 +265,7 @@ export default function RoleEditor() {
                   </Button>
                 </div>
                 <div style={{
-                  display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6,
+                  display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 6,
                 }}>
                   {ps.map((p) => {
                     const has = draft.permissions.has(p.code);
@@ -309,6 +310,7 @@ export default function RoleEditor() {
           borderLeft: '1px solid rgba(9,9,11,0.06)',
           background: '#ffffff', overflow: 'auto',
           padding: 16,
+          flex: '1 1 280px', minWidth: 0,
         }}>
           <div style={{
             fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase',

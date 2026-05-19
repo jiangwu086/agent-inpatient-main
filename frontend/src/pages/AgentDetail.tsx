@@ -217,7 +217,7 @@ function OverviewTab({ agent, sum7dInvocations, acceptRate7d, avgDur7d, sum7dTok
   return (
     <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* KPI 4 卡 */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
         <KpiCard label="近 7 天调用" value={fmtNum(sum7dInvocations)} sub={`日均 ${fmtNum(Math.round(sum7dInvocations / 7))}`} color="#0f172a" />
         <KpiCard label="采纳率" value={`${Math.round(acceptRate7d * 100)}%`} sub="药师确认/输出" color="#16a34a" />
         <KpiCard label="平均耗时" value={`${(avgDur7d / 1000).toFixed(1)}s`} sub="P50 单次调用" color="#0f172a" />
@@ -314,7 +314,7 @@ function ConfigTab({ agent }: { agent: AgentItem }) {
       {/* 模型卡片 */}
       <SectionHeader title="模型配置" />
       <Surface padding={14}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
           <ModelStat label="LLM" value={agent.model} mono />
           <ModelStat label="Temperature" value={(agent.temperature ?? 0.3).toFixed(2)} mono />
           <ModelStat label="Max Tokens" value={String(agent.maxTokens ?? 2048)} mono />
@@ -549,7 +549,7 @@ function HistoryTab({ agent, executions }: {
   return (
     <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* 统计 4 卡 */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
         <KpiCard label="累计调用 (14d)" value={fmtNum(totalInv)} sub="近 14 天总量" color="#0f172a" />
         <KpiCard label="本周调用" value={fmtNum(weekInv)} sub="近 7 天" color="#2563eb" />
         <KpiCard label="平均耗时" value={`${(avgDur / 1000).toFixed(1)}s`} sub="P50" color="#0f172a" />
@@ -564,6 +564,7 @@ function HistoryTab({ agent, executions }: {
           rowKey="date"
           size="middle"
           pagination={false}
+          scroll={{ x: 'max-content' }}
           columns={[
             { title: '日期', dataIndex: 'date', width: 120, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v}</span> },
             { title: '调用', dataIndex: 'invocations', width: 80, align: 'right' as const,
@@ -604,6 +605,7 @@ function HistoryTab({ agent, executions }: {
           rowKey="id"
           size="middle"
           pagination={{ pageSize: 10 }}
+          scroll={{ x: 'max-content' }}
           columns={[
             { title: 'Exec ID', dataIndex: 'id', width: 100, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb' }}>{v}</code> },
             { title: '时间', width: 130, render: (_, r) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#64748b' }}>{r.date} {r.time}</span> },

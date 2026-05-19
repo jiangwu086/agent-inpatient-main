@@ -1,7 +1,7 @@
-import { Table, Button } from 'antd';
+import { Table, Button, Space } from 'antd';
 import { ReloadOutlined, WarningOutlined } from '@ant-design/icons';
 import { dataQualitySummary, cdrCoverageMatrix, connectorsFull } from '@/mock';
-import { StatusPill, Surface, PageTitle } from '@/components/ui';
+import { StatusPill, Surface } from '@/components/ui';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
@@ -25,14 +25,17 @@ export default function DataQuality() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="数据接入"
-        title="数据质量看板"
-        description="实时监控所有数据源的字段覆盖率 / 字典命中率 / 解析失败率，定位质量问题"
-        action={<Button icon={<ReloadOutlined />}>刷新</Button>}
-      />
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 16, gap: 12, flexWrap: 'wrap',
+      }}>
+        <Space size={8} />
+        <Space size={8}>
+          <Button icon={<ReloadOutlined />}>刷新</Button>
+        </Space>
+      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
         <KpiCard
           label="字段覆盖率"
           value={`${(dataQualitySummary.fieldCoverage.value * 100).toFixed(1)}%`}
@@ -76,6 +79,7 @@ export default function DataQuality() {
         </div>
         <Table
           size="middle" pagination={false}
+          scroll={{ x: 'max-content' }}
           dataSource={connectorsFull}
           rowKey="code"
           columns={[

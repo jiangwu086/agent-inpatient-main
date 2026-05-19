@@ -1,15 +1,59 @@
 import { Layout } from 'antd';
 import { Outlet } from 'react-router-dom';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { AppHeader } from './Header';
 import { Sidebar } from './Sidebar';
 import { useUiStore } from '@/stores/ui';
 
 const { Sider, Content } = Layout;
 
+const SIDER_COLLAPSED_KEY = 'app:sider:collapsed';
+
+function readPersistedCollapsed(): boolean {
+  try {
+    const v = localStorage.getItem(SIDER_COLLAPSED_KEY);
+    return v === '1';
+  } catch {
+    return false;
+  }
+}
+
+function initialCollapsed(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (window.matchMedia('(max-width: 1024px)').matches) return true;
+  return readPersistedCollapsed();
+}
+
 export function AppLayout() {
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsedState] = useState<boolean>(initialCollapsed);
   const chromeHidden = useUiStore((s) => s.chromeHidden);
+
+  const setCollapsed = (v: boolean) => {
+    setCollapsedState(v);
+    // 仅在宽屏下持久化用户偏好，窄屏的"被迫折叠"不写入
+    if (typeof window !== 'undefined' && !window.matchMedia('(max-width: 1024px)').matches) {
+      try { localStorage.setItem(SIDER_COLLAPSED_KEY, v ? '1' : '0'); } catch { /* noop */ }
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const mq = window.matchMedia('(max-width: 1024px)');
+    const onChange = (e: MediaQueryListEvent) => {
+      if (e.matches) {
+        setCollapsedState(true);
+      } else {
+        setCollapsedState(readPersistedCollapsed());
+      }
+    };
+    // 兼容老浏览器
+    if (mq.addEventListener) mq.addEventListener('change', onChange);
+    else mq.addListener(onChange);
+    return () => {
+      if (mq.removeEventListener) mq.removeEventListener('change', onChange);
+      else mq.removeListener(onChange);
+    };
+  }, []);
 
   return (
     <Layout style={{ minHeight: '100vh' }}>

@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Table, Space, Button, Select, Input, DatePicker, Drawer, Tag, message } from 'antd';
 import { ExportOutlined, ReloadOutlined, SearchOutlined, FilterOutlined } from '@ant-design/icons';
 import { auditLogsFull } from '@/mock';
-import { Surface, StatusPill, PageTitle } from '@/components/ui';
+import { Surface, StatusPill } from '@/components/ui';
 import type { AuditLogEntryExtended, AuditActionCategory } from '@/types';
 
 const { RangePicker } = DatePicker;
@@ -93,19 +93,18 @@ export default function AuditLog() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="审计"
-        title="审计日志"
-        description="所有操作全量留存 · 保留 5 年（等保三级 / 医疗合规）· 实时写入审计分区表"
-        action={
-          <Space>
-            <Button icon={<ExportOutlined />} onClick={() => message.success('导出 CSV（mock）')}>导出 CSV</Button>
-            <Button icon={<ReloadOutlined />} onClick={() => message.success('已刷新')}>刷新</Button>
-          </Space>
-        }
-      />
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 16, gap: 12, flexWrap: 'wrap',
+      }}>
+        <Space size={8} />
+        <Space size={8}>
+          <Button icon={<ExportOutlined />} onClick={() => message.success('导出 CSV（mock）')}>导出 CSV</Button>
+          <Button icon={<ReloadOutlined />} onClick={() => message.success('已刷新')}>刷新</Button>
+        </Space>
+      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
         <KpiCard label="今日操作" value={todayCount} sub="24h 滚动窗口" color="#2563eb" />
         <KpiCard label="失败" value={failCount} sub="result=failure" color="#dc2626" />
         <KpiCard label="活跃用户" value={uniqUsers} sub="唯一 userName" color="#0f172a" />

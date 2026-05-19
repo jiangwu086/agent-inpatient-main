@@ -1,17 +1,33 @@
 import { Form, Input, Button, Checkbox, message } from 'antd';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 
 export default function Login() {
   const navigate = useNavigate();
+  const [isNarrow, setIsNarrow] = useState<boolean>(
+    typeof window !== 'undefined' ? window.innerWidth < 900 : false,
+  );
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onResize = () => setIsNarrow(window.innerWidth < 900);
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, []);
 
   return (
-    <div style={{ minHeight: '100vh', display: 'grid', gridTemplateColumns: '1fr 1fr', background: '#fafaf9' }}>
+    <div style={{
+      minHeight: '100vh',
+      display: 'grid',
+      gridTemplateColumns: isNarrow ? '1fr' : '1fr 1fr',
+      background: '#fafaf9',
+    }}>
       {/* 左侧 - 品牌区 (深色) */}
       <div style={{
+        display: isNarrow ? 'none' : 'flex',
         background: '#0f172a',
         color: '#f8fafc',
         padding: '48px 56px',
-        display: 'flex',
         flexDirection: 'column',
         justifyContent: 'space-between',
         position: 'relative',

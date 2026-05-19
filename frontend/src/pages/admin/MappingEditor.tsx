@@ -96,9 +96,9 @@ export default function MappingEditor() {
       </div>
 
       {/* 3-pane */}
-      <div style={{ flex: 1, overflow: 'hidden', display: 'grid', gridTemplateColumns: '320px 1fr 380px', gap: 1, background: '#e5e7eb' }}>
+      <div style={{ flex: 1, overflow: 'auto', display: 'flex', flexWrap: 'wrap', gap: 1, background: '#e5e7eb' }}>
         {/* 左：源字段 */}
-        <div style={{ background: '#ffffff', overflowY: 'auto' }}>
+        <div style={{ background: '#ffffff', overflowY: 'auto', flex: '1 1 320px', minWidth: 0 }}>
           <div style={{ padding: '10px 12px', borderBottom: '1px solid rgba(9,9,11,0.04)', position: 'sticky', top: 0, background: '#ffffff', zIndex: 1 }}>
             <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 8 }}>
               源字段 ({fields.length})
@@ -137,7 +137,7 @@ export default function MappingEditor() {
         </div>
 
         {/* 中：规则编辑 */}
-        <div style={{ background: '#f8fafc', overflowY: 'auto', padding: 16 }}>
+        <div style={{ background: '#f8fafc', overflowY: 'auto', padding: 16, flex: '2 1 480px', minWidth: 0 }}>
           {!selected ? (
             <div style={{ padding: 40, textAlign: 'center', color: '#a1a1aa', fontSize: 13 }}>
               请在左侧选择一个字段
@@ -169,7 +169,7 @@ export default function MappingEditor() {
               <Surface padding={14}>
                 <SectionHeader title="映射类型" subtitle="选择不同类型，下方会显示对应的配置表单" />
                 <Radio.Group value={selected.type} onChange={(e) => updateSelected({ type: e.target.value })} style={{ width: '100%' }}>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 8 }}>
                     {(Object.keys(typeMeta) as MappingRuleType[]).map((t) => {
                       const meta = typeMeta[t];
                       const isActive = selected.type === t;
@@ -309,7 +309,7 @@ export default function MappingEditor() {
         </div>
 
         {/* 右：实时预览 */}
-        <div style={{ background: '#ffffff', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+        <div style={{ background: '#ffffff', overflowY: 'auto', display: 'flex', flexDirection: 'column', flex: '1 1 380px', minWidth: 0 }}>
           <div style={{ padding: '10px 12px', borderBottom: '1px solid rgba(9,9,11,0.04)', position: 'sticky', top: 0, background: '#ffffff', zIndex: 1 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
               <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>

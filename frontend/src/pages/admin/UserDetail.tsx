@@ -239,7 +239,7 @@ function RbacTab({ user }: { user: UserItem }) {
                   </span>
                 </div>
                 <div style={{
-                  display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '4px 16px',
+                  display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: '4px 16px',
                 }}>
                   {ps.map((p) => {
                     const has = effective.has(p.code);
@@ -375,8 +375,8 @@ function ActivityTab({ user }: { user: UserItem }) {
   const failed = logins.filter((l) => l.result === 'failure').length;
 
   return (
-    <div style={{ padding: 16, overflowY: 'auto', flex: 1, display: 'grid', gridTemplateColumns: '1fr 380px', gap: 12 }}>
-      <div>
+    <div style={{ padding: 16, overflowY: 'auto', flex: 1, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' }}>
+      <div style={{ flex: '1 1 480px', minWidth: 0 }}>
         <HisBox title="操作 timeline">
           <div style={{ padding: '4px 14px 14px' }}>
             {activities.length === 0 && <div style={{ color: '#a1a1aa', textAlign: 'center', padding: 16 }}>暂无活动</div>}
@@ -408,7 +408,7 @@ function ActivityTab({ user }: { user: UserItem }) {
         </HisBox>
       </div>
 
-      <div>
+      <div style={{ flex: '1 1 320px', minWidth: 0 }}>
         <HisBox title="30 天登录统计">
           <div style={{ padding: '6px 14px 14px' }}>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
@@ -424,6 +424,7 @@ function ActivityTab({ user }: { user: UserItem }) {
               rowKey={(r) => r.ts}
               pagination={false}
               showHeader={false}
+              scroll={{ x: 'max-content' }}
               columns={[
                 { dataIndex: 'ts', render: (v) => <span style={{ fontFamily: MONO, fontSize: 11, color: '#52525b' }}>{fmtDateTime(v)}</span> },
                 { dataIndex: 'device', render: (v) => <span style={{ fontSize: 11, color: '#71717a' }}>{v}</span> },
@@ -483,7 +484,7 @@ function SessionTab({ user }: { user: UserItem }) {
           <div style={{ fontSize: 12, color: '#3f3f46', lineHeight: 1.8 }}>
             最近 30 天，本账号共在 <strong>2</strong> 个 IP 段登录，全部来自 <StatusPill tone="success">院区内网</StatusPill>，未检测到异地登录。
           </div>
-          <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 8 }}>
+          <div style={{ marginTop: 10, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 8 }}>
             <div style={{ padding: 10, background: '#fafaf9', borderRadius: 6 }}>
               <div style={{ fontFamily: MONO, fontSize: 12, color: '#09090b' }}>10.20.{(user.id % 50) + 10}.0/24</div>
               <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>药学部办公网段</div>

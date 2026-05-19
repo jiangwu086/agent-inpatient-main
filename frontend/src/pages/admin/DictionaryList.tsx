@@ -5,7 +5,7 @@ import {
   CheckCircleOutlined, CloseCircleOutlined, EditOutlined,
 } from '@ant-design/icons';
 import { dictionaryEntriesFull, dictCandidates } from '@/mock';
-import { StatusPill, Surface, PageTitle } from '@/components/ui';
+import { StatusPill, Surface } from '@/components/ui';
 import type { DictionaryEntry } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -53,20 +53,19 @@ export default function DictionaryList() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="数据接入"
-        title="字典对齐"
-        description="把院内编码对齐到国家/国际标准（药品本位码 / ICD-10 / LOINC），是 CDR 数据高质量的关键"
-        action={
-          <Space>
-            <Button icon={<ImportOutlined />}>Excel 导入</Button>
-            <Button type="primary" icon={<ThunderboltOutlined />}
-              onClick={() => message.success('已触发 LLM 自动匹配（mock）')}>批量自动匹配</Button>
-          </Space>
-        }
-      />
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 16, gap: 12, flexWrap: 'wrap',
+      }}>
+        <Space size={8} />
+        <Space size={8}>
+          <Button icon={<ImportOutlined />}>Excel 导入</Button>
+          <Button type="primary" icon={<ThunderboltOutlined />}
+            onClick={() => message.success('已触发 LLM 自动匹配（mock）')}>批量自动匹配</Button>
+        </Space>
+      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
         <Kpi label="条目总数" value={stats.total} accent="#0f172a" />
         <Kpi label="自动匹配" value={stats.auto} accent="#16a34a" sub="LLM 高置信度自动确认" />
         <Kpi label="人工确认" value={stats.human} accent="#2563eb" sub="药师/医生人工校验" />
@@ -119,6 +118,7 @@ export default function DictionaryList() {
           dataSource={filtered}
           rowKey="id"
           pagination={{ pageSize: 20, showSizeChanger: false }}
+          scroll={{ x: 'max-content' }}
           onRow={(r) => ({ onClick: () => openDrawer(r), style: { cursor: 'pointer' } })}
           columns={[
             {

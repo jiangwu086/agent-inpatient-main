@@ -4,7 +4,7 @@ import {
   PlusOutlined, PauseOutlined, ReloadOutlined, SearchOutlined,
   ExclamationCircleOutlined, CheckCircleOutlined,
 } from '@ant-design/icons';
-import { Surface, PageTitle, StatusPill, Metric } from '@/components/ui';
+import { Surface, StatusPill, Metric } from '@/components/ui';
 import { importTasks, connectorsFull } from '@/mock';
 import type { ImportTaskItem } from '@/types';
 
@@ -49,36 +49,37 @@ export default function DataImport() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="数据接入"
-        title="历史数据回灌"
-        description="存量病历 / 检验 / 药库 / 护理 数据批量导入 · 上线第一天就有数据可用"
-        action={<Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>新建回灌任务</Button>}
-      />
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 16, gap: 12, flexWrap: 'wrap',
+      }}>
+        <Space size={8} wrap>
+          <Input size="small" placeholder="搜索任务名 / 数据源"
+            prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+            style={{ width: 280 }} value={search} onChange={(e) => setSearch(e.target.value)}
+            allowClear
+          />
+          <Space.Compact size="small">
+            <Button type={statusFilter === 'all' ? 'primary' : 'default'} onClick={() => setStatusFilter('all')}>全部</Button>
+            {(Object.keys(statusConf) as ImportTaskItem['status'][]).map((s) => (
+              <Button key={s} type={statusFilter === s ? 'primary' : 'default'} onClick={() => setStatusFilter(s)}>{statusConf[s].label}</Button>
+            ))}
+          </Space.Compact>
+          <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: MONO }}>
+            {filtered.length} / {stats.total}
+          </span>
+        </Space>
+        <Space size={8}>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>新建回灌任务</Button>
+        </Space>
+      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
         <Surface padding={14}><Metric label="总任务" value={stats.total} /></Surface>
         <Surface padding={14}><Metric label="进行中" value={stats.running} accent="info" /></Surface>
         <Surface padding={14}><Metric label="累计回灌" value={`${(stats.done / 1e6).toFixed(2)}M`} accent="success" sublabel="条" /></Surface>
         <Surface padding={14}><Metric label="失败记录" value={stats.failed.toLocaleString('zh-CN')} accent={stats.failed > 1000 ? 'warning' : 'success'} /></Surface>
         <Surface padding={14}><Metric label="平均速率" value="289" accent="info" sublabel="rows/s · 进行中任务" /></Surface>
-      </div>
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <Input size="small" placeholder="搜索任务名 / 数据源"
-          prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
-          style={{ width: 280 }} value={search} onChange={(e) => setSearch(e.target.value)}
-          allowClear
-        />
-        <Space.Compact size="small">
-          <Button type={statusFilter === 'all' ? 'primary' : 'default'} onClick={() => setStatusFilter('all')}>全部</Button>
-          {(Object.keys(statusConf) as ImportTaskItem['status'][]).map((s) => (
-            <Button key={s} type={statusFilter === s ? 'primary' : 'default'} onClick={() => setStatusFilter(s)}>{statusConf[s].label}</Button>
-          ))}
-        </Space.Compact>
-        <span style={{ fontSize: 11, color: '#94a3b8', marginLeft: 'auto', fontFamily: MONO }}>
-          {filtered.length} / {stats.total}
-        </span>
       </div>
 
       <Surface padding={0}>
@@ -87,6 +88,7 @@ export default function DataImport() {
           rowKey="id"
           size="middle"
           pagination={false}
+          scroll={{ x: 'max-content' }}
           onRow={(r) => ({ onClick: () => openDrawer(r), style: { cursor: 'pointer' } })}
           columns={[
             { title: 'ID', dataIndex: 'id', width: 80, render: (v) => <code style={{ fontFamily: MONO, fontSize: 11, color: '#94a3b8' }}>#{v}</code> },
@@ -196,7 +198,7 @@ function TaskDrawer({ open, task, onClose }: { open: boolean; task: ImportTaskIt
         <Progress percent={pct} size="default" showInfo={false}
           status={task.status === 'paused' ? 'exception' : task.status === 'completed' ? 'success' : task.status === 'failed' ? 'exception' : 'active'}
           strokeColor={task.status === 'completed' ? '#16a34a' : task.status === 'failed' ? '#dc2626' : '#2563eb'} />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginTop: 14 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16, marginTop: 14 }}>
           <KV k="数据源" v={task.source} />
           <KV k="时间范围" v={`${task.rangeFrom} ~ ${task.rangeTo}`} mono />
           <KV k="速率" v={task.rateRowsPerSec && task.status === 'running' ? `${task.rateRowsPerSec} r/s` : '—'} mono />

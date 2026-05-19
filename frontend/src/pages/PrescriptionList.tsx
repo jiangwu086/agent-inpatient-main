@@ -137,7 +137,7 @@ export default function PrescriptionList() {
       </div>
 
       {view === 'cards' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 12 }}>
           {filtered.map((r) => <PrescriptionCard key={r.id} r={r} navigate={navigate} />)}
         </div>
       )}
@@ -145,6 +145,7 @@ export default function PrescriptionList() {
       {view === 'list' && (
         <Surface padding={0}>
           <Table dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+            scroll={{ x: 'max-content' }}
             onRow={(r) => ({ onClick: () => navigate(`/prescription-review/${r.id}`), style: { cursor: 'pointer' } })}
             columns={[
               { title: '#', width: 50, render: (_, __, i) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#a1a1aa' }}>{String(i + 1).padStart(2, '0')}</span> },

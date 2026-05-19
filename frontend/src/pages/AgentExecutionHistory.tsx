@@ -36,7 +36,7 @@ export default function AgentExecutionHistory() {
         action={<Button icon={<ExportOutlined />}>导出</Button>}
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16, marginBottom: 20 }}>
         <Surface><Metric label="执行次数" value={executions.length} /></Surface>
         <Surface><Metric label="采纳率" value={`${Math.round(acceptanceRate * 100)}%`} accent="success" /></Surface>
         <Surface><Metric label="平均耗时" value={`${(executions.reduce((s, e) => s + e.duration, 0) / executions.length).toFixed(1)}s`} /></Surface>
@@ -56,6 +56,7 @@ export default function AgentExecutionHistory() {
           rowKey="id"
           size="middle"
           pagination={false}
+          scroll={{ x: 'max-content' }}
           columns={[
             { title: 'Exec ID', dataIndex: 'id', width: 130, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb' }}>{v}</code> },
             { title: '患者', dataIndex: 'patient', width: 150 },

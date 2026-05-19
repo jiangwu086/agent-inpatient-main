@@ -7,7 +7,7 @@ import {
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { connectorsFull } from '@/mock';
-import { StatusPill, Surface, PageTitle, Metric, ViewToggle } from '@/components/ui';
+import { StatusPill, Surface, Metric, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
 import type { ConnectorItem } from '@/types';
 
@@ -51,20 +51,38 @@ export default function ConnectorList() {
 
   return (
     <div>
-      <PageTitle
-        eyebrow="数据接入"
-        title="Connector"
-        description="管理院内 HIS / LIS / PACS / 药库 / EMR 等数据源连接器，监控同步状态与错误"
-        action={
-          <Space>
-            <ViewToggle value={view} onChange={setView} />
-            <Button type="primary" icon={<PlusOutlined />}
-              onClick={() => navigate('/admin/connectors/new')}>新建 Connector</Button>
-          </Space>
-        }
-      />
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 16, gap: 12, flexWrap: 'wrap',
+      }}>
+        <Space size={8} wrap>
+          <Input
+            size="small" placeholder="搜索 name / code / endpoint / vendor"
+            prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+            style={{ width: 320 }} value={search} onChange={(e) => setSearch(e.target.value)}
+            allowClear
+          />
+          <Space.Compact size="small">
+            {(['all', 'active', 'paused', 'error'] as const).map((k) => (
+              <Button
+                key={k}
+                type={filter === k ? 'primary' : 'default'}
+                onClick={() => setFilter(k)}
+              >{k === 'all' ? '全部' : statusConf[k].label}</Button>
+            ))}
+          </Space.Compact>
+          <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
+            {filtered.length} / {stats.total}
+          </span>
+        </Space>
+        <Space size={8}>
+          <ViewToggle value={view} onChange={setView} />
+          <Button type="primary" icon={<PlusOutlined />}
+            onClick={() => navigate('/admin/connectors/new')}>新建 Connector</Button>
+        </Space>
+      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginBottom: 16 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
         <Surface padding={14}><Metric label="数据源总数" value={stats.total} /></Surface>
         <Surface padding={14}><Metric label="运行中" value={stats.active} accent="success" /></Surface>
         <Surface padding={14}><Metric label="已暂停" value={stats.paused} accent="warning" /></Surface>
@@ -72,32 +90,12 @@ export default function ConnectorList() {
         <Surface padding={14}><Metric label="今日事件量" value={stats.todayEvents.toLocaleString('zh-CN')} accent="info" sublabel="条" /></Surface>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        <Input
-          size="small" placeholder="搜索 name / code / endpoint / vendor"
-          prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
-          style={{ width: 320 }} value={search} onChange={(e) => setSearch(e.target.value)}
-          allowClear
-        />
-        <Space.Compact size="small">
-          {(['all', 'active', 'paused', 'error'] as const).map((k) => (
-            <Button
-              key={k}
-              type={filter === k ? 'primary' : 'default'}
-              onClick={() => setFilter(k)}
-            >{k === 'all' ? '全部' : statusConf[k].label}</Button>
-          ))}
-        </Space.Compact>
-        <span style={{ fontSize: 11, color: '#94a3b8', marginLeft: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
-          {filtered.length} / {stats.total}
-        </span>
-      </div>
-
       {view === 'list' && (
         <Surface padding={0}>
           <Table
             dataSource={filtered} rowKey="id" size="middle"
             pagination={false}
+            scroll={{ x: 'max-content' }}
             onRow={(r) => ({ onClick: () => navigate(`/admin/connectors/${r.id}`), style: { cursor: 'pointer' } })}
             columns={[
               {
@@ -206,7 +204,7 @@ function ConnectorCard({ c }: { c: ConnectorItem }) {
             border: '1px solid #f1f5f9', marginBottom: 10,
           }}>{c.endpoint}</div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 20 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 20 }}>
             <KpiSmall label="最后同步" value={fmtDateTime(c.lastSyncAt)}
               color={c.status === 'error' ? '#dc2626' : '#0f172a'} />
             <KpiSmall label="今日事件" value={c.todayEvents.toLocaleString('zh-CN')} color="#0f172a" />

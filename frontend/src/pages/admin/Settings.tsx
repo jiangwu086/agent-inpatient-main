@@ -902,7 +902,7 @@ function EditModal({ openKey, settings, onClose, onSave }: {
               <Form.Item label="失败次数锁定" name="lockAfterFails"><InputNumber style={{ width: '100%' }} /></Form.Item>
               <Form.Item label="锁定时长 (分)" name="lockDurationMin"><InputNumber style={{ width: '100%' }} /></Form.Item>
             </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 12 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
               <Form.Item label="大写" name="requireUpper" valuePropName="checked"><Switch /></Form.Item>
               <Form.Item label="小写" name="requireLower" valuePropName="checked"><Switch /></Form.Item>
               <Form.Item label="数字" name="requireDigit" valuePropName="checked"><Switch /></Form.Item>

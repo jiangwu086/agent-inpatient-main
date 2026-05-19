@@ -206,7 +206,7 @@ export default function PatientList() {
       </div>
 
       {view === 'cards' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
           {filtered.map((p) => <PatientCard key={p.id} p={p} navigate={navigate} />)}
         </div>
       )}
@@ -218,6 +218,7 @@ export default function PatientList() {
             rowKey="id"
             size="middle"
             pagination={{ pageSize: 20 }}
+            scroll={{ x: 'max-content' }}
             rowSelection={{ selectedRowKeys: selected, onChange: (keys) => setSelected(keys as number[]) }}
             onRow={(p) => ({ onClick: () => navigate(`/patients/${p.id}`), style: { cursor: 'pointer' } })}
             columns={[
