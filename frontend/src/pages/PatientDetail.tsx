@@ -198,6 +198,15 @@ export default function PatientDetail() {
   const [modalRunId, setModalRunId] = useState<number | null>(null);
   const intervalsRef = useRef<Record<number, ReturnType<typeof setInterval>>>({});
 
+  // 药师决策记录：runId → 决策详情。当决策发生时，对应报告状态会更新
+  const [decisions, setDecisions] = useState<Record<number, { action: 'approve' | 'revise' | 'reject'; at: string; by: string; reason?: string }>>({});
+  const applyDecision = (runId: number, action: 'approve' | 'revise' | 'reject') => {
+    setDecisions((prev) => ({
+      ...prev,
+      [runId]: { action, at: new Date().toISOString(), by: '张药师' },
+    }));
+  };
+
   // 启动一批智能体（页内执行 + 切换到报告视图）
   const startBatch = (agentIds: number[]) => {
     const now = Date.now();
@@ -263,7 +272,7 @@ export default function PatientDetail() {
   const archiveScrollRef = useRef<HTMLDivElement>(null);
   const [activeArchive] = useSectionSpy(archiveScrollRef, 'sec-basic', `${patient.id}-${view}`);
 
-  // 把运行中的 runs 合并进时间倒序展示（运行中的总在最前）
+  // 把运行中的 runs 合并进时间倒序展示（运行中的总在最前）+ 应用药师决策
   const allDisplayRuns = useMemo(() => {
     const running = runningRuns.map((r): PatientAgentRun => ({
       id: r.id,
@@ -273,13 +282,24 @@ export default function PatientDetail() {
       agentCategory: r.agentCategory,
       stage: 'inpatient',
       riskLevel: r.riskLevel ?? 'low',
-      status: r.status === 'done' ? 'success' : 'pending',  // running 暂时按 pending 显示
+      status: r.status === 'done' ? 'attention' : 'pending',  // 完成后默认进"需处理"
       recordedAt: r.startedAt,
       title: r.status === 'done' ? (r.title ?? r.agentName) : `${r.agentName} 执行中…`,
       summary: r.output ? r.output.split('\n').slice(-1)[0] : '正在初始化…',
     }));
-    return [...running, ...allRuns];
-  }, [runningRuns, allRuns, patient.id]);
+    // 合并 + 应用决策覆盖
+    return [...running, ...allRuns].map((r) => {
+      const d = decisions[r.id];
+      if (!d) return r;
+      const status: PatientAgentRun['status'] = d.action === 'reject' ? 'failed' : 'success';
+      return {
+        ...r,
+        status,
+        reviewerName: d.by,
+        reviewedAt: d.at,
+      };
+    });
+  }, [runningRuns, allRuns, patient.id, decisions]);
 
   // 按 Tab 过滤
   const filteredRuns = allDisplayRuns.filter((r) => {
@@ -407,6 +427,7 @@ export default function PatientDetail() {
               navigate={navigate}
               runningRuns={runningRuns}
               onClickCard={onClickReportCard}
+              onDecision={applyDecision}
             />
           ) : (
             <>
@@ -499,11 +520,11 @@ export default function PatientDetail() {
   );
 }
 
-/* ─── 左主区：AI 报告时间轴 ─── */
+/* ─── 左主区：上=待审任务  下=AI 报告记录 ─── */
 function ReportsView({
   runs, counts, statusTab, setStatusTab,
   expandedRun, viewMode, setViewMode, navigate,
-  runningRuns, onClickCard,
+  runningRuns, onClickCard, onDecision,
 }: {
   runs: PatientAgentRun[];
   counts: { all: number; attention: number; pending: number; success: number };
@@ -513,44 +534,90 @@ function ReportsView({
   navigate: any;
   runningRuns: RunningRun[];
   onClickCard: (run: PatientAgentRun) => void;
+  onDecision: (runId: number, action: 'approve' | 'revise' | 'reject') => void;
 }) {
+  // 待审：需处理 + 待审
+  const pendingTasks = runs.filter((r) => r.status === 'attention' || r.status === 'pending');
+  // 历史：已确认 / 失败
+  const archivedReports = runs.filter((r) => r.status === 'success' || r.status === 'failed');
+
+  // statusTab 应用在历史区
+  const filteredArchive = (() => {
+    if (statusTab === 'all') return archivedReports;
+    if (statusTab === 'success') return archivedReports.filter((r) => r.status === 'success');
+    return archivedReports;
+  })();
+
   return (
-    <>
-      <div style={{
-        padding: '10px 16px 0', flexShrink: 0,
-        background: '#f8fafc',
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      }}>
-        <Tabs
-          size="small"
-          activeKey={statusTab}
-          onChange={setStatusTab}
-          tabBarStyle={{ margin: 0 }}
-          items={[
-            { key: 'all',       label: <span>全部 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{counts.all}</span></span> },
-            { key: 'attention', label: <span style={{ color: counts.attention > 0 ? '#dc2626' : undefined }}>需处理 <span style={{ fontFamily: "'JetBrains Mono'", marginLeft: 4 }}>{counts.attention}</span></span> },
-            { key: 'pending',   label: <span>待审 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{counts.pending}</span></span> },
-            { key: 'success',   label: <span>已确认 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{counts.success}</span></span> },
-          ]}
-        />
-        <Segmented
-          size="small"
-          value={viewMode}
-          onChange={(v) => setViewMode(v as any)}
-          options={[
-            { value: 'cards', icon: <AppstoreOutlined /> },
-            { value: 'list',  icon: <UnorderedListOutlined /> },
-          ]}
-        />
-      </div>
-      <div style={{ flex: 1, overflowY: 'auto', padding: '8px 16px 16px', scrollbarGutter: 'stable' }}>
-        {runs.length === 0 ? (
-          <div style={{ padding: '60px 20px', textAlign: 'center', color: '#a1a1aa' }}>
-            <FileTextOutlined style={{ fontSize: 28, color: '#d4d4d8', marginBottom: 10 }} />
-            <div style={{ fontSize: 13 }}>暂无报告</div>
+    <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px 16px', scrollbarGutter: 'stable' }}>
+      {/* ============ 上半：待审任务（必须决策）============ */}
+      <div style={{ marginBottom: 18 }}>
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          marginBottom: 8,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#09090b' }}>
+              <ExclamationCircleFilled style={{ color: counts.attention > 0 ? '#dc2626' : '#a1a1aa', marginRight: 6 }} />
+              待审任务
+            </span>
+            <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: counts.attention > 0 ? '#dc2626' : '#71717a' }}>
+              {pendingTasks.length}
+            </span>
+            <span style={{ fontSize: 11, color: '#a1a1aa', marginLeft: 4 }}>需要药师决策</span>
           </div>
+        </div>
+
+        {pendingTasks.length === 0 ? (
+          <div style={{ padding: 24, textAlign: 'center', background: '#f0fdf4', borderRadius: 8, color: '#15803d', fontSize: 12 }}>
+            <CheckCircleFilled style={{ marginRight: 6 }} />当前没有待审任务
+          </div>
+        ) : (
+          <PendingTasksTable runs={pendingTasks} runningRuns={runningRuns} onDecision={onDecision} onClickCard={onClickCard} />
+        )}
+      </div>
+
+      {/* ============ 下半：AI 报告记录（参考资料）============ */}
+      <div>
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          marginBottom: 8,
+        }}>
+          <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: '#09090b' }}>
+              <FileTextOutlined style={{ color: '#71717a', marginRight: 6 }} />
+              AI 报告记录
+            </span>
+            <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#71717a' }}>{archivedReports.length}</span>
+            <span style={{ fontSize: 11, color: '#a1a1aa', marginLeft: 4 }}>历史输出，参考用</span>
+          </div>
+          <Space size={6}>
+            <Tabs
+              size="small"
+              activeKey={statusTab}
+              onChange={setStatusTab}
+              tabBarStyle={{ margin: 0 }}
+              items={[
+                { key: 'all',     label: <span>全部</span> },
+                { key: 'success', label: <span>已确认</span> },
+              ]}
+            />
+            <Segmented
+              size="small"
+              value={viewMode}
+              onChange={(v) => setViewMode(v as any)}
+              options={[
+                { value: 'cards', icon: <AppstoreOutlined /> },
+                { value: 'list',  icon: <UnorderedListOutlined /> },
+              ]}
+            />
+          </Space>
+        </div>
+
+        {filteredArchive.length === 0 ? (
+          <div style={{ padding: 24, textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>暂无</div>
         ) : viewMode === 'cards' ? (
-          runs.map((r) => {
+          filteredArchive.map((r) => {
             const running = runningRuns.find((x) => x.id === r.id);
             return (
               <ReportCard
@@ -563,10 +630,77 @@ function ReportsView({
             );
           })
         ) : (
-          <ReportListTable runs={runs} navigate={navigate} />
+          <ReportListTable runs={filteredArchive} navigate={navigate} />
         )}
       </div>
-    </>
+    </div>
+  );
+}
+
+/* 待审任务表格 - 必须显示决策按钮 */
+function PendingTasksTable({ runs, runningRuns, onDecision, onClickCard }: {
+  runs: PatientAgentRun[];
+  runningRuns: RunningRun[];
+  onDecision: (runId: number, action: 'approve' | 'revise' | 'reject') => void;
+  onClickCard: (r: PatientAgentRun) => void;
+}) {
+  return (
+    <div style={{ background: '#ffffff', borderRadius: 8, boxShadow: '0 0 0 1px rgba(15,23,42,0.04)', overflow: 'hidden' }}>
+      <table className="his-table">
+        <thead>
+          <tr>
+            <th style={{ width: 72 }}>风险</th>
+            <th>业务对象 / AI 评估</th>
+            <th style={{ width: 140 }}>来源智能体</th>
+            <th style={{ width: 100 }}>时间</th>
+            <th style={{ width: 220, textAlign: 'right' }}>决策</th>
+          </tr>
+        </thead>
+        <tbody>
+          {runs.map((r) => {
+            const running = runningRuns.find((x) => x.id === r.id);
+            const isRunning = running?.status === 'running';
+            return (
+              <tr key={r.id} style={{ cursor: 'pointer' }} onClick={() => onClickCard(r)}>
+                <td style={{ whiteSpace: 'nowrap' }}><RiskBadge level={r.riskLevel} /></td>
+                <td>
+                  <div style={{ fontWeight: 500, color: '#0f172a' }}>
+                    {r.title}
+                    {isRunning && running && (
+                      <span style={{ marginLeft: 8, fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb' }}>
+                        {running.progress}%
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 10, color: '#71717a', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 500 }}>
+                    {isRunning ? '正在生成评估…' : r.summary}
+                  </div>
+                </td>
+                <td>
+                  <div style={{ fontSize: 12 }}>{r.agentName}</div>
+                  <div style={{ fontSize: 10, color: '#a1a1aa' }}>{r.agentCategory}</div>
+                </td>
+                <td className="mono" style={{ color: '#71717a', whiteSpace: 'nowrap' }}>{fmtDate(r.recordedAt)}</td>
+                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  {isRunning ? (
+                    <span style={{ fontSize: 11, color: '#a1a1aa' }}>生成中…</span>
+                  ) : (
+                    <Space size={4}>
+                      <Button size="small" type="primary"
+                        onClick={(e) => { e.stopPropagation(); onDecision(r.id, 'approve'); }}>通过</Button>
+                      <Button size="small"
+                        onClick={(e) => { e.stopPropagation(); onDecision(r.id, 'revise'); }}>退改</Button>
+                      <Button size="small" danger
+                        onClick={(e) => { e.stopPropagation(); onDecision(r.id, 'reject'); }}>驳回</Button>
+                    </Space>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
