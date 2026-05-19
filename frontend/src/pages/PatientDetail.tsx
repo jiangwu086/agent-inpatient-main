@@ -576,26 +576,27 @@ function ReportListTable({ runs, navigate }: { runs: PatientAgentRun[]; navigate
       <table className="his-table">
         <thead>
           <tr>
-            <th style={{ width: 80 }}>状态</th>
-            <th style={{ width: 60 }}>风险</th>
+            <th style={{ width: 86 }}>状态</th>
+            <th style={{ width: 72 }}>风险</th>
             <th>标题</th>
             <th style={{ width: 140 }}>智能体</th>
             <th style={{ width: 100 }}>时间</th>
             <th style={{ width: 90 }}>审核人</th>
-            <th style={{ width: 60, textAlign: 'right' }}>操作</th>
+            <th style={{ width: 200, textAlign: 'right' }}>操作</th>
           </tr>
         </thead>
         <tbody>
           {runs.map((r) => {
             const sc = statusConf[r.status];
+            const needAction = r.status === 'attention' || r.status === 'pending';
             return (
-              <tr key={r.id} style={{ cursor: 'pointer' }}>
-                <td>
+              <tr key={r.id}>
+                <td style={{ whiteSpace: 'nowrap' }}>
                   <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: sc.color, fontSize: 11 }}>
                     {sc.icon}<span>{sc.label}</span>
                   </span>
                 </td>
-                <td><RiskBadge level={r.riskLevel} /></td>
+                <td style={{ whiteSpace: 'nowrap' }}><RiskBadge level={r.riskLevel} /></td>
                 <td>
                   <div style={{ fontWeight: 500, color: '#0f172a' }}>{r.title}</div>
                   <div style={{ fontSize: 10, color: '#71717a', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 400 }}>{r.summary}</div>
@@ -604,10 +605,18 @@ function ReportListTable({ runs, navigate }: { runs: PatientAgentRun[]; navigate
                   <div style={{ fontSize: 12 }}>{r.agentName}</div>
                   <div style={{ fontSize: 10, color: '#a1a1aa' }}>{r.agentCategory}</div>
                 </td>
-                <td className="mono" style={{ color: '#71717a' }}>{fmtDate(r.recordedAt)}</td>
-                <td style={{ color: r.reviewerName ? '#15803d' : '#cbd5e1' }}>{r.reviewerName ?? '—'}</td>
-                <td style={{ textAlign: 'right' }}>
-                  <a onClick={() => navigate(r.title.includes('万古霉素') ? '/prescription-review/5001' : '#')} style={{ color: '#2563eb' }}>查看</a>
+                <td className="mono" style={{ color: '#71717a', whiteSpace: 'nowrap' }}>{fmtDate(r.recordedAt)}</td>
+                <td style={{ color: r.reviewerName ? '#15803d' : '#cbd5e1', whiteSpace: 'nowrap' }}>{r.reviewerName ?? '—'}</td>
+                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  {needAction ? (
+                    <Space size={4}>
+                      <Button size="small" type="primary" onClick={(e) => { e.stopPropagation(); }}>通过</Button>
+                      <Button size="small" onClick={(e) => { e.stopPropagation(); }}>退改</Button>
+                      <Button size="small" danger onClick={(e) => { e.stopPropagation(); }}>驳回</Button>
+                    </Space>
+                  ) : (
+                    <a onClick={() => navigate(r.title.includes('万古霉素') ? '/prescription-review/5001' : '#')} style={{ color: '#2563eb' }}>查看</a>
+                  )}
                 </td>
               </tr>
             );
