@@ -415,7 +415,7 @@ export default function Dashboard() {
 
               {/* 单据 Body + 右侧 ToC nav —— absolute 浮动不占栏 */}
               <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#f8fafc' }}>
-                <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 14px' }}>
+                <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 14px', scrollbarGutter: 'stable' }}>
                 {/* ─── 关系上下文条 —— 为什么这个患者是我的 + 医患链路 ─── */}
                 <div style={{
                   background: '#ffffff', borderRadius: 10, marginBottom: 10,

@@ -57,11 +57,10 @@ export function AppLayout() {
           theme="dark"
           className="app-sider"
           style={{
-            height: chromeHidden ? '100vh' : 'calc(100vh - 52px)',
+            height: 'calc(100vh - 52px)',
             position: 'sticky',
-            top: chromeHidden ? 0 : 52,
+            top: 52,
             left: 0,
-            transition: 'height 220ms, top 220ms',
           }}
         >
           <Sidebar collapsed={collapsed} />
