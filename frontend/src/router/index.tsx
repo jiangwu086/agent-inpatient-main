@@ -16,6 +16,7 @@ import CohortEditor from '@/pages/CohortEditor';
 import CohortDetail from '@/pages/CohortDetail';
 import AgentList from '@/pages/AgentList';
 import AgentEditor from '@/pages/AgentEditor';
+import AgentDetail from '@/pages/AgentDetail';
 import AgentGroups from '@/pages/AgentGroups';
 import AgentExecutionHistory from '@/pages/AgentExecutionHistory';
 import Knowledge from '@/pages/Knowledge';
@@ -60,7 +61,8 @@ const router = createBrowserRouter([
       // 智能体平台
       { path: '/agents',                element: <AgentList /> },
       { path: '/agents/new',            element: <AgentEditor /> },
-      { path: '/agents/:id',            element: <AgentEditor /> },
+      { path: '/agents/:id',            element: <AgentDetail /> },
+      { path: '/agents/:id/edit',       element: <AgentEditor /> },
       { path: '/agents/:id/executions', element: <AgentExecutionHistory /> },
       { path: '/agent-groups',          element: <AgentGroups /> },
       { path: '/skills',                element: <Skills /> },

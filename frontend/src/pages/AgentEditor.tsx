@@ -1,309 +1,731 @@
-import { Tabs, Form, Input, Select, Slider, Checkbox, InputNumber, Space, Button, Tag } from 'antd';
-import { ArrowLeftOutlined, SaveOutlined, ExperimentOutlined, RocketOutlined, RollbackOutlined } from '@ant-design/icons';
+// 智能体编辑器 / 新建器（/agents/new + /agents/:id/edit）
+import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
+import {
+  Button, Input, InputNumber, Select, Slider, Space, Checkbox, Modal, message, Tooltip,
+} from 'antd';
+import {
+  ArrowLeftOutlined, ExperimentOutlined, RocketOutlined, SaveOutlined,
+  PlusOutlined, DeleteOutlined,
+} from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { agents } from '@/mock';
-import { stageInfo } from '@/mock/agents';
-import { Surface, PageTitle, StatusPill, Section, KeyValue, HR } from '@/components/ui';
+import { agents, stageInfo } from '@/mock/agents';
+import { Surface, StatusPill } from '@/components/ui';
+import type {
+  AgentItem, AgentStage, AgentSkill, AgentTriggerRule,
+} from '@/types';
 
 const { TextArea } = Input;
 
-const versions = [
-  { v: 3.2, date: '2026-05-15', author: '张药师', note: '加入剂量公式', current: true },
-  { v: 3.1, date: '2026-04-22', author: '王主任', note: '增加 LOINC 字典引用' },
-  { v: 3.0, date: '2026-03-10', author: '张药师', note: '完整重写，引入 RAG' },
-  { v: 2.4, date: '2026-01-30', author: '王主任', note: '小调整' },
+// ─── 可用 Skill 池（mock）────────────────────────────────
+const skillPool: AgentSkill[] = [
+  { id: 1001, name: '药物相互作用查询', type: 'function_call', description: 'DDI 检查（Lexicomp + 院内规则）' },
+  { id: 1002, name: '指南库 RAG 检索',  type: 'rag',           description: '协和药学指南库向量检索' },
+  { id: 1003, name: '肾功能剂量计算器',  type: 'function_call', description: '按 eGFR/CrCl 自动调整剂量' },
+  { id: 1004, name: 'CDR 患者档案查询',  type: 'function_call', description: '获取 CDR 患者全息切片' },
+  { id: 1005, name: '药品字典查询',     type: 'function_call', description: 'ATC / 通用名互查' },
+  { id: 1006, name: 'TDM 浓度模拟器',   type: 'function_call', description: 'PopPK 仿真预测稳态浓度' },
+  { id: 1007, name: '审方规则库',       type: 'function_call', description: '5000+ 条配伍/剂量规则' },
+  { id: 1008, name: 'PubMed 文献检索',  type: 'external_api',  description: 'PubMed/E-utils API' },
+  { id: 1009, name: '医保目录查询',     type: 'function_call', description: '医保乙类自付/DRG 分组' },
+  { id: 1010, name: '说明书检索',       type: 'rag',           description: '说明书全文检索' },
 ];
+
+const modelOptions = [
+  { value: 'Qwen2.5-32B-Instruct', label: 'Qwen2.5-32B-Instruct（标准）', ctx: '32K' },
+  { value: 'Qwen2.5-72B-Instruct', label: 'Qwen2.5-72B-Instruct（高质量）', ctx: '32K' },
+  { value: 'Qwen2.5-14B-Instruct', label: 'Qwen2.5-14B-Instruct（轻量）', ctx: '32K' },
+];
+
+const categoryOptions = [
+  '临床药学核心', '处方医嘱点评', '药品评价遴选', '用药安全ADR',
+  '用药教育', '药学门诊', 'PIVAS营养', '中药临床', '药事管控',
+];
+
+const triggerTypeOptions = [
+  { value: 'event',  label: '事件触发' },
+  { value: 'cohort', label: '群组批量' },
+  { value: 'cron',   label: '定时任务' },
+  { value: 'manual', label: '人工触发' },
+];
+
+// ─── State shape ────────────────────────────────────────
+interface DraftAgent {
+  name: string;
+  code: string;
+  category: string;
+  description: string;
+  stages: AgentStage[];
+  status: AgentItem['status'];
+  priority: 'P0' | 'P1' | 'P2';
+  triggerTypes: string[];
+  systemPrompt: string;
+  promptTemplate: string;
+  model: string;
+  temperature: number;
+  maxTokens: number;
+  skillIds: number[];
+  triggers: AgentTriggerRule[];
+  inputSchema: string;
+  outputSchema: string;
+}
+
+const emptyDraft: DraftAgent = {
+  name: '', code: '', category: '临床药学核心', description: '',
+  stages: ['inpatient'], status: 'draft', priority: 'P1',
+  triggerTypes: ['manual'],
+  systemPrompt: '', promptTemplate: '',
+  model: 'Qwen2.5-32B-Instruct', temperature: 0.3, maxTokens: 2048,
+  skillIds: [], triggers: [],
+  inputSchema: '{\n  "type": "object",\n  "properties": {}\n}',
+  outputSchema: '{\n  "type": "object",\n  "properties": {\n    "result": { "type": "string" }\n  }\n}',
+};
+
+function agentToDraft(a: AgentItem): DraftAgent {
+  return {
+    name: a.name,
+    code: a.code,
+    category: a.category,
+    description: a.description ?? '',
+    stages: a.stages,
+    status: a.status,
+    priority: a.priority ?? 'P1',
+    triggerTypes: a.triggerTypes,
+    systemPrompt: a.systemPrompt ?? '',
+    promptTemplate: a.promptTemplate ?? '',
+    model: a.model,
+    temperature: a.temperature ?? 0.3,
+    maxTokens: a.maxTokens ?? 2048,
+    skillIds: (a.skills ?? []).map((s) => s.id),
+    triggers: a.triggers ?? [],
+    inputSchema: a.inputSchema ?? emptyDraft.inputSchema,
+    outputSchema: a.outputSchema ?? emptyDraft.outputSchema,
+  };
+}
+
+let _tseq = 9000;
+const newTriggerId = () => `tr-${++_tseq}`;
 
 export default function AgentEditor() {
   useHideChromeOnMount();
-  const { id } = useParams();
   const navigate = useNavigate();
-  const agent = agents.find((a) => String(a.id) === id) ?? agents[0];
+  const { id } = useParams<{ id?: string }>();
+  const isEdit = !!id && id !== 'new';
+  const baseAgent = useMemo(
+    () => (isEdit ? agents.find((a) => String(a.id) === id) : undefined),
+    [id, isEdit],
+  );
 
+  const [draft, setDraft] = useState<DraftAgent>(
+    baseAgent ? agentToDraft(baseAgent) : emptyDraft,
+  );
+  const [testOpen, setTestOpen] = useState(false);
+  const [testInput, setTestInput] = useState('');
+  const [testOutput, setTestOutput] = useState('');
+  const [testRunning, setTestRunning] = useState(false);
+
+  const update = <K extends keyof DraftAgent>(k: K, v: DraftAgent[K]) =>
+    setDraft((d) => ({ ...d, [k]: v }));
+
+  // ─── 占位符提取（{{xxx}}）──────────────────────────
+  const placeholders = useMemo(() => {
+    const re = /\{\{(\w+)\}\}/g;
+    const set = new Set<string>();
+    const all = `${draft.systemPrompt}\n${draft.promptTemplate}`;
+    let m;
+    while ((m = re.exec(all)) !== null) set.add(m[1]);
+    return Array.from(set);
+  }, [draft.systemPrompt, draft.promptTemplate]);
+
+  // ─── 估算：耗时/Token/成本 ─────────────────────────
+  const estimate = useMemo(() => {
+    const promptLen = (draft.systemPrompt.length + draft.promptTemplate.length) / 2;
+    const estTokens = Math.round(promptLen + draft.maxTokens * 0.6);
+    const sec = Math.max(1.2, estTokens / 350);
+    const cost = (estTokens / 1000) * 0.02; // 模拟 ¥0.02/1K
+    return {
+      seconds: sec.toFixed(1),
+      tokens: estTokens,
+      cost: cost.toFixed(3),
+    };
+  }, [draft.systemPrompt, draft.promptTemplate, draft.maxTokens]);
+
+  // ─── trigger 增删改 ────────────────────────────────
+  const addTrigger = () => {
+    setDraft((d) => ({
+      ...d,
+      triggers: [...d.triggers, { id: newTriggerId(), type: 'manual', description: '人工触发', enabled: true }],
+    }));
+  };
+  const removeTrigger = (tid: string) => {
+    setDraft((d) => ({ ...d, triggers: d.triggers.filter((t) => t.id !== tid) }));
+  };
+  const updateTrigger = (tid: string, patch: Partial<AgentTriggerRule>) => {
+    setDraft((d) => ({
+      ...d,
+      triggers: d.triggers.map((t) => (t.id === tid ? { ...t, ...patch } : t)),
+    }));
+  };
+
+  const handleSaveDraft = () => {
+    if (!draft.name.trim()) {
+      message.warning('请填写智能体名称');
+      return;
+    }
+    // mock：仅打印到 console
+    // eslint-disable-next-line no-console
+    console.log('[AgentEditor] save draft', draft);
+    message.success(isEdit ? '已保存为新草稿版本' : '草稿已保存');
+  };
+
+  const handlePublish = () => {
+    if (!draft.name.trim()) {
+      message.warning('请填写智能体名称');
+      return;
+    }
+    Modal.confirm({
+      title: '确认发布？',
+      content: '发布后将创建新版本，并按当前触发规则启用。',
+      okText: '发布', cancelText: '取消',
+      onOk: () => {
+        // eslint-disable-next-line no-console
+        console.log('[AgentEditor] publish', draft);
+        message.success(isEdit ? '已发布新版本' : '智能体已创建并发布');
+        navigate(isEdit ? `/agents/${id}` : '/agents');
+      },
+    });
+  };
+
+  const handleRunTest = () => {
+    setTestRunning(true);
+    setTestOutput('');
+    setTimeout(() => {
+      const sampleOutput = {
+        risk_level: 'medium',
+        findings: [
+          { title: '剂量需按 eGFR 调整', detail: 'eGFR=42 时建议剂量减半', priority: 'P0' },
+          { title: '存在 QT 延长风险叠加', detail: '与氟康唑联用时建议监测心电', priority: 'P1' },
+        ],
+        suggestion: '建议剂量调整为 250mg q12h，3 天后复查 eGFR',
+        require_pharmacist_review: true,
+      };
+      setTestOutput(JSON.stringify(sampleOutput, null, 2));
+      setTestRunning(false);
+    }, 1200);
+  };
+
+  // ─── Render ────────────────────────────────────────
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <Space>
-          <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/agents')}>智能体列表</Button>
-        </Space>
-        <Space>
-          <Button icon={<ExperimentOutlined />}>测试</Button>
-          <Button icon={<SaveOutlined />}>保存草稿</Button>
-          <Button type="primary" icon={<RocketOutlined />}>发布</Button>
-        </Space>
-      </div>
-
-      <PageTitle
-        eyebrow={agent.category}
-        title={agent.name}
-        description={agent.description}
-        action={
-          <Space size={6}>
-            <StatusPill tone="info">v{agent.currentVersion}</StatusPill>
-            {agent.stages.map((s) => <StatusPill key={s} tone="accent">{stageInfo[s].label}</StatusPill>)}
-          </Space>
-        }
-      />
-
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 320px', gap: 16 }}>
-        <Surface padding={0}>
-          <Tabs
-            defaultActiveKey="basic"
-            tabBarStyle={{ padding: '0 20px', margin: 0 }}
-            items={[
-              {
-                key: 'basic', label: '基础信息',
-                children: (
-                  <div style={{ padding: '0 20px 20px' }}>
-                    <Form layout="vertical" initialValues={{
-                      name: agent.name, category: agent.category, description: agent.description,
-                      triggerTypes: agent.triggerTypes, triggerEvent: agent.triggerEvent ?? '', stages: agent.stages,
-                      depts: ['cardio', 'icu', 'pulmonary'], highRisk: true,
-                    }}>
-                      <Form.Item label={<L>名称</L>} name="name"><Input /></Form.Item>
-                      <Form.Item label={<L>分类</L>} name="category">
-                        <Select options={['临床药学核心', '处方医嘱点评', '用药安全ADR', '用药教育', 'PIVAS营养', '药事管控'].map((v) => ({ value: v, label: v }))} />
-                      </Form.Item>
-                      <Form.Item label={<L>描述</L>} name="description"><TextArea rows={2} /></Form.Item>
-                      <Form.Item label={<L>所属阶段</L>} name="stages">
-                        <Select mode="multiple" options={Object.entries(stageInfo).map(([k, v]) => ({ value: k, label: v.label }))} />
-                      </Form.Item>
-                      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-                        <Form.Item label={<L>触发方式</L>} name="triggerTypes">
-                          <Select mode="multiple" options={[
-                            { value: 'event', label: '事件触发' },
-                            { value: 'cohort', label: '群组批量' },
-                            { value: 'cron', label: '定时任务' },
-                            { value: 'manual', label: '人工触发' },
-                          ]} />
-                        </Form.Item>
-                        <Form.Item label={<L>触发事件</L>} name="triggerEvent">
-                          <Select options={[
-                            { value: 'medication_order_created', label: 'medication_order_created' },
-                            { value: 'observation_critical_value', label: 'observation_critical_value' },
-                            { value: 'encounter_discharge_planned', label: 'encounter_discharge_planned' },
-                          ]} />
-                        </Form.Item>
-                      </div>
-                      <Form.Item label={<L>适用科室（空 = 全院）</L>} name="depts">
-                        <Select mode="multiple" options={[
-                          { value: 'cardio', label: '心血管内科' },
-                          { value: 'icu', label: 'ICU' },
-                          { value: 'pulmonary', label: '呼吸科' },
-                          { value: 'oncology', label: '肿瘤科' },
-                        ]} />
-                      </Form.Item>
-                      <Form.Item name="highRisk" valuePropName="checked">
-                        <Checkbox>高风险智能体（输出需药师二次确认才落地）</Checkbox>
-                      </Form.Item>
-                    </Form>
-                  </div>
-                ),
-              },
-              {
-                key: 'prompt', label: 'Prompt',
-                children: (
-                  <div style={{ padding: '0 20px 20px' }}>
-                    <Form layout="vertical">
-                      <Form.Item label={<L>系统 Prompt</L>}>
-                        <TextArea rows={14} defaultValue={`你是一名经验丰富的临床药师，专攻抗菌药物合理使用。请根据以下患者信息审查医嘱合理性。
-
-患者档案:
-  姓名: {{patient.name}}
-  年龄: {{patient.age}}
-  性别: {{patient.gender}}
-  过敏史: {{patient.allergies}}
-  eGFR: {{observation.egfr.latest}}
-
-本次医嘱:
-  {{medication_order.drug_name}} {{medication_order.dosage}} {{medication_order.frequency}}
-
-请按以下 JSON Schema 输出审查意见: {{output_schema}}`} style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }} />
-                      </Form.Item>
-                      <Form.Item label={<L>模型参数</L>}>
-                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 16 }}>
-                          <Select defaultValue="Qwen2.5-32B" options={[
-                            { value: 'Qwen2.5-32B', label: 'Qwen2.5-32B-Instruct' },
-                            { value: 'Qwen2.5-72B', label: 'Qwen2.5-72B-Instruct' },
-                          ]} />
-                          <div>
-                            <span style={{ fontSize: 11, color: '#94a3b8' }}>Temperature</span>
-                            <Slider defaultValue={0.2} max={1} step={0.1} />
-                          </div>
-                          <div>
-                            <span style={{ fontSize: 11, color: '#94a3b8' }}>Max tokens</span>
-                            <InputNumber defaultValue={2000} min={500} max={8000} style={{ width: '100%' }} />
-                          </div>
-                        </div>
-                      </Form.Item>
-                    </Form>
-                  </div>
-                ),
-              },
-              {
-                key: 'data', label: '数据范围',
-                children: (
-                  <div style={{ padding: '0 20px 20px' }}>
-                    <Section title="需要的患者数据切片">
-                      {[
-                        { key: 'patient', label: 'Patient', sub: '基本信息 / 过敏 / 体格' },
-                        { key: 'encounter', label: 'Encounter', sub: '当前就诊 / 科室 / 床位' },
-                        { key: 'condition', label: 'Condition', sub: '诊断 ICD-10' },
-                        { key: 'medication', label: 'MedicationRequest', sub: '当前医嘱' },
-                        { key: 'observation_egfr', label: 'Observation · eGFR', sub: '最近 7 天' },
-                        { key: 'observation_lft', label: 'Observation · 肝功能', sub: '最近 30 天' },
-                      ].map((d) => (
-                        <div key={d.key} style={{ padding: '10px 0', borderBottom: '1px dashed #f1f5f9', display: 'flex', justifyContent: 'space-between' }}>
-                          <div>
-                            <Checkbox defaultChecked style={{ fontSize: 13 }}><strong>{d.label}</strong></Checkbox>
-                            <div style={{ marginLeft: 24, fontSize: 11, color: '#94a3b8' }}>{d.sub}</div>
-                          </div>
-                          <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#94a3b8' }}>{d.key}</code>
-                        </div>
-                      ))}
-                    </Section>
-                  </div>
-                ),
-              },
-              {
-                key: 'tools', label: '工具 / Skill',
-                children: (
-                  <div style={{ padding: '0 20px 20px' }}>
-                    <Section title="内部工具">
-                      <Checkbox.Group defaultValue={['cdr_query', 'guideline_search']}>
-                        <Space direction="vertical">
-                          <Checkbox value="cdr_query">CDR 查询（患者档案全息查询）</Checkbox>
-                          <Checkbox value="guideline_search">指南检索（RAG）</Checkbox>
-                          <Checkbox value="drug_dict">药品字典查询</Checkbox>
-                        </Space>
-                      </Checkbox.Group>
-                    </Section>
-                    <Section title="外部 Skill（来自 Skill 系统）">
-                      <div style={{ display: 'grid', gap: 8 }}>
-                        {[
-                          { code: 'drug_interaction_check', name: '药物相互作用检查', mode: 'async' },
-                          { code: 'dose_adjustment_egfr', name: '肾功能剂量调整', mode: 'sync' },
-                          { code: 'tdm_simulator', name: 'TDM 浓度模拟', mode: 'async' },
-                        ].map((s) => (
-                          <div key={s.code} style={{ padding: '10px 12px', border: '1px solid #e2e8f0', borderRadius: 6, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                            <div>
-                              <Checkbox defaultChecked>{s.name}</Checkbox>
-                              <code style={{ marginLeft: 8, fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#94a3b8' }}>{s.code}</code>
-                            </div>
-                            <StatusPill tone={s.mode === 'async' ? 'info' : 'success'}>{s.mode}</StatusPill>
-                          </div>
-                        ))}
-                      </div>
-                    </Section>
-                  </div>
-                ),
-              },
-              {
-                key: 'output', label: '输出 Schema',
-                children: (
-                  <div style={{ padding: '0 20px 20px' }}>
-                    <Section title="JSON Schema (Output)" subtitle="智能体输出必须满足此 schema，否则视为失败">
-                      <TextArea
-                        rows={20}
-                        style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}
-                        defaultValue={`{
-  "type": "object",
-  "required": ["risk_level", "findings", "suggestion"],
-  "properties": {
-    "risk_level": { "type": "string", "enum": ["high", "medium", "low", "normal"] },
-    "findings": {
-      "type": "array",
-      "items": {
-        "type": "object",
-        "properties": {
-          "title": { "type": "string" },
-          "detail": { "type": "string" },
-          "evidence": {
-            "type": "object",
-            "properties": {
-              "source": { "type": "string" },
-              "quote":  { "type": "string" },
-              "page":   { "type": "integer" }
-            }
-          }
-        }
-      }
-    },
-    "suggestion": { "type": "string" }
-  }
-}`}
-                      />
-                    </Section>
-                  </div>
-                ),
-              },
-              {
-                key: 'canary', label: '灰度',
-                children: (
-                  <div style={{ padding: '0 20px 20px' }}>
-                    <Section title="灰度发布">
-                      <KeyValue label="灰度比例" mono>50%</KeyValue>
-                      <KeyValue label="灰度科室">心血管内科 / ICU</KeyValue>
-                      <KeyValue label="自动转全量">3 天后 (2026-05-22)</KeyValue>
-                    </Section>
-                    <Section title="灰度期间指标 (5/15 至今)">
-                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
-                        {[
-                          { label: '调用', value: '247', tone: '#0f172a' },
-                          { label: '采纳率', value: '89%', tone: '#15803d' },
-                          { label: '平均耗时', value: '12.5s', tone: '#0f172a' },
-                          { label: '失败率', value: '0.4%', tone: '#15803d' },
-                        ].map((m) => (
-                          <div key={m.label} style={{ padding: 12, background: '#fafaf9', borderRadius: 6, border: '1px solid #f1f5f9' }}>
-                            <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase' }}>{m.label}</div>
-                            <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 22, fontWeight: 600, color: m.tone, marginTop: 4 }}>{m.value}</div>
-                          </div>
-                        ))}
-                      </div>
-                    </Section>
-                  </div>
-                ),
-              },
-            ]}
-          />
-        </Surface>
-
-        <Surface>
-          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4 }}>
-            版本历史
-          </div>
-          <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 16 }}>每次保存生成新版本，可对比 / 回滚</div>
-
-          {versions.map((v) => (
-            <div key={v.v} style={{
-              padding: '12px 0', borderBottom: '1px dashed #f1f5f9',
-              opacity: v.current ? 1 : 0.7,
-            }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 14, fontWeight: 600, color: v.current ? '#2563eb' : '#475569' }}>
-                  v{v.v}
-                </span>
-                {v.current && <StatusPill tone="success" dot>当前</StatusPill>}
-              </div>
-              <div style={{ fontSize: 12, color: '#475569', marginBottom: 4 }}>{v.note}</div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#94a3b8' }}>
-                <span>{v.author} · {v.date}</span>
-                {!v.current && (
-                  <Space size={4}>
-                    <Button size="small" type="link" style={{ padding: 0, height: 'auto', fontSize: 11 }}>对比</Button>
-                    <Button size="small" type="link" style={{ padding: 0, height: 'auto', fontSize: 11 }} icon={<RollbackOutlined />}>回滚</Button>
-                  </Space>
-                )}
-              </div>
+    <div style={{
+      margin: -24, height: '100vh',
+      display: 'flex', flexDirection: 'column',
+      background: '#ffffff',
+    }}>
+      {/* ─── Top Bar ─── */}
+      <div style={{
+        flexShrink: 0, height: 52, padding: '0 20px',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16,
+        background: '#ffffff',
+        boxShadow: '0 1px 0 rgba(15,23,42,0.04)',
+      }}>
+        <Space size={10}>
+          <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(isEdit ? `/agents/${id}` : '/agents')} />
+          <div style={{ lineHeight: 1.3 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>
+              {isEdit ? '编辑智能体' : '新建智能体'}
             </div>
-          ))}
-        </Surface>
+            <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#09090b', letterSpacing: '-0.01em' }}>
+              {isEdit
+                ? `${baseAgent?.name ?? '智能体'}`
+                : (draft.name.trim() ? draft.name : '未命名智能体')}
+            </h2>
+          </div>
+          {isEdit && baseAgent && (
+            <Space size={6} style={{ marginLeft: 12 }}>
+              <StatusPill tone="info">v{baseAgent.currentVersion}</StatusPill>
+              <StatusPill tone="neutral">{baseAgent.category}</StatusPill>
+            </Space>
+          )}
+        </Space>
+        <Space size={6}>
+          <Button icon={<ExperimentOutlined />} onClick={() => setTestOpen(true)}>测试运行</Button>
+          <Button onClick={() => navigate(isEdit ? `/agents/${id}` : '/agents')}>取消</Button>
+          <Button icon={<SaveOutlined />} onClick={handleSaveDraft}>保存草稿</Button>
+          <Button type="primary" icon={<RocketOutlined />} onClick={handlePublish}>发布</Button>
+        </Space>
       </div>
+
+      {/* ─── Body ─── */}
+      <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
+        {/* 左主区 */}
+        <div style={{ flex: 1, overflow: 'auto', padding: '20px 24px', background: '#fafafa' }}>
+          {/* 基本信息 */}
+          <SectionBox title="基本信息" subtitle="名称 / 描述 / 类别 / 阶段 / 优先级">
+            <Row2>
+              <Field label="名称" required>
+                <Input value={draft.name} onChange={(e) => update('name', e.target.value)} placeholder="如：药学查房" />
+              </Field>
+              <Field label="标识 Code" required>
+                <Input
+                  value={draft.code}
+                  onChange={(e) => update('code', e.target.value)}
+                  placeholder="如：pharmacy_round"
+                  style={{ fontFamily: "'JetBrains Mono', monospace" }}
+                />
+              </Field>
+            </Row2>
+            <Field label="描述">
+              <TextArea
+                value={draft.description}
+                onChange={(e) => update('description', e.target.value)}
+                rows={2}
+                placeholder="简要说明智能体职责（1-2 句）"
+              />
+            </Field>
+            <Row2>
+              <Field label="业务类别">
+                <Select
+                  value={draft.category}
+                  onChange={(v) => update('category', v)}
+                  options={categoryOptions.map((c) => ({ value: c, label: c }))}
+                  style={{ width: '100%' }}
+                />
+              </Field>
+              <Field label="优先级">
+                <Select
+                  value={draft.priority}
+                  onChange={(v) => update('priority', v)}
+                  options={[
+                    { value: 'P0', label: 'P0 · 核心' },
+                    { value: 'P1', label: 'P1 · 重要' },
+                    { value: 'P2', label: 'P2 · 普通' },
+                  ]}
+                  style={{ width: '100%' }}
+                />
+              </Field>
+            </Row2>
+            <Field label="所属阶段（多选）">
+              <Select
+                mode="multiple"
+                value={draft.stages}
+                onChange={(v) => update('stages', v as AgentStage[])}
+                options={Object.entries(stageInfo).map(([k, v]) => ({ value: k, label: v.label }))}
+                style={{ width: '100%', maxWidth: 480 }}
+              />
+            </Field>
+          </SectionBox>
+
+          {/* Prompt 配置 */}
+          <SectionBox title="Prompt 配置" subtitle="系统 Prompt + 用户 Prompt 模板">
+            <Field label="系统 Prompt">
+              <TextArea
+                value={draft.systemPrompt}
+                onChange={(e) => update('systemPrompt', e.target.value)}
+                rows={8}
+                placeholder="定义智能体的角色 / 边界 / 输出要求..."
+                style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}
+              />
+            </Field>
+            <Field label="用户 Prompt 模板">
+              <TextArea
+                value={draft.promptTemplate}
+                onChange={(e) => update('promptTemplate', e.target.value)}
+                rows={10}
+                placeholder="使用 {{占位符}} 表示运行时填充的字段，如 {{patientName}}, {{eGFR}}"
+                style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}
+              />
+            </Field>
+            {placeholders.length > 0 && (
+              <div style={{
+                marginTop: 4,
+                padding: '8px 12px',
+                background: '#eff6ff',
+                border: '1px solid rgba(37,99,235,0.16)',
+                borderRadius: 6,
+              }}>
+                <div style={{ fontSize: 11, fontWeight: 600, color: '#1e40af', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 6 }}>
+                  检测到 {placeholders.length} 个占位符
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {placeholders.map((p) => (
+                    <code key={p} style={{
+                      fontFamily: "'JetBrains Mono'", fontSize: 11,
+                      padding: '2px 6px', background: '#ffffff', border: '1px solid #bfdbfe',
+                      color: '#2563eb', borderRadius: 3,
+                    }}>{`{{${p}}}`}</code>
+                  ))}
+                </div>
+              </div>
+            )}
+          </SectionBox>
+
+          {/* 模型与工具 */}
+          <SectionBox title="模型与工具" subtitle="LLM 选择 / 关联 Skill / 模型参数">
+            <Field label="LLM 模型">
+              <Select
+                value={draft.model}
+                onChange={(v) => update('model', v)}
+                options={modelOptions.map((m) => ({ value: m.value, label: m.label }))}
+                style={{ width: '100%', maxWidth: 480 }}
+              />
+            </Field>
+            <Row2>
+              <Field label={`Temperature · ${draft.temperature.toFixed(2)}`}>
+                <Slider
+                  min={0} max={1} step={0.05}
+                  value={draft.temperature}
+                  onChange={(v) => update('temperature', v)}
+                />
+              </Field>
+              <Field label="Max Tokens">
+                <InputNumber
+                  value={draft.maxTokens}
+                  onChange={(v) => update('maxTokens', typeof v === 'number' ? v : 2048)}
+                  min={256} max={8192} step={256}
+                  style={{ width: '100%' }}
+                />
+              </Field>
+            </Row2>
+            <Field label="关联 Skill / 工具">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6 }}>
+                {skillPool.map((s) => {
+                  const checked = draft.skillIds.includes(s.id);
+                  return (
+                    <label
+                      key={s.id}
+                      style={{
+                        display: 'flex', alignItems: 'flex-start', gap: 8,
+                        padding: '8px 10px',
+                        border: '1px solid ' + (checked ? 'rgba(37,99,235,0.4)' : 'rgba(9,9,11,0.08)'),
+                        background: checked ? '#eff6ff' : '#ffffff',
+                        borderRadius: 6, cursor: 'pointer',
+                      }}
+                    >
+                      <Checkbox
+                        checked={checked}
+                        onChange={(e) => {
+                          if (e.target.checked) update('skillIds', [...draft.skillIds, s.id]);
+                          else update('skillIds', draft.skillIds.filter((x) => x !== s.id));
+                        }}
+                        style={{ marginTop: 2 }}
+                      />
+                      <div style={{ flex: 1, minWidth: 0 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                          <span style={{ fontSize: 13, fontWeight: 500, color: '#09090b' }}>{s.name}</span>
+                          <StatusPill tone={s.type === 'rag' ? 'info' : s.type === 'external_api' ? 'warning' : 'accent'}>
+                            {s.type}
+                          </StatusPill>
+                        </div>
+                        <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>{s.description}</div>
+                      </div>
+                    </label>
+                  );
+                })}
+              </div>
+            </Field>
+          </SectionBox>
+
+          {/* 触发规则 */}
+          <SectionBox
+            title="触发规则"
+            subtitle="何时运行此智能体"
+            action={
+              <Button size="small" icon={<PlusOutlined />} onClick={addTrigger}>添加触发规则</Button>
+            }
+          >
+            <Field label="允许的触发类型">
+              <Select
+                mode="multiple"
+                value={draft.triggerTypes}
+                onChange={(v) => update('triggerTypes', v)}
+                options={triggerTypeOptions}
+                style={{ width: '100%', maxWidth: 480 }}
+              />
+            </Field>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              {draft.triggers.length === 0 && (
+                <div style={{
+                  padding: '16px',
+                  textAlign: 'center', color: '#a1a1aa', fontSize: 12,
+                  border: '1px dashed rgba(9,9,11,0.12)', borderRadius: 6,
+                  background: '#fafaf9',
+                }}>
+                  暂无具体触发规则。点击右上"添加触发规则"。
+                </div>
+              )}
+              {draft.triggers.map((t) => (
+                <div key={t.id} style={{
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  padding: '8px 10px',
+                  background: '#ffffff',
+                  border: '1px solid rgba(9,9,11,0.08)', borderRadius: 6,
+                }}>
+                  <Select
+                    size="small"
+                    value={t.type}
+                    onChange={(v) => updateTrigger(t.id, { type: v })}
+                    style={{ width: 110 }}
+                    options={[
+                      { value: 'event',  label: '事件' },
+                      { value: 'cron',   label: '定时' },
+                      { value: 'cohort', label: '群组' },
+                      { value: 'manual', label: '人工' },
+                    ]}
+                  />
+                  <Input
+                    size="small"
+                    value={t.description}
+                    onChange={(e) => updateTrigger(t.id, { description: e.target.value })}
+                    placeholder="描述"
+                    style={{ flex: 1 }}
+                  />
+                  <Input
+                    size="small"
+                    value={t.detail ?? ''}
+                    onChange={(e) => updateTrigger(t.id, { detail: e.target.value })}
+                    placeholder={
+                      t.type === 'cron' ? 'cron 表达式 0 0 6 * * ?' :
+                      t.type === 'event' ? '事件名 medication_order_created' :
+                      t.type === 'cohort' ? '群组 code cohort:icu' : ''
+                    }
+                    style={{ width: 220, fontFamily: "'JetBrains Mono'", fontSize: 11 }}
+                  />
+                  <Checkbox
+                    checked={t.enabled}
+                    onChange={(e) => updateTrigger(t.id, { enabled: e.target.checked })}
+                  >
+                    <span style={{ fontSize: 12 }}>启用</span>
+                  </Checkbox>
+                  <Tooltip title="删除">
+                    <Button size="small" type="text" icon={<DeleteOutlined />} onClick={() => removeTrigger(t.id)} />
+                  </Tooltip>
+                </div>
+              ))}
+            </div>
+          </SectionBox>
+
+          {/* 输入输出 Schema */}
+          <SectionBox title="输入输出 Schema" subtitle="可选：约束输入字段 + 输出 JSON Schema">
+            <Field label="Input Schema (JSON Schema)">
+              <TextArea
+                value={draft.inputSchema}
+                onChange={(e) => update('inputSchema', e.target.value)}
+                rows={8}
+                style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}
+              />
+            </Field>
+            <Field label="Output Schema (JSON Schema)">
+              <TextArea
+                value={draft.outputSchema}
+                onChange={(e) => update('outputSchema', e.target.value)}
+                rows={10}
+                style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}
+              />
+            </Field>
+          </SectionBox>
+
+          <div style={{ height: 40 }} />
+        </div>
+
+        {/* 右栏 预览 */}
+        <div style={{
+          width: 360, flexShrink: 0,
+          borderLeft: '1px solid rgba(9,9,11,0.08)',
+          background: '#ffffff',
+          overflow: 'auto', padding: 20,
+          display: 'flex', flexDirection: 'column', gap: 16,
+        }}>
+          <div>
+            <div style={{
+              fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
+              textTransform: 'uppercase', color: '#2563eb', marginBottom: 4,
+            }}>
+              实时预览
+            </div>
+            <div style={{ fontSize: 12, color: '#94a3b8' }}>编辑左侧时即时刷新（mock）</div>
+          </div>
+
+          {/* 当前配置 */}
+          <Surface padding={14}>
+            <div style={{
+              fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
+              textTransform: 'uppercase', color: '#71717a', marginBottom: 10,
+            }}>当前配置</div>
+            <KV k="名称" v={draft.name || '—'} />
+            <KV k="类别" v={draft.category} />
+            <KV k="优先级" v={draft.priority} />
+            <KV k="阶段" v={draft.stages.map((s) => stageInfo[s].label).join(' / ') || '—'} />
+            <KV k="模型" v={draft.model} mono />
+            <KV k="Temperature" v={draft.temperature.toFixed(2)} mono />
+            <KV k="Max Tokens" v={String(draft.maxTokens)} mono />
+            <KV k="关联工具" v={`${draft.skillIds.length} 个`} />
+            <KV k="触发规则" v={`${draft.triggers.length} 条`} />
+            <KV k="占位符" v={`${placeholders.length} 个`} />
+          </Surface>
+
+          {/* 指标预估 */}
+          <div>
+            <div style={{
+              fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
+              textTransform: 'uppercase', color: '#71717a', marginBottom: 8,
+            }}>指标预估（单次调用）</div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 6 }}>
+              <EstCard label="耗时" value={`~${estimate.seconds}s`} color="#2563eb" />
+              <EstCard label="Tokens" value={`~${(estimate.tokens / 1000).toFixed(1)}K`} color="#0f172a" />
+              <EstCard label="成本" value={`¥${estimate.cost}`} color="#16a34a" />
+            </div>
+          </div>
+
+          {/* 测试运行 */}
+          <div>
+            <div style={{
+              fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
+              textTransform: 'uppercase', color: '#71717a', marginBottom: 8,
+            }}>测试运行</div>
+            <Button block icon={<ExperimentOutlined />} onClick={() => setTestOpen(true)}>
+              模拟输入并运行
+            </Button>
+            <div style={{ fontSize: 11, color: '#a1a1aa', marginTop: 6, lineHeight: 1.5 }}>
+              用 mock 数据快速验证 prompt 是否能产出符合 schema 的输出。
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* ─── Test Modal ─── */}
+      <Modal
+        title="测试运行"
+        open={testOpen}
+        onCancel={() => { setTestOpen(false); setTestInput(''); setTestOutput(''); }}
+        footer={[
+          <Button key="close" onClick={() => setTestOpen(false)}>关闭</Button>,
+          <Button key="run" type="primary" loading={testRunning} icon={<ExperimentOutlined />} onClick={handleRunTest}>
+            {testRunning ? '运行中...' : '运行'}
+          </Button>,
+        ]}
+        width={720}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 500, color: '#475569', marginBottom: 6 }}>
+              测试输入（JSON）
+            </div>
+            <TextArea
+              value={testInput}
+              onChange={(e) => setTestInput(e.target.value)}
+              rows={6}
+              placeholder={`{\n  "patientName": "张三",\n  "patientAge": 68,\n  "eGFR": 42,\n  "currentMedications": ["头孢曲松 2g qd", "华法林 3mg qd"]\n}`}
+              style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}
+            />
+          </div>
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 500, color: '#475569', marginBottom: 6, display: 'flex', justifyContent: 'space-between' }}>
+              <span>输出（mock）</span>
+              {testOutput && <StatusPill tone="success" dot>符合 schema</StatusPill>}
+            </div>
+            <pre style={{
+              margin: 0,
+              padding: 12,
+              background: '#0f172a',
+              color: '#e2e8f0',
+              fontFamily: "'JetBrains Mono', monospace",
+              fontSize: 12, lineHeight: 1.55,
+              borderRadius: 6,
+              minHeight: 180,
+              maxHeight: 320,
+              overflow: 'auto',
+              whiteSpace: 'pre-wrap',
+            }}>
+              {testRunning ? '运行中...' : (testOutput || '（点击下方"运行"查看 mock 输出）')}
+            </pre>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
 
-function L({ children }: { children: any }) {
-  return <span style={{ fontSize: 12, fontWeight: 500, color: '#475569' }}>{children}</span>;
+// ─── 局部小组件 ───────────────────────────────────────
+function SectionBox({ title, subtitle, action, children }: {
+  title: string;
+  subtitle?: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  return (
+    <section style={{ marginBottom: 20 }}>
+      <header style={{
+        display: 'flex', alignItems: 'flex-end', justifyContent: 'space-between',
+        gap: 12, marginBottom: 10,
+      }}>
+        <div>
+          <h3 style={{
+            margin: 0, fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
+            textTransform: 'uppercase', color: '#71717a',
+          }}>{title}</h3>
+          {subtitle && <div style={{ marginTop: 2, color: '#3f3f46', fontSize: 12 }}>{subtitle}</div>}
+        </div>
+        {action}
+      </header>
+      <Surface padding={16}>{children}</Surface>
+    </section>
+  );
+}
+
+function Field({ label, required, children }: {
+  label: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <div style={{ marginBottom: 14 }}>
+      <div style={{
+        fontSize: 12, fontWeight: 500, color: '#475569', marginBottom: 6,
+        display: 'flex', alignItems: 'center', gap: 4,
+      }}>
+        {label}
+        {required && <span style={{ color: '#dc2626' }}>*</span>}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function Row2({ children }: { children: React.ReactNode }) {
+  return <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>{children}</div>;
+}
+
+function KV({ k, v, mono }: { k: string; v: string; mono?: boolean }) {
+  return (
+    <div style={{
+      display: 'flex', justifyContent: 'space-between', alignItems: 'baseline',
+      padding: '6px 0', borderBottom: '1px solid rgba(9,9,11,0.04)', gap: 12,
+    }}>
+      <span style={{ fontSize: 11, color: '#71717a', flexShrink: 0 }}>{k}</span>
+      <span style={{
+        fontSize: 12, color: '#09090b', fontWeight: 500,
+        textAlign: 'right', minWidth: 0,
+        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+        ...(mono ? { fontFamily: "'JetBrains Mono', monospace", fontVariantNumeric: 'tabular-nums' } : {}),
+      }}>{v}</span>
+    </div>
+  );
+}
+
+function EstCard({ label, value, color }: { label: string; value: string; color: string }) {
+  return (
+    <div style={{
+      padding: 10, background: '#fafaf9', borderRadius: 6,
+      border: '1px solid rgba(9,9,11,0.06)',
+    }}>
+      <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+        {label}
+      </div>
+      <div style={{
+        fontFamily: "'JetBrains Mono', monospace",
+        fontSize: 16, fontWeight: 600, color, marginTop: 4,
+        fontVariantNumeric: 'tabular-nums', letterSpacing: '-0.01em',
+      }}>{value}</div>
+    </div>
+  );
 }

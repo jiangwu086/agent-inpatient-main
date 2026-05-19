@@ -286,12 +286,45 @@ export interface Cohort {
 
 export type AgentStage = 'admission' | 'inpatient' | 'discharge' | 'post_discharge' | 'cross_stage';
 
+export interface AgentVersion {
+  version: number;            // 4.1
+  changelog: string;          // 这次更新做了什么
+  createdAt: string;
+  createdBy: string;
+  status: 'draft' | 'testing' | 'canary' | 'active' | 'archived';
+  canaryPct?: number;         // 灰度比例（active/canary 时有意义）
+}
+
+export interface AgentSkill {
+  id: number;
+  name: string;
+  type: 'function_call' | 'rag' | 'external_api';
+  description: string;
+}
+
+export interface AgentTriggerRule {
+  id: string;
+  type: 'cron' | 'event' | 'manual' | 'cohort';
+  description: string;
+  detail?: string;            // cron 表达式 / 事件名 / 群组名
+  enabled: boolean;
+}
+
+export interface AgentDailyStat {
+  date: string;
+  invocations: number;
+  accepted: number;
+  rejected: number;
+  avgDurationMs: number;
+  tokenCost: number;          // 消耗 token
+}
+
 export interface AgentItem {
   id: number;
   code: string;
   name: string;
-  category: string;            // 业务大类（Excel 10 大类对应）
-  stages: AgentStage[];        // 所属阶段（可跨）
+  category: string;
+  stages: AgentStage[];
   description?: string;
   currentVersion: number;
   status: 'draft' | 'testing' | 'canary' | 'active' | 'paused' | 'archived';
@@ -303,7 +336,22 @@ export interface AgentItem {
   acceptanceRate?: number;
   avgDurationMs?: number;
   canaryPct?: number;
-  priority?: 'P0' | 'P1' | 'P2';   // MVP / V2 / V3
+  priority?: 'P0' | 'P1' | 'P2';
+
+  // 详情页用：
+  promptTemplate?: string;
+  systemPrompt?: string;
+  inputSchema?: string;       // JSON Schema 或简述
+  outputSchema?: string;
+  temperature?: number;
+  maxTokens?: number;
+  versionHistory?: AgentVersion[];
+  skills?: AgentSkill[];      // 关联的工具/Skill
+  triggers?: AgentTriggerRule[];
+  dailyStats?: AgentDailyStat[];
+  ownerName?: string;
+  createdAt?: string;
+  lastModifiedAt?: string;
 }
 
 export interface ConnectorItem {
