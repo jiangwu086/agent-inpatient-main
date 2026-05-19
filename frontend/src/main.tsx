@@ -118,7 +118,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             defaultColor: '#3f3f46',
           },
           Select: {
-            multipleItemBg:          '#0f766e',
+            multipleItemBg:          '#ffffff',
             multipleItemBorderColor: '#0f766e',
             multipleSelectorBgDisabled: '#fafaf9',
           },
