@@ -571,7 +571,6 @@ function ReportsView({
             <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: counts.attention > 0 ? '#dc2626' : '#71717a' }}>
               {pendingTasks.length}
             </span>
-            <span style={{ fontSize: 11, color: '#a1a1aa', marginLeft: 4 }}>需要药师决策</span>
           </div>
         </div>
 
@@ -596,7 +595,6 @@ function ReportsView({
               AI 报告记录
             </span>
             <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#71717a' }}>{archivedReports.length}</span>
-            <span style={{ fontSize: 11, color: '#a1a1aa', marginLeft: 4 }}>历史输出，参考用</span>
           </div>
           <Space size={6}>
             <Tabs
@@ -705,9 +703,6 @@ function PendingTasksTable({ runs, runningRuns, onDecision, onClickCard }: {
               { value: 'normal', label: '正常' },
             ]}
           />
-          <span style={{ fontSize: 11, color: '#71717a' }}>
-            按风险 + 时间排序
-          </span>
         </Space>
         {selected.length > 0 ? (
           <Space size={4}>
