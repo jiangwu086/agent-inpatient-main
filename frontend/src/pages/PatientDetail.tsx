@@ -5,6 +5,7 @@ import {
   CheckCircleFilled, ExclamationCircleFilled, ClockCircleOutlined, AlertOutlined,
   ThunderboltFilled, FileTextOutlined, RightOutlined,
   CheckOutlined, RollbackOutlined, StopOutlined,
+  AppstoreOutlined, UnorderedListOutlined,
 } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useRef, useState, useMemo } from 'react';
@@ -57,8 +58,9 @@ export default function PatientDetail() {
     (a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime(),
   ), [patient.id]);
 
-  const [view, setView] = useState<'reports' | 'archive'>('reports');
+  const [view, setView] = useState<'reports' | 'archive'>('archive');
   const [statusTab, setStatusTab] = useState<'all' | 'attention' | 'pending' | 'success'>('all');
+  const [reportView, setReportView] = useState<'cards' | 'list'>('cards');
   const [expandedRun, setExpandedRun] = useState<number | null>(null);
 
   const archiveScrollRef = useRef<HTMLDivElement>(null);
@@ -128,23 +130,45 @@ export default function PatientDetail() {
           </div>
         </Space>
         <Space size={6}>
-          <Segmented
-            size="small"
-            value={view}
-            onChange={(v) => setView(v as any)}
-            options={[
-              { label: <span><FileTextOutlined /> AI 报告 ({counts.all})</span>, value: 'reports' },
-              { label: <span>患者档案</span>, value: 'archive' },
-            ]}
-          />
+          <div style={{
+            display: 'inline-flex', padding: 3, borderRadius: 8,
+            background: '#f1f5f9', gap: 2,
+          }}>
+            {(['archive', 'reports'] as const).map((v) => {
+              const active = view === v;
+              const isReports = v === 'reports';
+              return (
+                <button
+                  key={v}
+                  onClick={() => setView(v)}
+                  style={{
+                    padding: '6px 16px', borderRadius: 6, border: 'none', cursor: 'pointer',
+                    fontSize: 13, fontWeight: active ? 600 : 500,
+                    background: active ? '#ffffff' : 'transparent',
+                    color: active ? '#0f172a' : '#71717a',
+                    boxShadow: active ? '0 1px 2px rgba(15,23,42,0.06), 0 0 0 1px rgba(15,23,42,0.04)' : 'none',
+                    display: 'inline-flex', alignItems: 'center', gap: 6,
+                    transition: 'all 120ms',
+                  }}
+                >
+                  {isReports
+                    ? <><FileTextOutlined style={{ fontSize: 13 }} /> AI 报告 <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: counts.attention > 0 && !active ? '#dc2626' : (active ? '#2563eb' : '#a1a1aa') }}>{counts.all}</span></>
+                    : <>患者档案</>}
+                </button>
+              );
+            })}
+          </div>
           <Button size="small" icon={<DownloadOutlined />}>导出</Button>
         </Space>
       </div>
 
-      {/* ─── Body: 双栏 ─── */}
+      {/* ─── Body: 主区 + 右侧栏 ─── */}
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden', background: '#f8fafc' }}>
-        {/* 左主区 */}
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        {/* 左主区（含 ToC absolute 浮岛）*/}
+        <div style={{
+          flex: 1, minWidth: 0, position: 'relative', overflow: 'hidden',
+          display: 'flex', flexDirection: 'column',
+        }}>
           {view === 'reports' ? (
             <ReportsView
               runs={filteredRuns}
@@ -153,16 +177,17 @@ export default function PatientDetail() {
               setStatusTab={setStatusTab}
               expandedRun={expandedRun}
               setExpandedRun={setExpandedRun}
+              viewMode={reportView}
+              setViewMode={setReportView}
+              navigate={navigate}
             />
           ) : (
-            <ArchiveView patient={patient} scrollRef={archiveScrollRef} />
+            <>
+              <ArchiveView patient={patient} scrollRef={archiveScrollRef} />
+              <SectionNav sections={archiveSections} scrollRef={archiveScrollRef} activeId={activeArchive} />
+            </>
           )}
         </div>
-
-        {/* ToC（仅档案视图）*/}
-        {view === 'archive' && (
-          <SectionNav sections={archiveSections} scrollRef={archiveScrollRef} activeId={activeArchive} />
-        )}
 
         {/* 右侧栏：可执行智能体 + 档案摘要 */}
         <SidePanel
@@ -176,18 +201,23 @@ export default function PatientDetail() {
 }
 
 /* ─── 左主区：AI 报告时间轴 ─── */
-function ReportsView({ runs, counts, statusTab, setStatusTab, expandedRun, setExpandedRun }: {
+function ReportsView({
+  runs, counts, statusTab, setStatusTab,
+  expandedRun, setExpandedRun, viewMode, setViewMode, navigate,
+}: {
   runs: PatientAgentRun[];
   counts: { all: number; attention: number; pending: number; success: number };
   statusTab: string; setStatusTab: (v: any) => void;
-  expandedRun: number | null;
-  setExpandedRun: (v: number | null) => void;
+  expandedRun: number | null; setExpandedRun: (v: number | null) => void;
+  viewMode: 'cards' | 'list'; setViewMode: (v: 'cards' | 'list') => void;
+  navigate: any;
 }) {
   return (
     <>
       <div style={{
         padding: '10px 16px 0', flexShrink: 0,
         background: '#f8fafc',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
       }}>
         <Tabs
           size="small"
@@ -201,6 +231,15 @@ function ReportsView({ runs, counts, statusTab, setStatusTab, expandedRun, setEx
             { key: 'success',   label: <span>已确认 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{counts.success}</span></span> },
           ]}
         />
+        <Segmented
+          size="small"
+          value={viewMode}
+          onChange={(v) => setViewMode(v as any)}
+          options={[
+            { value: 'cards', icon: <AppstoreOutlined /> },
+            { value: 'list',  icon: <UnorderedListOutlined /> },
+          ]}
+        />
       </div>
       <div style={{ flex: 1, overflowY: 'auto', padding: '8px 16px 16px', scrollbarGutter: 'stable' }}>
         {runs.length === 0 ? (
@@ -208,7 +247,7 @@ function ReportsView({ runs, counts, statusTab, setStatusTab, expandedRun, setEx
             <FileTextOutlined style={{ fontSize: 28, color: '#d4d4d8', marginBottom: 10 }} />
             <div style={{ fontSize: 13 }}>暂无报告</div>
           </div>
-        ) : (
+        ) : viewMode === 'cards' ? (
           runs.map((r) => (
             <ReportCard
               key={r.id}
@@ -217,9 +256,59 @@ function ReportsView({ runs, counts, statusTab, setStatusTab, expandedRun, setEx
               onToggle={() => setExpandedRun(expandedRun === r.id ? null : r.id)}
             />
           ))
+        ) : (
+          <ReportListTable runs={runs} navigate={navigate} />
         )}
       </div>
     </>
+  );
+}
+
+function ReportListTable({ runs, navigate }: { runs: PatientAgentRun[]; navigate: any }) {
+  return (
+    <div style={{ background: '#ffffff', borderRadius: 8, boxShadow: '0 0 0 1px rgba(15,23,42,0.04)', overflow: 'hidden' }}>
+      <table className="his-table">
+        <thead>
+          <tr>
+            <th style={{ width: 80 }}>状态</th>
+            <th style={{ width: 60 }}>风险</th>
+            <th>标题</th>
+            <th style={{ width: 140 }}>智能体</th>
+            <th style={{ width: 100 }}>时间</th>
+            <th style={{ width: 90 }}>审核人</th>
+            <th style={{ width: 60, textAlign: 'right' }}>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          {runs.map((r) => {
+            const sc = statusConf[r.status];
+            return (
+              <tr key={r.id} style={{ cursor: 'pointer' }}>
+                <td>
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4, color: sc.color, fontSize: 11 }}>
+                    {sc.icon}<span>{sc.label}</span>
+                  </span>
+                </td>
+                <td><RiskBadge level={r.riskLevel} /></td>
+                <td>
+                  <div style={{ fontWeight: 500, color: '#0f172a' }}>{r.title}</div>
+                  <div style={{ fontSize: 10, color: '#71717a', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 400 }}>{r.summary}</div>
+                </td>
+                <td>
+                  <div style={{ fontSize: 12 }}>{r.agentName}</div>
+                  <div style={{ fontSize: 10, color: '#a1a1aa' }}>{r.agentCategory}</div>
+                </td>
+                <td className="mono" style={{ color: '#71717a' }}>{fmtDate(r.recordedAt)}</td>
+                <td style={{ color: r.reviewerName ? '#15803d' : '#cbd5e1' }}>{r.reviewerName ?? '—'}</td>
+                <td style={{ textAlign: 'right' }}>
+                  <a onClick={() => navigate(r.title.includes('万古霉素') ? '/prescription-review/5001' : '#')} style={{ color: '#2563eb' }}>查看</a>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
