@@ -21,21 +21,88 @@ export interface Department {
 }
 
 export interface Patient {
+  // 病案首页 / 人口学
   id: number;
-  mrn: string;
+  mrn: string;                       // 病案号
+  hzNo?: string;                     // 住院号（HZ-）
   name: string;
   gender: Gender;
   age: number;
+  ageUnit?: 'year' | 'month';
+  birthDate?: string;
+  phone?: string;
+  emergencyContact?: { name: string; relation: string; phone: string };
+  insuranceType?: string;            // 医保类型
+  admissionRoute?: string;           // 入院途径
+
+  // 入院信息
   bedNo: string;
   deptName: string;
-  admittedAt: string;          // ISO
+  attendingPhysician?: string;
+  resident?: string;                 // 住院医师
+  admittedAt: string;
+  expectedDischargeAt?: string;
   lengthOfStayDays: number;
-  primaryDiagnosis: string;
-  attendingPhysician?: string;  // 主治医生
+
+  // 入院 vital signs
+  vitals?: {
+    heightCm?: number;
+    weightKg?: number;
+    bmi?: number;
+    t?: number;     // 体温 °C
+    p?: number;     // 脉搏 次/分
+    r?: number;     // 呼吸 次/分
+    bpSys?: number; // 收缩压 mmHg
+    bpDia?: number; // 舒张压 mmHg
+    spo2?: number;  // 血氧 %
+  };
+
+  // 病史
+  chiefComplaint?: string;           // 主诉
+  presentIllness?: string;            // 现病史
+  pastHistory?: string[];             // 既往史
+  surgicalHistory?: string[];         // 手术外伤史
+  bloodTransfusion?: string;          // 输血史
+  familyHistory?: string;             // 家族史
+  socialHistory?: { smoking?: string; drinking?: string; occupation?: string; birthPlace?: string };
+  marriageHistory?: string;           // 婚育/月经史
+
+  // 过敏
+  allergyDetails?: { substance: string; reaction?: string; severity?: 'mild' | 'moderate' | 'severe' }[];
+
+  // 诊断
+  admissionDiagnoses?: PatientDiagnosis[];
+  dischargeDiagnoses?: PatientDiagnosis[];
+  currentDiagnoses?: PatientDiagnosis[];
+
+  // 用药（结构化）
+  medications?: PatientMedication[];
+
+  // 实验室（多时点多面板）
+  labResults?: LabPanel[];
+
+  // 微生物
+  microbiology?: MicrobiologyResult[];
+
+  // 影像
+  imagings?: Imaging[];
+
+  // 病程记录
+  progressNotes?: ProgressNote[];
+
+  // 手术记录
+  surgeries?: Surgery[];
+
+  // 出入量
+  intakeOutput?: { date: string; intake: number; output: number; urine?: number; crrt?: number }[];
+
+  // AI 评估
   riskLevel: RiskLevel;
   aiAlerts: number;
   tags: string[];
-  // 详情字段
+
+  // 兼容旧字段
+  primaryDiagnosis: string;
   heightCm?: number;
   weightKg?: number;
   bmi?: number;
@@ -44,7 +111,80 @@ export interface Patient {
   pastConditions?: string[];
   currentMedications?: Medication[];
   observations?: Observation[];
-  chiefComplaint?: string;
+}
+
+export interface PatientDiagnosis {
+  code?: string;     // ICD-10
+  name: string;
+  primary?: boolean;
+  addedAt?: string;
+}
+
+export interface PatientMedication {
+  id?: number;
+  drug: string;
+  spec?: string;           // 规格
+  dose: string;            // 单次剂量
+  freq: string;            // 频次
+  route: string;           // 途径
+  startedAt: string;
+  stoppedAt?: string;
+  type: 'long_term' | 'temp';
+  prescriber: string;
+  purpose?: string;
+  isAntibiotic?: boolean;
+  isAnticoagulant?: boolean;
+  isHighRisk?: boolean;
+  aiFlag?: RiskLevel;
+  aiNote?: string;
+}
+
+export interface LabPanel {
+  panel: string;
+  measuredAt: string;
+  sampleType?: string;
+  items: LabItem[];
+}
+
+export interface LabItem {
+  name: string;
+  shortName?: string;
+  value: number | string;
+  unit: string;
+  refLow?: number;
+  refHigh?: number;
+  flag?: 'high' | 'low' | 'critical' | 'normal';
+}
+
+export interface MicrobiologyResult {
+  sample: string;          // 样本类型
+  collectedAt: string;
+  method?: string;          // 培养 / mNGS / 涂片
+  result: string;
+  sensitivity?: { drug: string; result: 'S' | 'I' | 'R' }[];
+}
+
+export interface Imaging {
+  type: string;             // CT / MRI / X-ray / 超声 / ECG
+  site: string;             // 部位
+  examinedAt: string;
+  finding: string;
+  conclusion: string;
+}
+
+export interface ProgressNote {
+  date: string;
+  type?: '首次病程' | '日常病程' | '会诊记录' | '上级查房' | '抢救记录';
+  note: string;
+  by: string;
+}
+
+export interface Surgery {
+  name: string;
+  performedAt: string;
+  surgeon: string;
+  anesthesia?: string;
+  findings?: string;
 }
 
 export interface Medication {

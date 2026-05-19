@@ -10,6 +10,7 @@ import {
   SearchOutlined,
 } from '@ant-design/icons';
 import { todoTasks, currentUser } from '@/mock';
+import { detailedPatient } from '@/mock/patient-detail';
 import { RiskBadge } from '@/components/ui';
 import { useCurrentRole } from '@/stores/role';
 
@@ -305,53 +306,234 @@ export default function Dashboard() {
 
               {/* 单据 Body —— 浅蓝灰底 + section box */}
               <div style={{ flex: 1, overflowY: 'auto', background: '#f8fafc', padding: 10 }}>
-                {/* 基本信息 - 4 列 grid */}
-                <HisBox title="患者基本信息 & 本次入院情况">
+                {/* ─── 病案首页 ─── */}
+                <HisBox title="病案首页 / 入院信息">
                   <HisGrid items={[
-                    { k: '姓名',         v: selected.patientName, bold: true },
-                    { k: '性别 / 年龄',  v: '男 / 68岁' },
-                    { k: '住院号',       v: selected.patientMrn },
-                    { k: '床位号',       v: selected.bedNo },
-                    { k: '科室',         v: selected.deptName },
-                    { k: '主管医师',     v: `${selected.attendingPhysician}（主治医师）` },
-                    { k: '主要诊断',     v: selected.primaryDiagnosis, danger: true, bold: true },
-                    { k: '入院日期',     v: '2026-05-15 · D3' },
-                    { k: '风险评估',     v: '高危 · 入院评估已完成', danger: true, bold: true, span: 2 },
+                    { k: '姓名',     v: `${detailedPatient.name} (${detailedPatient.gender === 'male' ? '男' : '女'})`, bold: true },
+                    { k: '年龄',     v: `${detailedPatient.age} 岁`        },
+                    { k: '病案号',   v: detailedPatient.mrn               },
+                    { k: '住院号',   v: detailedPatient.hzNo ?? '—'        },
+                    { k: '床位',     v: detailedPatient.bedNo              },
+                    { k: '科室',     v: detailedPatient.deptName           },
+                    { k: '主治',     v: detailedPatient.attendingPhysician ?? '—' },
+                    { k: '住院医师', v: detailedPatient.resident ?? '—'    },
+                    { k: '入院日期', v: new Date(detailedPatient.admittedAt).toLocaleDateString('zh-CN') + ` · D${detailedPatient.lengthOfStayDays}` },
+                    { k: '入院途径', v: detailedPatient.admissionRoute ?? '—' },
+                    { k: '医保',     v: detailedPatient.insuranceType ?? '—' },
+                    { k: '紧急联系', v: detailedPatient.emergencyContact ? `${detailedPatient.emergencyContact.name} (${detailedPatient.emergencyContact.relation}) ${detailedPatient.emergencyContact.phone}` : '—', span: 2 },
                   ]} />
                 </HisBox>
 
-                {/* 实验室关键值 - 表格 */}
-                <HisBox title="过敏史 & 实验室关键值">
+                {/* ─── 入院体征 ─── */}
+                {detailedPatient.vitals && (
+                  <HisBox title="入院体征">
+                    <HisGrid cols={3} items={[
+                      { k: '体温 T',  v: `${detailedPatient.vitals.t} °C`, danger: (detailedPatient.vitals.t ?? 0) > 37.3 },
+                      { k: '脉搏 P',  v: `${detailedPatient.vitals.p} bpm` },
+                      { k: '呼吸 R',  v: `${detailedPatient.vitals.r} /min` },
+                      { k: '血压 BP', v: `${detailedPatient.vitals.bpSys}/${detailedPatient.vitals.bpDia} mmHg`, warn: (detailedPatient.vitals.bpSys ?? 0) > 140 },
+                      { k: '血氧',    v: `${detailedPatient.vitals.spo2}%`, danger: (detailedPatient.vitals.spo2 ?? 100) < 92 },
+                      { k: 'BMI',     v: `${detailedPatient.vitals.bmi} (${detailedPatient.vitals.heightCm}cm/${detailedPatient.vitals.weightKg}kg)` },
+                    ]} />
+                  </HisBox>
+                )}
+
+                {/* ─── 病史 ─── */}
+                <HisBox title="病史">
+                  <div style={{ padding: '6px 14px 10px', fontSize: 12, lineHeight: 1.75 }}>
+                    <BlockLine k="主诉"     v={detailedPatient.chiefComplaint} />
+                    <BlockLine k="现病史"   v={detailedPatient.presentIllness} />
+                    <BlockLine k="既往史"   v={(detailedPatient.pastHistory ?? []).join('；')} />
+                    <BlockLine k="手术外伤" v={(detailedPatient.surgicalHistory ?? []).join('；')} />
+                    <BlockLine k="输血史"   v={detailedPatient.bloodTransfusion} />
+                    <BlockLine k="家族史"   v={detailedPatient.familyHistory} />
+                    <BlockLine k="个人史"   v={`${detailedPatient.socialHistory?.smoking ?? ''}；${detailedPatient.socialHistory?.drinking ?? ''}；${detailedPatient.socialHistory?.occupation ?? ''}`} />
+                    <BlockLine k="婚育史"   v={detailedPatient.marriageHistory} />
+                  </div>
+                </HisBox>
+
+                {/* ─── 过敏史 ─── */}
+                <HisBox title="过敏史" danger>
+                  <div style={{ padding: '6px 14px 10px' }}>
+                    {(detailedPatient.allergyDetails ?? []).map((a, i) => (
+                      <div key={i} style={{ fontSize: 12, color: '#dc2626', marginBottom: 4 }}>
+                        <strong>{a.substance}</strong>
+                        <span style={{ color: '#71717a', marginLeft: 8 }}>反应 {a.reaction ?? '—'} · 严重度 {a.severity === 'severe' ? '重' : a.severity === 'moderate' ? '中' : '轻'}</span>
+                      </div>
+                    ))}
+                  </div>
+                </HisBox>
+
+                {/* ─── 诊断 ─── */}
+                <HisBox title="当前诊断">
                   <table className="his-table">
-                    <thead>
-                      <tr>
-                        <th style={{ width: 100 }}>项目</th>
-                        <th style={{ width: 140 }}>当前值</th>
-                        <th style={{ width: 100 }}>参考范围</th>
-                        <th>评估</th>
-                      </tr>
-                    </thead>
+                    <thead><tr><th style={{ width: 40 }}>#</th><th style={{ width: 100 }}>ICD-10</th><th>诊断名称</th><th style={{ width: 60 }}>主诊</th></tr></thead>
                     <tbody>
-                      <tr><td>药物过敏</td>          <td className="danger">青霉素</td>            <td>—</td>               <td className="danger">皮疹·重要警示</td></tr>
-                      <tr><td>eGFR</td>              <td className="danger mono">28 mL/min ↓↓</td><td className="mono">≥ 60</td><td className="danger">CKD 3b · 显著降低</td></tr>
-                      <tr><td>ALT</td>               <td className="mono">42 U/L</td>             <td className="mono">≤ 40</td><td className="warn">轻度升高</td></tr>
-                      <tr><td>血钾 K+</td>           <td className="mono">4.2 mmol/L</td>         <td className="mono">3.5-5.5</td><td className="ok">正常</td></tr>
-                      <tr><td>同期肾毒性药</td>      <td className="warn">呋塞米 20mg bid</td>    <td>—</td>                <td className="warn">肾毒性叠加</td></tr>
+                      {(detailedPatient.currentDiagnoses ?? []).map((d, i) => (
+                        <tr key={i}>
+                          <td style={{ textAlign: 'center', color: '#71717a' }}>{i + 1}</td>
+                          <td className="mono">{d.code ?? '—'}</td>
+                          <td className={d.primary ? 'danger' : ''}><strong>{d.name}</strong></td>
+                          <td style={{ textAlign: 'center' }}>{d.primary ? '✓' : ''}</td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 </HisBox>
 
-                {/* 本次医嘱 - grid */}
-                <HisBox title="本次医嘱">
-                  <HisGrid items={[
-                    { k: '药品名称',  v: '万古霉素', bold: true },
-                    { k: '剂量频次',  v: '1g q12h' },
-                    { k: '给药途径',  v: '静脉滴注' },
-                    { k: '医嘱类型',  v: '长期医嘱' },
-                    { k: '开方医师',  v: selected.attendingPhysician },
-                    { k: '开方时间',  v: new Date(selected.createdAt).toLocaleString('zh-CN') },
-                  ]} cols={2} />
+                {/* ─── 在用医嘱 ─── */}
+                <HisBox title={`当前医嘱（长期 ${(detailedPatient.medications ?? []).filter((m) => m.type === 'long_term' && !m.stoppedAt).length}）`}>
+                  <table className="his-table">
+                    <thead>
+                      <tr>
+                        <th style={{ width: 110 }}>药品</th><th style={{ width: 60 }}>剂量</th>
+                        <th style={{ width: 50 }}>频次</th><th style={{ width: 60 }}>途径</th>
+                        <th style={{ width: 80 }}>起始</th><th>目的</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(detailedPatient.medications ?? []).filter((m) => !m.stoppedAt).map((m, i) => (
+                        <tr key={i}>
+                          <td className={m.isHighRisk ? 'danger' : ''}>
+                            <strong>{m.drug}</strong>
+                            {m.aiFlag === 'high' && <span style={{ fontSize: 9, color: '#dc2626', marginLeft: 4 }}>● AI</span>}
+                          </td>
+                          <td className="mono">{m.dose}</td>
+                          <td className="mono">{m.freq}</td>
+                          <td className="mono">{m.route}</td>
+                          <td className="mono">{new Date(m.startedAt).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })}</td>
+                          <td style={{ color: '#71717a' }}>{m.purpose ?? '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 </HisBox>
+
+                {/* ─── 实验室结果（按面板分组）─── */}
+                {(detailedPatient.labResults ?? []).map((panel, idx) => (
+                  <HisBox key={idx} title={`${panel.panel} · ${new Date(panel.measuredAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}${panel.sampleType ? ' · ' + panel.sampleType : ''}`}>
+                    <table className="his-table">
+                      <thead><tr><th style={{ width: 130 }}>项目</th><th style={{ width: 90 }}>简称</th><th style={{ width: 110 }}>结果</th><th style={{ width: 80 }}>单位</th><th>参考范围</th></tr></thead>
+                      <tbody>
+                        {panel.items.map((it, i) => (
+                          <tr key={i}>
+                            <td>{it.name}</td>
+                            <td className="mono" style={{ color: '#71717a' }}>{it.shortName ?? '—'}</td>
+                            <td className={
+                              it.flag === 'critical' ? 'danger mono' :
+                              it.flag === 'high' ? 'warn mono' :
+                              it.flag === 'low' ? 'warn mono' : 'mono'
+                            }>
+                              <strong>{it.value}</strong>
+                              {it.flag === 'high' && ' ↑'}
+                              {it.flag === 'low' && ' ↓'}
+                              {it.flag === 'critical' && ' ↓↓'}
+                            </td>
+                            <td className="mono" style={{ color: '#71717a' }}>{it.unit}</td>
+                            <td className="mono" style={{ color: '#71717a' }}>
+                              {it.refLow != null && it.refHigh != null ? `${it.refLow}–${it.refHigh}` :
+                               it.refHigh != null ? `≤ ${it.refHigh}` :
+                               it.refLow != null ? `≥ ${it.refLow}` : '—'}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </HisBox>
+                ))}
+
+                {/* ─── 微生物 ─── */}
+                {(detailedPatient.microbiology ?? []).length > 0 && (
+                  <HisBox title="微生物 / 病原学">
+                    <table className="his-table">
+                      <thead><tr><th style={{ width: 140 }}>样本</th><th style={{ width: 80 }}>方法</th><th style={{ width: 90 }}>采集</th><th>结果</th></tr></thead>
+                      <tbody>
+                        {detailedPatient.microbiology!.map((m, i) => (
+                          <tr key={i}>
+                            <td><strong>{m.sample}</strong></td>
+                            <td>{m.method ?? '—'}</td>
+                            <td className="mono">{new Date(m.collectedAt).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })}</td>
+                            <td className={m.result.includes('阳性') || m.result.includes('检出') ? 'danger' : ''}>{m.result}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                    {(detailedPatient.microbiology?.[0]?.sensitivity ?? []).length > 0 && (
+                      <div style={{ padding: '4px 14px 10px' }}>
+                        <div style={{ fontSize: 10, color: '#71717a', marginBottom: 4 }}>BALF mNGS 药敏</div>
+                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                          {detailedPatient.microbiology![0].sensitivity!.map((s, i) => (
+                            <span key={i} style={{
+                              fontSize: 11, padding: '2px 8px', borderRadius: 4,
+                              background: s.result === 'S' ? '#dcfce7' : s.result === 'I' ? '#fef3c7' : '#fee2e2',
+                              color: s.result === 'S' ? '#15803d' : s.result === 'I' ? '#a16207' : '#991b1b',
+                              fontFamily: "'JetBrains Mono'",
+                            }}>
+                              {s.drug} <strong>{s.result}</strong>
+                            </span>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </HisBox>
+                )}
+
+                {/* ─── 影像 ─── */}
+                {(detailedPatient.imagings ?? []).length > 0 && (
+                  <HisBox title="影像 / 检查报告">
+                    {detailedPatient.imagings!.map((img, i) => (
+                      <div key={i} style={{ padding: '8px 14px', borderBottom: i < detailedPatient.imagings!.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                          <strong style={{ fontSize: 12 }}>{img.type} · {img.site}</strong>
+                          <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{new Date(img.examinedAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+                        </div>
+                        <div style={{ fontSize: 11, color: '#3f3f46', lineHeight: 1.6 }}>{img.finding}</div>
+                        <div style={{ fontSize: 11, color: '#0f172a', marginTop: 4 }}>
+                          <span style={{ color: '#71717a' }}>结论　</span><strong>{img.conclusion}</strong>
+                        </div>
+                      </div>
+                    ))}
+                  </HisBox>
+                )}
+
+                {/* ─── 病程记录 ─── */}
+                {(detailedPatient.progressNotes ?? []).length > 0 && (
+                  <HisBox title="病程记录">
+                    {detailedPatient.progressNotes!.map((n, i) => (
+                      <div key={i} style={{ padding: '8px 14px', borderBottom: i < detailedPatient.progressNotes!.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+                          <span style={{ fontSize: 12, fontWeight: 600 }}>{n.date} · <span style={{ color: '#2563eb', fontWeight: 500 }}>{n.type}</span></span>
+                          <span style={{ fontSize: 11, color: '#71717a' }}>{n.by}</span>
+                        </div>
+                        <div style={{ fontSize: 11, color: '#3f3f46', lineHeight: 1.65 }}>{n.note}</div>
+                      </div>
+                    ))}
+                  </HisBox>
+                )}
+
+                {/* ─── 出入量 ─── */}
+                {(detailedPatient.intakeOutput ?? []).length > 0 && (
+                  <HisBox title="近期出入量">
+                    <table className="his-table">
+                      <thead><tr><th style={{ width: 90 }}>日期</th><th>入量</th><th>出量</th><th>尿量</th><th>CRRT</th><th>平衡</th></tr></thead>
+                      <tbody>
+                        {detailedPatient.intakeOutput!.map((io, i) => {
+                          const bal = io.intake - io.output;
+                          return (
+                            <tr key={i}>
+                              <td className="mono">{io.date}</td>
+                              <td className="mono">{io.intake} mL</td>
+                              <td className="mono">{io.output} mL</td>
+                              <td className="mono">{io.urine ?? '—'} mL</td>
+                              <td className="mono">{io.crrt ? `${io.crrt} mL` : '—'}</td>
+                              <td className={`mono ${bal > 0 ? 'warn' : bal < -500 ? 'danger' : ''}`}>{bal > 0 ? '+' : ''}{bal} mL</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </HisBox>
+                )}
 
                 {/* AI 评估结论 */}
                 <HisBox title="AI 评估结论" danger>
@@ -473,6 +655,17 @@ function HisBox({ title, children, danger }: { title: string; children: React.Re
         {title}
       </div>
       {children}
+    </div>
+  );
+}
+
+/* 病史长文本行 —— 标签 + 多行 wrap */
+function BlockLine({ k, v }: { k: string; v?: string | null }) {
+  if (!v || v.trim() === '；；' || v.trim() === '') return null;
+  return (
+    <div style={{ display: 'flex', gap: 10, marginBottom: 6 }}>
+      <span style={{ width: 64, flexShrink: 0, color: '#71717a', fontSize: 11, paddingTop: 1 }}>{k}</span>
+      <span style={{ flex: 1, color: '#0f172a' }}>{v}</span>
     </div>
   );
 }
