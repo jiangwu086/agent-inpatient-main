@@ -467,15 +467,18 @@ export default function PatientDetail() {
               )}
             </div>
             {drawerRun.status === 'done' && (
-              <Button
-                type="primary"
-                style={{ marginTop: 14 }}
-                block
-                icon={<FileTextOutlined />}
-                onClick={() => { setDrawerRunId(null); setModalRunId(drawerRun.id); }}
-              >
-                查看完整报告
-              </Button>
+              <>
+                <DocFileCard run={drawerRun} />
+                <Button
+                  type="primary"
+                  style={{ marginTop: 10 }}
+                  block
+                  icon={<FileTextOutlined />}
+                  onClick={() => { setDrawerRunId(null); setModalRunId(drawerRun.id); }}
+                >
+                  查看完整报告
+                </Button>
+              </>
             )}
           </div>
         )}
@@ -693,9 +696,8 @@ function ReportCard({ run, running, expanded, onClick }: {
           )}
           <div style={{
             fontSize: 12, color: '#3f3f46', lineHeight: 1.55, marginBottom: 6,
-            fontFamily: isRunning ? "'JetBrains Mono'" : undefined,
           }}>
-            {isRunning && running ? (running.output.split('\n').slice(-2).join(' · ') || '初始化中…') : run.summary}
+            {isRunning ? `${run.agentName} 正在生成报告…点击查看进度` : run.summary}
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11, color: '#71717a' }}>
             <Space size={4}>
@@ -1235,6 +1237,52 @@ function AllAgentsDrawer({ patientId, onClose, onStartBatch }: {
           </Button>
         </div>
       )}
+    </div>
+  );
+}
+
+/* 完成后的 Word 文档下载卡片 */
+function DocFileCard({ run }: { run: RunningRun }) {
+  const dateStr = new Date(run.startedAt).toISOString().slice(0, 10).replace(/-/g, '');
+  const filename = `${run.title ?? run.agentName}_${dateStr}.docx`;
+  const sizeKb = Math.max(8, Math.round(run.fullOutput.length / 80));
+
+  const handleDownload = () => {
+    const blob = new Blob([run.fullOutput], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  return (
+    <div style={{
+      marginTop: 14,
+      display: 'flex', alignItems: 'center', gap: 12,
+      padding: '12px 14px',
+      background: '#f0f9ff',
+      border: '1px solid #bae6fd', borderRadius: 8,
+    }}>
+      <div style={{
+        width: 40, height: 40, borderRadius: 6, flexShrink: 0,
+        background: 'linear-gradient(135deg, #2563eb, #1e40af)',
+        display: 'flex', alignItems: 'center', justifyContent: 'center',
+        color: '#ffffff', fontWeight: 700, fontSize: 14,
+        fontFamily: "'JetBrains Mono'", letterSpacing: '-0.04em',
+        boxShadow: '0 2px 6px rgba(37,99,235,0.25)',
+      }}>W</div>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ fontSize: 13, fontWeight: 600, color: '#0f172a', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+          {filename}
+        </div>
+        <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>
+          Word 文档 · {sizeKb} KB · {fmtDate(run.startedAt)} 生成
+        </div>
+      </div>
+      <Tooltip title="下载到本地">
+        <Button size="small" icon={<DownloadOutlined />} onClick={handleDownload}>下载</Button>
+      </Tooltip>
     </div>
   );
 }
