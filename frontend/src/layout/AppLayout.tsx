@@ -11,7 +11,10 @@ export function AppLayout() {
 
   return (
     <Layout style={{ minHeight: '100vh' }}>
-      <AppHeader />
+      {/* sticky header */}
+      <div style={{ position: 'sticky', top: 0, zIndex: 100 }}>
+        <AppHeader />
+      </div>
       <Layout>
         <Sider
           collapsible
