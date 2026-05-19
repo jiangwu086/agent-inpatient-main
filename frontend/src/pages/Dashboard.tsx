@@ -339,9 +339,9 @@ export default function Dashboard() {
                 )}
               </div>
 
-              {/* 报告 Body —— HIS 风：区块标题 + 标签值表格 */}
-              <div style={{ flex: 1, overflowY: 'auto', background: '#ffffff' }}>
-                <HisSection title="基本信息">
+              {/* 报告 Body —— 一份连续的审方单 */}
+              <div style={{ flex: 1, overflowY: 'auto', background: '#ffffff', padding: '10px 16px' }}>
+                <HisSection title="基本信息" first>
                   <HisRow k="姓名 / 性别 / 年龄" v={`${selected.patientName} · 男 · 68`} />
                   <HisRow k="病案号 / 床位"      v={`${selected.patientMrn} · ${selected.bedNo}`} mono />
                   <HisRow k="科室"               v={selected.deptName} />
@@ -442,22 +442,17 @@ export default function Dashboard() {
   );
 }
 
-/* HIS 风：区块标题条 */
-function HisSection({ title, children }: { title: string; children: React.ReactNode }) {
+/* 单据小标题 - 纯文字，没有底色块 */
+function HisSection({ title, children, first }: { title: string; children: React.ReactNode; first?: boolean }) {
   return (
-    <div>
+    <div style={{ paddingTop: first ? 0 : 10, marginTop: first ? 0 : 8, borderTop: first ? 'none' : '1px solid rgba(9,9,11,0.06)' }}>
       <div style={{
-        padding: '4px 14px',
-        background: '#f4f4f5',
-        borderBottom: '1px solid rgba(9,9,11,0.08)',
-        borderTop: '1px solid rgba(9,9,11,0.08)',
-        fontSize: 12, fontWeight: 600, color: '#3f3f46',
-        letterSpacing: '0.02em',
-        borderLeft: '2px solid #0f766e',
+        fontSize: 11, fontWeight: 600, color: '#71717a',
+        letterSpacing: '0.04em', marginBottom: 4,
       }}>
         {title}
       </div>
-      <div style={{ padding: '6px 14px' }}>{children}</div>
+      {children}
     </div>
   );
 }
