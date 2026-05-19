@@ -33,6 +33,27 @@ const typeConf: Record<TaskType, { label: string; color: string }> = {
   report_review:        { label: '审报告',   color: '#0369a1' },
 };
 
+// 匹配模式（药师 ↔ 患者）的视觉编码
+const originConf: Record<string, { kind: string; color: string; bg: string }> = {
+  ward:           { kind: '病区',     color: '#2563eb', bg: 'rgba(37,99,235,0.10)' },
+  dept:           { kind: '科室',     color: '#2563eb', bg: 'rgba(37,99,235,0.10)' },
+  physician:      { kind: '医师组',   color: '#16a34a', bg: 'rgba(22,163,74,0.10)' },
+  cohort:         { kind: '群组',     color: '#7c3aed', bg: 'rgba(124,58,237,0.10)' },
+  drug_specialty: { kind: '药品专管', color: '#d97706', bg: 'rgba(217,119,6,0.10)' },
+  dispatch:       { kind: '派单',     color: '#dc2626', bg: 'rgba(220,38,38,0.10)' },
+};
+
+// 当前药师的所有归属（mock，未来从后端读）
+const myMemberships = [
+  { type: 'ward',           label: '分管 RICU',          count: 12 },
+  { type: 'dept',           label: '分管心血管内科',     count: 8  },
+  { type: 'drug_specialty', label: '抗菌药特殊级专管',   count: 24 },
+  { type: 'cohort',         label: 'eGFR<60 + 抗菌药',  count: 8 },
+  { type: 'cohort',         label: '心衰高危群组',        count: 5 },
+  { type: 'physician',      label: '跟随刘大夫医疗组',     count: '—' },
+  { type: 'dispatch',       label: '临时派单',             count: 3 },
+] as const;
+
 const buckets = [
   { key: 'all',       label: '全部',     icon: <ThunderboltFilled />,   types: null as TaskType[] | null },
   { key: 'review',    label: '审方',     icon: <MedicineBoxOutlined />, types: ['prescription_review'] as TaskType[] },
@@ -89,9 +110,10 @@ export default function Dashboard() {
   // 角色变化时重置默认 bucket / filter
   const [bucketKey, setBucketKey] = useState(role.defaultBucket);
   const [riskFilter, setRiskFilter] = useState<string[]>(role.defaultRiskFilter ?? []);
+  const [originFilter, setOriginFilter] = useState<string | null>(null);  // 归属来源过滤（单选）
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(todoTasks[0]?.id ?? null);
-  const [leftW, setLeftW] = useState(160);
+  const [leftW, setLeftW] = useState(180);
   const [centerW, setCenterW] = useState(280);
 
   // 右栏 ToC + Header auto-hide
@@ -144,6 +166,10 @@ export default function Dashboard() {
       .filter((t) => bucket.types == null || bucket.types.includes(t.type))
       .filter((t) => riskFilter.length === 0 || (t.riskLevel && riskFilter.includes(t.riskLevel)))
       .filter((t) => {
+        if (!originFilter) return true;
+        return (t.origins ?? []).some((o) => `${o.type}|${o.label}` === originFilter);
+      })
+      .filter((t) => {
         if (!search) return true;
         const s = search.toLowerCase();
         return t.title.toLowerCase().includes(s)
@@ -155,7 +181,7 @@ export default function Dashboard() {
         const sb = slaText(b.slaDueAt)?.mins ?? Infinity;
         return sa - sb;
       });
-  }, [bucketKey, riskFilter, search]);
+  }, [bucketKey, riskFilter, originFilter, search]);
 
   // 主任角色走 dashboard 模式（所有 hooks 之后才能 early return）
   if (role.layoutMode === 'dashboard') return <DirectorDashboard />;
@@ -207,6 +233,35 @@ export default function Dashboard() {
                 <span style={{ flex: 1 }}>{b.label}</span>
                 <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: count > 0 ? (active ? '#2563eb' : '#71717a') : '#cbd5e1' }}>
                   {count}
+                </span>
+              </button>
+            );
+          })}
+
+          {/* 我的归属 —— 点击 = 过滤中栏任务（toggle）*/}
+          <div style={{ padding: '14px 16px 6px', marginTop: 8, fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#a1a1aa' }}>
+            我的归属
+          </div>
+          {myMemberships.map((m) => {
+            const key = `${m.type}|${m.label}`;
+            const active = originFilter === key;
+            const c = originConf[m.type];
+            return (
+              <button key={key}
+                onClick={() => setOriginFilter(active ? null : key)}
+                style={{
+                  width: '100%', padding: '5px 16px',
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  background: active ? c.bg : 'transparent',
+                  border: 'none', borderLeft: active ? `2px solid ${c.color}` : '2px solid transparent',
+                  cursor: 'pointer', textAlign: 'left',
+                  fontSize: 12, color: active ? c.color : '#3f3f46', fontWeight: active ? 600 : 400,
+                  transition: 'all 120ms',
+                }}>
+                <span style={{ width: 5, height: 5, borderRadius: 3, background: c.color, flexShrink: 0 }} />
+                <span style={{ flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{m.label}</span>
+                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: active ? c.color : '#a1a1aa' }}>
+                  {m.count}
                 </span>
               </button>
             );
@@ -302,6 +357,23 @@ export default function Dashboard() {
                   <div style={{ fontSize: 11, color: '#3f3f46', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {t.title}
                   </div>
+                  {/* 溯源徽章：为什么这条任务是我的 */}
+                  {(t.origins ?? []).length > 0 && (
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 6 }}>
+                      {t.origins!.map((o, i) => (
+                        <Tooltip key={i} title={o.detail}>
+                          <span style={{
+                            fontSize: 10, padding: '1px 6px', borderRadius: 3,
+                            background: originConf[o.type]?.bg, color: originConf[o.type]?.color,
+                            display: 'inline-flex', alignItems: 'center', gap: 4, fontWeight: 500,
+                          }}>
+                            <span style={{ width: 4, height: 4, borderRadius: 2, background: originConf[o.type]?.color }} />
+                            {o.label}
+                          </span>
+                        </Tooltip>
+                      ))}
+                    </div>
+                  )}
                 </div>
               );
             })}
@@ -344,34 +416,51 @@ export default function Dashboard() {
               {/* 单据 Body + 右侧 ToC nav —— absolute 浮动不占栏 */}
               <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#f8fafc' }}>
                 <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 14px' }}>
-                {/* ─── 关系上下文条 ─── */}
+                {/* ─── 关系上下文条 —— 为什么这个患者是我的 + 医患链路 ─── */}
                 <div style={{
-                  background: 'linear-gradient(135deg, #eff6ff 0%, #fafafa 100%)',
-                  borderRadius: 10, marginBottom: 10, padding: '10px 14px',
+                  background: '#ffffff', borderRadius: 10, marginBottom: 10,
+                  padding: '12px 14px',
                   boxShadow: '0 0 0 1px rgba(15,23,42,0.04)',
-                  display: 'flex', alignItems: 'center', gap: 14, fontSize: 12, flexWrap: 'wrap',
                 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontSize: 10, color: '#71717a', letterSpacing: '0.04em' }}>任务来源</span>
-                    <span style={{ fontSize: 12, color: '#0f172a', fontWeight: 600 }}>HIS 抗菌药审方派单</span>
-                  </div>
-                  <span style={{ color: '#cbd5e1' }}>|</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontSize: 10, color: '#71717a', letterSpacing: '0.04em' }}>关联依据</span>
-                    <span style={{ fontSize: 12, color: '#0f172a' }}>分管病区 <strong>RICU</strong> + 抗菌药特殊使用级</span>
-                  </div>
-                  <span style={{ color: '#cbd5e1' }}>|</span>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <span style={{ fontSize: 10, color: '#71717a', letterSpacing: '0.04em' }}>主治医师</span>
-                    <span style={{ fontSize: 12, color: '#0f172a', fontWeight: 600 }}>{detailedPatient.attendingPhysician}</span>
-                    <span style={{ fontSize: 10, color: '#a1a1aa' }}>→</span>
-                    <span style={{ fontSize: 12, color: '#2563eb', fontWeight: 600 }}>张药师</span>
-                  </div>
-                  <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#71717a' }}>
-                    <span>数据完整度</span>
-                    <strong style={{ color: '#16a34a', fontFamily: "'JetBrains Mono'" }}>92%</strong>
-                    <span style={{ color: '#cbd5e1' }}>·</span>
-                    <span>缺 PACS 影像 1 张</span>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
+                    {/* 匹配规则列 */}
+                    <div style={{ flex: 1, minWidth: 280 }}>
+                      <div style={{ fontSize: 10, color: '#71717a', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 6 }}>
+                        为什么这个患者是你的
+                      </div>
+                      {(selected.origins ?? []).map((o, i) => {
+                        const c = originConf[o.type];
+                        return (
+                          <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 4, fontSize: 12 }}>
+                            <span style={{
+                              fontSize: 10, padding: '1px 6px', borderRadius: 3,
+                              background: c.bg, color: c.color, fontWeight: 600,
+                              flexShrink: 0, minWidth: 48, textAlign: 'center',
+                            }}>{c.kind}</span>
+                            <div style={{ flex: 1 }}>
+                              <strong style={{ color: '#09090b' }}>{o.label}</strong>
+                              {o.detail && <span style={{ color: '#71717a', marginLeft: 6 }}>{o.detail}</span>}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {/* 医患链路 */}
+                    <div style={{ minWidth: 200 }}>
+                      <div style={{ fontSize: 10, color: '#71717a', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 6 }}>
+                        医患链路
+                      </div>
+                      <div style={{ fontSize: 12, color: '#0f172a', lineHeight: 1.6 }}>
+                        <strong>{detailedPatient.attendingPhysician}</strong>
+                        <span style={{ color: '#71717a' }}> (主治) </span>
+                        <span style={{ color: '#a1a1aa', margin: '0 4px' }}>→</span>
+                        <strong style={{ color: '#2563eb' }}>{currentUser.displayName}</strong>
+                        <span style={{ color: '#71717a' }}> (审方)</span>
+                      </div>
+                      <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>
+                        住院医师 {detailedPatient.resident ?? '—'}
+                      </div>
+                    </div>
                   </div>
                 </div>
                 {/* ─── 病案首页 ─── */}

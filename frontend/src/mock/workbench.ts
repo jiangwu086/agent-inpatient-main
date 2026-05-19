@@ -74,6 +74,10 @@ export const todoTasks: TodoTask[] = [
     primaryDiagnosis: '急性 NSTEMI', attendingPhysician: '刘大夫',
     createdAt: '2026-05-19T09:32:00Z', slaDueAt: '2026-05-19T11:32:00Z',
     link: '/prescription-review/5001',
+    origins: [
+      { type: 'ward',           label: '分管 RICU',       detail: '你签约 RICU 病区，王某某住 RICU 02-15' },
+      { type: 'drug_specialty', label: '抗菌药特殊级专管', detail: '你是全院抗菌药特殊使用级专管药师，万古霉素属特殊级' },
+    ],
   },
   {
     id: 12002, type: 'prescription_review',
@@ -84,6 +88,10 @@ export const todoTasks: TodoTask[] = [
     primaryDiagnosis: '房颤 + 高血压', attendingPhysician: '王大夫',
     createdAt: '2026-05-19T09:08:00Z', slaDueAt: '2026-05-19T11:08:00Z',
     link: '/prescription-review/5002',
+    origins: [
+      { type: 'dept',   label: '分管心内科',  detail: '你分管心血管内科' },
+      { type: 'cohort', label: '抗凝药警示', detail: '订阅了"在用华法林 + 新增抗血小板药"动态群组' },
+    ],
   },
   {
     id: 12003, type: 'monitoring',
@@ -94,6 +102,9 @@ export const todoTasks: TodoTask[] = [
     primaryDiagnosis: '急性心衰', attendingPhysician: '陈大夫',
     createdAt: '2026-05-19T08:42:00Z',
     link: '/monitoring',
+    origins: [
+      { type: 'cohort', label: 'eGFR<60 + 抗菌药',  detail: '订阅了该动态群组，赵某某 eGFR=42、使用美罗培南命中' },
+    ],
   },
   {
     id: 12004, type: 'adr_followup',
@@ -104,6 +115,9 @@ export const todoTasks: TodoTask[] = [
     primaryDiagnosis: '不稳定心绞痛', attendingPhysician: '刘大夫',
     createdAt: '2026-05-18T16:20:00Z',
     link: '/adverse-events',
+    origins: [
+      { type: 'dispatch', label: 'ADR 24h 回访',  detail: '系统定时派单：昨日由你上报的 ADR，24h 后自动回访' },
+    ],
   },
   {
     id: 12005, type: 'discharge_education',
@@ -114,6 +128,10 @@ export const todoTasks: TodoTask[] = [
     primaryDiagnosis: '冠心病 PCI 术后', attendingPhysician: '李大夫',
     createdAt: '2026-05-19T08:00:00Z',
     link: '/discharge-education',
+    origins: [
+      { type: 'dept',     label: '分管心内科', detail: '你分管心血管内科' },
+      { type: 'dispatch', label: '出院前 24h', detail: '系统定时派单：HIS 出院申请单生成后 24h 触发' },
+    ],
   },
 ];
 

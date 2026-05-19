@@ -328,6 +328,14 @@ export interface ExecutionBatch {
 }
 
 // 待办任务（药师视角）
+export type TaskOriginType = 'ward' | 'dept' | 'physician' | 'cohort' | 'drug_specialty' | 'dispatch';
+
+export interface TaskOrigin {
+  type: TaskOriginType;
+  label: string;       // 短标签，显示在徽章上："分管 RICU"
+  detail?: string;     // 详情说明，鼠标悬停或上下文条展示
+}
+
 export interface TodoTask {
   id: number;
   type: 'prescription_review' | 'monitoring' | 'consultation' | 'mdt' |
@@ -348,6 +356,7 @@ export interface TodoTask {
   status?: 'pending' | 'in_progress' | 'completed' | 'dismissed';
   assignedTo?: string;
   link?: string;
+  origins?: TaskOrigin[];    // 为什么这个任务是我的（可能多个匹配规则同时命中）
 }
 
 // 患者维度的智能体执行记录
