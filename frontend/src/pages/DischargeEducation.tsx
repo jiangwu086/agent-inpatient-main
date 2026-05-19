@@ -34,7 +34,7 @@ function EduCard({ i }: { i: EducationItem }) {
   return (
     <Surface hoverable padding={14}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 10 }}>
-        <Avatar size={36} style={{ background: 'linear-gradient(135deg, #0f766e, #14b8a6)', fontSize: 14, fontWeight: 600 }}>{i.patient.charAt(0)}</Avatar>
+        <Avatar size={36} style={{ background: 'linear-gradient(135deg, #2563eb, #3b82f6)', fontSize: 14, fontWeight: 600 }}>{i.patient.charAt(0)}</Avatar>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
             <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#09090b' }}>{i.patient}</h3>
@@ -135,7 +135,7 @@ export default function DischargeEducation() {
           <Table dataSource={items} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
             columns={[
               { title: '患者', width: 180, render: (_, i: EducationItem) => (
-                <Space><Avatar size={26} style={{ background: 'linear-gradient(135deg, #0f766e, #14b8a6)', fontSize: 11, fontWeight: 600 }}>{i.patient.charAt(0)}</Avatar><div><div style={{ fontWeight: 500 }}>{i.patient}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{i.bed} · {i.age}岁</div></div></Space>
+                <Space><Avatar size={26} style={{ background: 'linear-gradient(135deg, #2563eb, #3b82f6)', fontSize: 11, fontWeight: 600 }}>{i.patient.charAt(0)}</Avatar><div><div style={{ fontWeight: 500 }}>{i.patient}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{i.bed} · {i.age}岁</div></div></Space>
               )},
               { title: '主诊', dataIndex: 'primaryDx' },
               { title: '出院日', dataIndex: 'dischargeDate', width: 110, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v}</span> },
@@ -143,7 +143,7 @@ export default function DischargeEducation() {
               { title: '语言级', dataIndex: 'languageLevel', width: 110, render: (v: any) => <StatusPill tone="neutral">{langLabel[v as keyof typeof langLabel].split('（')[0]}</StatusPill> },
               { title: '状态', dataIndex: 'status', width: 130, render: (s: any) => <StatusPill tone={statusConf[s as keyof typeof statusConf].tone} dot>{statusConf[s as keyof typeof statusConf].label}</StatusPill> },
               { title: '操作', width: 60, align: 'right' as const, render: () => (
-                <a style={{ color: '#0f766e' }}>查看</a>
+                <a style={{ color: '#2563eb' }}>查看</a>
               )},
             ]}
           />

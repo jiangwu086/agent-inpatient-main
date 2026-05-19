@@ -11,13 +11,13 @@ const { RangePicker } = DatePicker;
 
 const typeConf: Record<ReportItem['type'], { label: string; tone: any; color: string }> = {
   prescription_review_summary: { label: '审方汇总', tone: 'info',    color: '#2563eb' },
-  drug_evaluation:             { label: '药品评价', tone: 'accent',  color: '#0f766e' },
+  drug_evaluation:             { label: '药品评价', tone: 'accent',  color: '#2563eb' },
   adr_signal:                  { label: 'ADR 信号', tone: 'danger',  color: '#dc2626' },
   chronic_disease_followup:    { label: '慢病随访', tone: 'info',    color: '#2563eb' },
   mtm_plan:                    { label: 'MTM',     tone: 'success', color: '#16a34a' },
   discharge_education:         { label: '出院教育', tone: 'neutral', color: '#71717a' },
   special_review:              { label: '专项点评', tone: 'warning', color: '#d97706' },
-  pharmacy_consultation:       { label: '药学会诊', tone: 'accent',  color: '#0f766e' },
+  pharmacy_consultation:       { label: '药学会诊', tone: 'accent',  color: '#2563eb' },
 };
 
 const statusConf: Record<ReportItem['status'], { label: string; tone: any }> = {
@@ -178,7 +178,7 @@ export default function ReportList() {
           <Table dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
             onRow={(r) => ({ onClick: () => navigate(`/reports/${r.id}`), style: { cursor: 'pointer' } })}
             columns={[
-              { title: '编号', dataIndex: 'id', width: 100, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#0f766e' }}>RPT-{v}</code> },
+              { title: '编号', dataIndex: 'id', width: 100, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb' }}>RPT-{v}</code> },
               { title: '标题', render: (_, r: ReportItem) => <div><div style={{ fontWeight: 500 }}>{r.title}</div>{r.summary && <div style={{ fontSize: 11, color: '#71717a', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 500 }}>{r.summary}</div>}</div> },
               { title: '类型', dataIndex: 'type', width: 100, render: (t: ReportItem['type']) => <StatusPill tone={typeConf[t].tone}>{typeConf[t].label}</StatusPill> },
               { title: '智能体', dataIndex: 'agentName', width: 140 },
@@ -186,7 +186,7 @@ export default function ReportList() {
               { title: '创建人', dataIndex: 'creatorName', width: 80 },
               { title: '状态', dataIndex: 'status', width: 90, render: (s: ReportItem['status']) => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill> },
               { title: '时间', width: 110, render: (_, r: ReportItem) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmt(r.publishedAt ?? r.createdAt)}</span> },
-              { title: '操作', width: 60, align: 'right' as const, render: (_, r) => <a onClick={(e) => { e.stopPropagation(); navigate(`/reports/${r.id}`); }} style={{ color: '#0f766e' }}>查看</a> },
+              { title: '操作', width: 60, align: 'right' as const, render: (_, r) => <a onClick={(e) => { e.stopPropagation(); navigate(`/reports/${r.id}`); }} style={{ color: '#2563eb' }}>查看</a> },
             ]}
           />
         </Surface>

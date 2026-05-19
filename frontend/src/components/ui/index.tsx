@@ -113,7 +113,7 @@ const pillTones = {
   warning: { bg: '#fef3c7', fg: '#92400e', border: 'rgba(217,119,6,0.18)',  dot: '#d97706' },
   danger:  { bg: '#fee2e2', fg: '#991b1b', border: 'rgba(220,38,38,0.18)',  dot: '#dc2626' },
   info:    { bg: '#dbeafe', fg: '#1e40af', border: 'rgba(37,99,235,0.18)',  dot: '#2563eb' },
-  accent:  { bg: '#ccfbf1', fg: '#115e59', border: 'rgba(15,118,110,0.18)', dot: '#14b8a6' },
+  accent:  { bg: '#ccfbf1', fg: '#1e40af', border: 'rgba(37,99,235,0.18)', dot: '#3b82f6' },
 };
 
 export function StatusPill({ children, tone = 'neutral', dot }: {
@@ -244,9 +244,9 @@ export function FilterPills({
                   onChange(g.key, next);
                 }}
                 style={{
-                  border: active ? `1px solid ${o.color ?? '#0f766e'}` : '1px solid rgba(9,9,11,0.08)',
-                  background: active ? (o.color ? `${o.color}11` : '#f0fdfa') : '#ffffff',
-                  color: active ? (o.color ?? '#0f766e') : '#3f3f46',
+                  border: active ? `1px solid ${o.color ?? '#2563eb'}` : '1px solid rgba(9,9,11,0.08)',
+                  background: active ? (o.color ? `${o.color}11` : '#eff6ff') : '#ffffff',
+                  color: active ? (o.color ?? '#2563eb') : '#3f3f46',
                   padding: '3px 10px', borderRadius: 4, cursor: 'pointer',
                   fontWeight: 500, fontSize: 12, fontFamily: 'inherit',
                   transition: 'all 100ms cubic-bezier(0.2,0.8,0.2,1)',
@@ -257,7 +257,7 @@ export function FilterPills({
                 {o.count != null && (
                   <span style={{
                     fontFamily: "'JetBrains Mono'", fontSize: 11,
-                    color: active ? (o.color ?? '#0f766e') : '#a1a1aa',
+                    color: active ? (o.color ?? '#2563eb') : '#a1a1aa',
                     fontWeight: 600,
                   }}>{o.count}</span>
                 )}
@@ -283,7 +283,7 @@ export function ViewToggle({ value, onChange }: { value: 'cards' | 'list'; onCha
         title="卡片视图"
         style={{
           border: 0, padding: '5px 10px', cursor: 'pointer',
-          background: value === 'cards' ? '#0f766e' : 'transparent',
+          background: value === 'cards' ? '#2563eb' : 'transparent',
           color: value === 'cards' ? '#ffffff' : '#71717a',
           display: 'inline-flex', alignItems: 'center', gap: 6,
           fontSize: 12, fontWeight: 500, fontFamily: 'inherit',
@@ -299,7 +299,7 @@ export function ViewToggle({ value, onChange }: { value: 'cards' | 'list'; onCha
         title="列表视图"
         style={{
           border: 0, padding: '5px 10px', cursor: 'pointer',
-          background: value === 'list' ? '#0f766e' : 'transparent',
+          background: value === 'list' ? '#2563eb' : 'transparent',
           color: value === 'list' ? '#ffffff' : '#71717a',
           display: 'inline-flex', alignItems: 'center', gap: 6,
           fontSize: 12, fontWeight: 500, fontFamily: 'inherit',
@@ -329,7 +329,7 @@ export function PageTitle({ title, eyebrow, description, action }: {
         {eyebrow && (
           <div style={{
             fontSize: 11, fontWeight: 600, letterSpacing: '0.1em',
-            textTransform: 'uppercase', color: '#0f766e', marginBottom: 4,
+            textTransform: 'uppercase', color: '#2563eb', marginBottom: 4,
           }}>{eyebrow}</div>
         )}
         <h1 style={{

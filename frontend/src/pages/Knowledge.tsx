@@ -65,7 +65,7 @@ export default function Knowledge() {
               title: '知识库',
               render: (_, b: any) => (
                 <Space>
-                  <BookOutlined style={{ color: '#0f766e' }} />
+                  <BookOutlined style={{ color: '#2563eb' }} />
                   <strong>{b.name}</strong>
                 </Space>
               ),

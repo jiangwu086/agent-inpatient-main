@@ -77,7 +77,7 @@ export default function ConnectorList() {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
                   <div style={{
                     width: 36, height: 36, borderRadius: 6,
-                    background: '#f0fdfa', color: '#0f766e',
+                    background: '#eff6ff', color: '#2563eb',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     fontSize: 18,
                   }}>{sourceTypeIcons[c.sourceType].icon}</div>

@@ -29,10 +29,10 @@
   --border-subtle:  rgba(9, 9, 11, 0.04);
 
   /* ---- Accent (single accent only) ---- */
-  --accent:        #0f766e;   /* teal-700 主色 */
-  --accent-hover:  #115e59;
+  --accent:        #2563eb;   /* teal-700 主色 */
+  --accent-hover:  #1e40af;
   --accent-soft:   #ccfbf1;
-  --accent-bg:     #f0fdfa;
+  --accent-bg:     #eff6ff;
 
   /* ---- Status ---- */
   --success: #16a34a;
@@ -170,31 +170,30 @@ code, pre, .mono, .tabular {
 .ant-input:focus, .ant-select-focused .ant-select-selector,
 .ant-input-affix-wrapper-focused, .ant-picker-focused {
   border-color: var(--accent) !important;
-  box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.12) !important;
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.12) !important;
 }
 .ant-input, .ant-input-number-input {
   font-size: 13px !important;
 }
 
-/* HIS 风表格 —— 工作台审方单使用 */
+/* 工作台审方单表格 —— 现代蓝色调 */
 .his-table {
   width: 100%; border-collapse: collapse; font-size: 12px;
 }
-.his-table thead tr { background: #dde6ef; }
+.his-table thead tr { background: #f1f5f9; }
 .his-table th {
-  padding: 4px 8px; text-align: left; font-weight: 700;
-  color: #1a3558; border: 1px solid #c5d3e2; white-space: nowrap;
-  font-size: 11px;
+  padding: 6px 10px; text-align: left; font-weight: 600;
+  color: #475569; border-bottom: 1px solid #e2e8f0; white-space: nowrap;
+  font-size: 11px; letter-spacing: 0.02em;
 }
 .his-table td {
-  padding: 4px 8px; border: 1px solid #dde6ef;
-  color: #1a2a3a; font-size: 12px;
+  padding: 6px 10px; border-bottom: 1px solid #f1f5f9;
+  color: #0f172a; font-size: 12px;
 }
-.his-table tbody tr:nth-child(even) { background: #f5f8fc; }
-.his-table tbody tr:hover, .his-table tbody tr:nth-child(even):hover { background: #eaf0f8; }
-.his-table .danger { color: #c0392b; font-weight: 600; }
-.his-table .warn   { color: #c07020; font-weight: 500; }
-.his-table .ok     { color: #1a6a1a; }
+.his-table tbody tr:hover { background: #f8fafc; }
+.his-table .danger { color: #dc2626; font-weight: 500; }
+.his-table .warn   { color: #d97706; font-weight: 500; }
+.his-table .ok     { color: #16a34a; }
 .his-table .mono   { font-family: 'JetBrains Mono', monospace; }
 
 /* 三栏拖动条 */
@@ -202,10 +201,10 @@ code, pre, .mono, .tabular {
   transition: background 100ms;
 }
 .col-resizer:hover {
-  background: rgba(15, 118, 110, 0.3) !important;
+  background: rgba(37, 99, 235, 0.3) !important;
 }
 .col-resizer:active {
-  background: #0f766e !important;
+  background: #2563eb !important;
 }
 
 /* AppLayout Sider —— 隐藏滚动条，折叠按钮底色与 sider 一致 */
@@ -229,19 +228,19 @@ code, pre, .mono, .tabular {
 /* Select 多选 tag —— 白底 + 深绿描边 + 深绿字 */
 .ant-select.ant-select-multiple .ant-select-selection-overflow .ant-select-selection-item,
 .ant-select-multiple .ant-select-selection-item {
-  color: #0f766e !important;
-  border: 1px solid #0f766e !important;
+  color: #2563eb !important;
+  border: 1px solid #2563eb !important;
   background: #ffffff !important;
   border-radius: 3px !important;
 }
 .ant-select-multiple .ant-select-selection-item-content {
-  color: #0f766e !important;
+  color: #2563eb !important;
 }
 .ant-select-multiple .ant-select-selection-item-remove,
 .ant-select-multiple .ant-select-selection-item-remove .anticon,
 .ant-select-multiple .ant-select-selection-item-remove svg {
-  color: #0f766e !important;
-  fill: #0f766e !important;
+  color: #2563eb !important;
+  fill: #2563eb !important;
   opacity: 0.55;
 }
 .ant-select-multiple .ant-select-selection-item-remove:hover,
@@ -363,8 +362,8 @@ code, pre, .mono, .tabular {
   color: #fafafa !important;
 }
 .ant-menu-dark .ant-menu-item-selected {
-  background: rgba(20, 184, 166, 0.12) !important;
-  color: #5eead4 !important;
+  background: rgba(59, 130, 246, 0.12) !important;
+  color: #93c5fd !important;
 }
 .ant-menu-dark .ant-menu-submenu-title {
   font-size: 11px;

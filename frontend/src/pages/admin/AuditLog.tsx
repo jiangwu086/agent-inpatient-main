@@ -52,7 +52,7 @@ export default function AuditLog() {
                 background: '#fafaf9', padding: '14px 20px', margin: '4px 0',
                 borderRadius: 6, border: '1px solid #f1f5f9',
               }}>
-                <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 8 }}>
+                <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 8 }}>
                   详情
                 </div>
                 <div style={{ fontSize: 12, color: '#475569', lineHeight: 1.7, marginBottom: 10 }}>
@@ -88,7 +88,7 @@ export default function AuditLog() {
               title: '资源', width: 240,
               render: (_, r) => (
                 <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#64748b' }}>
-                  {r.resourceType}<span style={{ color: '#0f766e' }}>#</span>{r.resourceId}
+                  {r.resourceType}<span style={{ color: '#2563eb' }}>#</span>{r.resourceId}
                 </code>
               ),
             },

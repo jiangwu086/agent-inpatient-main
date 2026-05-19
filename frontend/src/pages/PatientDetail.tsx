@@ -116,7 +116,7 @@ export default function PatientDetail() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
             <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(-1)} />
             <Avatar size={52} icon={<UserOutlined />} style={{
-              background: 'linear-gradient(135deg, #0f766e, #14b8a6)',
+              background: 'linear-gradient(135deg, #2563eb, #3b82f6)',
               fontWeight: 600,
             }}>{patient.name.charAt(0)}</Avatar>
             <div>
@@ -188,7 +188,7 @@ export default function PatientDetail() {
               ].map((d, i) => (
                 <div key={i} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '8px 0', borderBottom: i < 2 ? '1px dashed #f1f5f9' : 'none' }}>
                   <StatusPill tone={d.tone}>{d.tag}</StatusPill>
-                  <span style={{ fontFamily: "'JetBrains Mono'", color: '#0f766e', fontWeight: 500 }}>{d.code}</span>
+                  <span style={{ fontFamily: "'JetBrains Mono'", color: '#2563eb', fontWeight: 500 }}>{d.code}</span>
                   <span style={{ fontSize: 12, color: '#475569' }}>{d.label}</span>
                 </div>
               ))}
@@ -238,7 +238,7 @@ export default function PatientDetail() {
                       <Line
                         data={data} xField="date" yField="value" height={60}
                         smooth point={{ size: 2.5, shape: 'circle' }}
-                        color={last.abnormal ? '#b91c1c' : '#0f766e'}
+                        color={last.abnormal ? '#b91c1c' : '#2563eb'}
                         xAxis={{ label: null, line: null, tickLine: null }}
                         yAxis={{ label: null, grid: null, line: null, tickLine: null }}
                         tooltip={{ formatter: (d: any) => ({ name: obs.label, value: `${d.value} ${last.unit}` }) }}
@@ -255,7 +255,7 @@ export default function PatientDetail() {
         <Surface padding={0}>
           <div style={{ padding: '14px 20px', borderBottom: '1px solid #e2e8f0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
             <div>
-              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 2 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 2 }}>
                 智能体工作区
               </div>
               <div style={{ fontSize: 13, color: '#64748b' }}>

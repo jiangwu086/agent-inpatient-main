@@ -21,7 +21,7 @@ function MonitoringCard({ t, navigate }: { t: MonitoringTask; navigate: any }) {
     <Surface hoverable onClick={() => navigate(`/patients/${t.patient.id}`)} padding={14}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 12 }}>
         <Avatar size={36} style={{
-          background: t.patient.gender === 'male' ? 'linear-gradient(135deg, #0f766e, #14b8a6)' : 'linear-gradient(135deg, #be185d, #ec4899)',
+          background: t.patient.gender === 'male' ? 'linear-gradient(135deg, #2563eb, #3b82f6)' : 'linear-gradient(135deg, #be185d, #ec4899)',
           fontSize: 14, fontWeight: 600, flexShrink: 0,
         }}>{t.patient.name.charAt(0)}</Avatar>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -39,7 +39,7 @@ function MonitoringCard({ t, navigate }: { t: MonitoringTask; navigate: any }) {
 
       <div style={{
         padding: '10px 12px', background: '#fafaf9', borderRadius: 6, marginBottom: 12,
-        borderLeft: `2px solid ${t.patient.riskLevel === 'high' ? '#dc2626' : t.patient.riskLevel === 'medium' ? '#d97706' : '#0f766e'}`,
+        borderLeft: `2px solid ${t.patient.riskLevel === 'high' ? '#dc2626' : t.patient.riskLevel === 'medium' ? '#d97706' : '#2563eb'}`,
       }}>
         <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#a1a1aa', marginBottom: 3 }}>
           监护任务
@@ -137,14 +137,14 @@ export default function MonitoringList() {
             columns={[
               { title: '风险', width: 80, render: (_, t: MonitoringTask) => <RiskBadge level={t.patient.riskLevel} /> },
               { title: '患者', width: 180, render: (_, t: MonitoringTask) => (
-                <Space><Avatar size={26} style={{ background: t.patient.gender === 'male' ? 'linear-gradient(135deg, #0f766e, #14b8a6)' : 'linear-gradient(135deg, #be185d, #ec4899)', fontSize: 11, fontWeight: 600 }}>{t.patient.name.charAt(0)}</Avatar><div><div style={{ fontWeight: 500 }}>{t.patient.name}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{t.patient.bedNo} · {t.patient.deptName}</div></div></Space>
+                <Space><Avatar size={26} style={{ background: t.patient.gender === 'male' ? 'linear-gradient(135deg, #2563eb, #3b82f6)' : 'linear-gradient(135deg, #be185d, #ec4899)', fontSize: 11, fontWeight: 600 }}>{t.patient.name.charAt(0)}</Avatar><div><div style={{ fontWeight: 500 }}>{t.patient.name}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{t.patient.bedNo} · {t.patient.deptName}</div></div></Space>
               )},
               { title: '任务', dataIndex: 'taskTitle', render: (v) => <StatusPill tone="info" dot>{v}</StatusPill> },
               { title: '群组', dataIndex: 'cohortName', render: (v) => <span style={{ fontSize: 12, color: '#475569' }}>{v}</span> },
               { title: '分配', dataIndex: 'assignedAt', width: 100, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{v}</span> },
               { title: 'SLA', dataIndex: 'sla', width: 80, render: (v) => <StatusPill tone="neutral">{v}</StatusPill> },
               { title: '操作', width: 60, align: 'right' as const, render: (_, t: MonitoringTask) => (
-                <a onClick={(e) => { e.stopPropagation(); navigate(`/patients/${t.patient.id}`); }} style={{ color: '#0f766e' }}>查看</a>
+                <a onClick={(e) => { e.stopPropagation(); navigate(`/patients/${t.patient.id}`); }} style={{ color: '#2563eb' }}>查看</a>
               )},
             ]}
           />

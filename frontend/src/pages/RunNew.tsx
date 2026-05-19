@@ -88,11 +88,11 @@ export default function RunNew() {
             background: '#ffffff', border: '1px solid rgba(9,9,11,0.08)',
             display: 'flex', alignItems: 'center', justifyContent: 'center',
             fontFamily: "'JetBrains Mono'", fontSize: 14, fontWeight: 700,
-            color: combo.code === '—' ? '#a1a1aa' : '#0f766e',
+            color: combo.code === '—' ? '#a1a1aa' : '#2563eb',
             flexShrink: 0,
           }}>{combo.code}</div>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 4 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4 }}>
               {combo.label}
             </div>
             <div style={{ fontSize: 13, color: '#3f3f46' }}>{combo.desc}</div>
@@ -102,7 +102,7 @@ export default function RunNew() {
             <span style={{ color: '#d4d4d8', alignSelf: 'center' }}>×</span>
             <span><span style={{ color: '#a1a1aa' }}>智能体</span> <strong style={{ color: '#09090b', fontSize: 16 }}>{agentCount}</strong></span>
             <span style={{ color: '#d4d4d8', alignSelf: 'center' }}>=</span>
-            <span><span style={{ color: '#a1a1aa' }}>任务</span> <strong style={{ color: '#0f766e', fontSize: 16 }}>{totalTasks}</strong></span>
+            <span><span style={{ color: '#a1a1aa' }}>任务</span> <strong style={{ color: '#2563eb', fontSize: 16 }}>{totalTasks}</strong></span>
           </div>
         </div>
       </Surface>
@@ -267,7 +267,7 @@ export default function RunNew() {
                 const p = patients.find((x) => String(x.id) === selectedPatient);
                 return p ? (
                   <Space>
-                    <Avatar size={32} style={{ background: 'linear-gradient(135deg, #0f766e, #14b8a6)', fontWeight: 600 }}>{p.name.charAt(0)}</Avatar>
+                    <Avatar size={32} style={{ background: 'linear-gradient(135deg, #2563eb, #3b82f6)', fontWeight: 600 }}>{p.name.charAt(0)}</Avatar>
                     <div>
                       <div style={{ fontWeight: 500 }}>{p.name}</div>
                       <div style={{ fontSize: 11, color: '#71717a', fontFamily: "'JetBrains Mono'" }}>{p.bedNo} · {p.deptName}</div>

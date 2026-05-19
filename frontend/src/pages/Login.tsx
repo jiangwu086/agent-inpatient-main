@@ -21,12 +21,12 @@ export default function Login() {
         <div style={{
           position: 'absolute', top: -100, right: -100, width: 400, height: 400,
           borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(15, 118, 110, 0.15) 0%, transparent 70%)',
+          background: 'radial-gradient(circle, rgba(37, 99, 235, 0.15) 0%, transparent 70%)',
           pointerEvents: 'none',
         }} />
         <div style={{
           position: 'absolute', bottom: -80, left: -80, width: 280, height: 280,
-          background: 'linear-gradient(135deg, rgba(15, 118, 110, 0.08), transparent)',
+          background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.08), transparent)',
           transform: 'rotate(35deg)',
           pointerEvents: 'none',
         }} />
@@ -36,7 +36,7 @@ export default function Login() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
             <div style={{
               width: 32, height: 32, borderRadius: 6,
-              background: 'linear-gradient(135deg, #14b8a6, #0f766e)',
+              background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontFamily: "'JetBrains Mono', monospace",
               fontSize: 16, fontWeight: 600,
@@ -49,14 +49,14 @@ export default function Login() {
         <div style={{ position: 'relative' }}>
           <div style={{
             fontSize: 11, fontWeight: 600, letterSpacing: '0.2em',
-            textTransform: 'uppercase', color: '#5eead4', marginBottom: 20,
+            textTransform: 'uppercase', color: '#93c5fd', marginBottom: 20,
           }}>药学智能体平台</div>
           <h1 style={{
             margin: 0, fontSize: 44, fontWeight: 600, letterSpacing: '-0.025em',
             lineHeight: 1.1, color: '#f8fafc',
           }}>
             院内 AI 系统<br/>
-            <span style={{ color: '#5eead4' }}>精准 · 安全 · 高效</span>
+            <span style={{ color: '#93c5fd' }}>精准 · 安全 · 高效</span>
           </h1>
           <p style={{
             margin: '24px 0 0', fontSize: 15, lineHeight: 1.7, color: '#cbd5e1',
@@ -92,7 +92,7 @@ export default function Login() {
           <div style={{ marginBottom: 36 }}>
             <div style={{
               fontSize: 11, fontWeight: 600, letterSpacing: '0.1em',
-              textTransform: 'uppercase', color: '#0f766e', marginBottom: 8,
+              textTransform: 'uppercase', color: '#2563eb', marginBottom: 8,
             }}>welcome back</div>
             <h2 style={{
               margin: 0, fontSize: 28, fontWeight: 600, letterSpacing: '-0.02em',
@@ -124,7 +124,7 @@ export default function Login() {
                   <span style={{
                     display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
                     width: 80, height: 28, borderRadius: 4,
-                    background: '#0f172a', color: '#5eead4',
+                    background: '#0f172a', color: '#93c5fd',
                     fontFamily: "'JetBrains Mono', monospace", fontWeight: 600, letterSpacing: '0.2em',
                   }}>AB12</span>
                 }
@@ -134,7 +134,7 @@ export default function Login() {
             <Form.Item>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Checkbox style={{ fontSize: 13 }}>记住我</Checkbox>
-                <a style={{ fontSize: 13, color: '#0f766e' }}>忘记密码？</a>
+                <a style={{ fontSize: 13, color: '#2563eb' }}>忘记密码？</a>
               </div>
             </Form.Item>
 

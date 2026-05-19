@@ -16,7 +16,7 @@ import { useCurrentRole } from '@/stores/role';
 type TaskType = (typeof todoTasks)[number]['type'];
 
 const typeConf: Record<TaskType, { label: string; color: string }> = {
-  prescription_review:  { label: '审方',     color: '#0f766e' },
+  prescription_review:  { label: '审方',     color: '#2563eb' },
   monitoring:           { label: '监护',     color: '#2563eb' },
   consultation:         { label: '会诊',     color: '#7c3aed' },
   mdt:                  { label: 'MDT',      color: '#7c3aed' },
@@ -89,8 +89,8 @@ export default function Dashboard() {
   const [riskFilter, setRiskFilter] = useState<string[]>(role.defaultRiskFilter ?? []);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(todoTasks[0]?.id ?? null);
-  const [leftW, setLeftW] = useState(220);
-  const [centerW, setCenterW] = useState(380);
+  const [leftW, setLeftW] = useState(160);
+  const [centerW, setCenterW] = useState(280);
 
   useEffect(() => {
     setBucketKey(role.defaultBucket);
@@ -201,14 +201,14 @@ export default function Dashboard() {
                   width: '100%', padding: '7px 16px',
                   display: 'flex', alignItems: 'center', gap: 10,
                   background: active ? '#ffffff' : 'transparent',
-                  border: 'none', borderLeft: active ? '2px solid #0f766e' : '2px solid transparent',
-                  color: active ? '#0f766e' : '#3f3f46', cursor: 'pointer',
+                  border: 'none', borderLeft: active ? '2px solid #2563eb' : '2px solid transparent',
+                  color: active ? '#2563eb' : '#3f3f46', cursor: 'pointer',
                   fontSize: 13, fontWeight: active ? 600 : 400, textAlign: 'left',
                   transition: 'all 120ms',
                 }}>
-                <span style={{ fontSize: 13, color: active ? '#0f766e' : '#71717a' }}>{b.icon}</span>
+                <span style={{ fontSize: 13, color: active ? '#2563eb' : '#71717a' }}>{b.icon}</span>
                 <span style={{ flex: 1 }}>{b.label}</span>
-                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: count > 0 ? (active ? '#0f766e' : '#71717a') : '#cbd5e1' }}>
+                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: count > 0 ? (active ? '#2563eb' : '#71717a') : '#cbd5e1' }}>
                   {count}
                 </span>
               </button>
@@ -236,7 +236,7 @@ export default function Dashboard() {
           ))}
         </div>
 
-        <Resizer onDrag={(dx) => setLeftW((w) => Math.max(160, Math.min(360, w + dx)))} />
+        <Resizer onDrag={(dx) => setLeftW((w) => Math.max(140, Math.min(360, w + dx)))} />
 
         {/* ─── 中栏 ─── */}
         <div style={{ width: centerW, flexShrink: 0, display: 'flex', flexDirection: 'column', borderLeft: '1px solid rgba(9,9,11,0.06)' }}>
@@ -280,8 +280,8 @@ export default function Dashboard() {
                   style={{
                     padding: '10px 14px',
                     borderBottom: '1px solid rgba(9,9,11,0.04)',
-                    borderLeft: active ? '3px solid #0f766e' : '3px solid transparent',
-                    background: active ? '#f0fdfa' : 'transparent',
+                    borderLeft: active ? '3px solid #2563eb' : '3px solid transparent',
+                    background: active ? '#eff6ff' : 'transparent',
                     cursor: 'pointer', transition: 'background 100ms',
                   }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
@@ -309,7 +309,7 @@ export default function Dashboard() {
           </div>
         </div>
 
-        <Resizer onDrag={(dx) => setCenterW((w) => Math.max(260, Math.min(600, w + dx)))} />
+        <Resizer onDrag={(dx) => setCenterW((w) => Math.max(240, Math.min(600, w + dx)))} />
 
         {/* ─── 右栏：完整任务报告 ─── */}
         <div style={{ flex: 1, minWidth: 480, display: 'flex', flexDirection: 'column', background: '#fafaf9', borderLeft: '1px solid rgba(9,9,11,0.06)' }}>
@@ -317,39 +317,38 @@ export default function Dashboard() {
             <div style={{ padding: 60, textAlign: 'center', color: '#a1a1aa' }}>选择任务查看详情</div>
           ) : (
             <>
-              {/* 单据标题条（HIS 风深 teal）*/}
+              {/* 单据标题条 —— 现代简洁蓝 */}
               <div style={{
-                padding: '6px 14px', flexShrink: 0,
-                background: 'linear-gradient(to bottom, #0f766e, #134e4a)',
-                color: '#ffffff',
-                borderBottom: '2px solid #f59e0b',
+                padding: '10px 16px', flexShrink: 0,
+                background: '#ffffff',
+                borderBottom: '1px solid rgba(9,9,11,0.08)',
                 display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
               }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: '0.5px' }}>
+                  <span style={{ fontSize: 14, fontWeight: 600, color: '#09090b', letterSpacing: '-0.005em' }}>
                     住院医嘱审查单
                   </span>
-                  <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#5eead4' }}>
-                    单号 RPT-{selected.id}
+                  <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>
+                    RPT-{selected.id}
                   </span>
-                  <span style={{ fontSize: 10, padding: '1px 6px', background: '#dc2626', color: '#ffffff', borderRadius: 2, fontWeight: 600, letterSpacing: '0.5px' }}>
+                  <span style={{ fontSize: 10, padding: '2px 7px', background: '#fef2f2', color: '#dc2626', borderRadius: 4, fontWeight: 600, border: '1px solid #fecaca' }}>
                     高风险
                   </span>
                 </div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, color: '#a7f3d0' }}>
-                  <span>生成 {new Date(selected.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
-                  <span style={{ opacity: 0.4 }}>|</span>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: 11, color: '#71717a' }}>
+                  <span>{new Date(selected.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
+                  <span style={{ color: '#d4d4d8' }}>·</span>
                   <span>医嘱审核 #5 v4.1</span>
                   {selected.link && (
                     <Tooltip title="打开完整审方页">
-                      <Button size="small" type="text" icon={<ArrowRightOutlined style={{ color: '#a7f3d0' }} />} onClick={() => navigate(selected.link!)} />
+                      <Button size="small" type="text" icon={<ArrowRightOutlined />} onClick={() => navigate(selected.link!)} />
                     </Tooltip>
                   )}
                 </div>
               </div>
 
-              {/* 单据 Body —— 浅灰底 + section box */}
-              <div style={{ flex: 1, overflowY: 'auto', background: '#eef2f6', padding: 8 }}>
+              {/* 单据 Body —— 浅蓝灰底 + section box */}
+              <div style={{ flex: 1, overflowY: 'auto', background: '#f8fafc', padding: 10 }}>
                 {/* 基本信息 - 4 列 grid */}
                 <HisBox title="患者基本信息 & 本次入院情况">
                   <HisGrid items={[
@@ -398,20 +397,19 @@ export default function Dashboard() {
                   ]} cols={2} />
                 </HisBox>
 
-                {/* AI 评估结论 - 警示框 */}
+                {/* AI 评估结论 */}
                 <HisBox title="AI 评估结论" danger>
                   <div style={{
-                    background: '#fef2f2', borderLeft: '4px solid #c0392b',
-                    padding: '8px 12px', fontSize: 12, color: '#7a1a12', lineHeight: 1.7,
+                    padding: '10px 14px', fontSize: 12, color: '#3f3f46', lineHeight: 1.7,
                   }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 4 }}>
-                      ⚠ 审查结果：不通过（剂量过高）
+                    <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 6, color: '#dc2626' }}>
+                      审查结果：不通过（剂量过高）
                     </div>
                     <div style={{ marginBottom: 4 }}>
-                      <strong>详述：</strong>{selected.description}
+                      <span style={{ color: '#71717a' }}>详述　</span>{selected.description}
                     </div>
                     <div>
-                      <strong>依据：</strong>Sanford 2024 · TDM 实验室规则 v1.2 · 患者实测 eGFR
+                      <span style={{ color: '#71717a' }}>依据　</span>Sanford 2024 · TDM 实验室规则 v1.2 · 患者实测 eGFR
                     </div>
                   </div>
                 </HisBox>
@@ -435,19 +433,18 @@ export default function Dashboard() {
                   </table>
                 </HisBox>
 
-                {/* 建议处置 - 黄底警示框 */}
+                {/* 建议处置 */}
                 <HisBox title="药学建议处置">
-                  <div style={{
-                    background: '#fff9e6', border: '1px solid #f0c060', borderLeft: '4px solid #e0a000',
-                    padding: '10px 12px', fontSize: 12, lineHeight: 1.85, color: '#3a2a00',
-                  }}>
-                    <div style={{ fontSize: 13, fontWeight: 700, color: '#a05000', marginBottom: 6 }}>
-                      💡 建议方案：万古霉素 1g iv q24h
+                  <div style={{ padding: '10px 14px', fontSize: 12, lineHeight: 1.85, color: '#3f3f46' }}>
+                    <div style={{ fontSize: 13, fontWeight: 600, color: '#2563eb', marginBottom: 6 }}>
+                      建议方案：万古霉素 1g iv q24h
                     </div>
-                    <div>① 首剂 25 mg/kg（按 70kg 计 1.75g）</div>
-                    <div>② 给药 24h 后采血测谷浓度（目标 10-15 mg/L）</div>
-                    <div>③ 每 48h 复查肾功能，必要时再调整剂量</div>
-                    <div>④ 停用呋塞米或换螺内酯，降低肾毒性叠加</div>
+                    <ol style={{ margin: 0, paddingLeft: 18, color: '#3f3f46' }}>
+                      <li>首剂 25 mg/kg（按 70kg 计 1.75g）</li>
+                      <li>给药 24h 后采血测谷浓度（目标 10-15 mg/L）</li>
+                      <li>每 48h 复查肾功能，必要时再调整剂量</li>
+                      <li>停用呋塞米或换螺内酯，降低肾毒性叠加</li>
+                    </ol>
                   </div>
                 </HisBox>
 
@@ -495,21 +492,27 @@ export default function Dashboard() {
   );
 }
 
-/* HIS 风 Section Box：白底 + 蓝渐变标题栏 */
+/* Section Box —— 现代蓝色简洁卡片 */
 function HisBox({ title, children, danger }: { title: string; children: React.ReactNode; danger?: boolean }) {
   return (
     <div style={{
-      background: '#ffffff', border: '1px solid #c5d3e2',
-      borderRadius: 2, marginBottom: 8, overflow: 'hidden',
+      background: '#ffffff', border: '1px solid #e2e8f0',
+      borderRadius: 6, marginBottom: 8, overflow: 'hidden',
     }}>
       <div style={{
-        padding: '5px 12px',
-        background: danger
-          ? 'linear-gradient(to bottom, #c0392b, #922b21)'
-          : 'linear-gradient(to bottom, #0f766e, #115e59)',
-        color: '#ffffff', fontSize: 12, fontWeight: 700,
-        letterSpacing: '0.5px',
+        padding: '8px 14px',
+        background: '#f8fafc',
+        borderBottom: '1px solid #e2e8f0',
+        color: '#0f172a',
+        fontSize: 12, fontWeight: 600,
+        letterSpacing: '0.01em',
+        display: 'flex', alignItems: 'center', gap: 6,
       }}>
+        <span style={{
+          width: 3, height: 12,
+          background: danger ? '#dc2626' : '#2563eb',
+          borderRadius: 2,
+        }} />
         {title}
       </div>
       {children}
@@ -517,12 +520,12 @@ function HisBox({ title, children, danger }: { title: string; children: React.Re
   );
 }
 
-/* HIS 风 4 列信息网格 */
+/* 现代化 2/3 列信息网格 */
 function HisGrid({ items, cols = 2 }: {
   items: { k: string; v?: string | null; bold?: boolean; danger?: boolean; warn?: boolean; success?: boolean; span?: number }[];
   cols?: 2 | 3;
 }) {
-  const labelW = cols === 2 ? '85px' : '70px';
+  const labelW = cols === 2 ? '90px' : '76px';
   return (
     <div style={{
       display: 'grid',
@@ -534,20 +537,18 @@ function HisGrid({ items, cols = 2 }: {
       {items.map((it, i) => (
         <div key={i} style={{ display: 'contents' }}>
           <div style={{
-            padding: '4px 10px', background: '#dde6ef',
-            borderBottom: '1px solid #c5d3e2',
-            borderRight: '1px solid #c5d3e2',
-            color: '#3a5070', fontSize: 11, fontWeight: 600,
+            padding: '6px 12px', background: '#fafafa',
+            borderBottom: '1px solid #f1f5f9',
+            color: '#71717a', fontSize: 11,
             whiteSpace: 'nowrap', display: 'flex', alignItems: 'center',
           }}>
             {it.k}
           </div>
           <div style={{
-            padding: '4px 10px', background: '#ffffff',
-            borderBottom: '1px solid #c5d3e2',
-            borderRight: '1px solid #c5d3e2',
-            color: it.danger ? '#c0392b' : it.warn ? '#c07020' : it.success ? '#1a6a1a' : '#1a2a3a',
-            fontWeight: it.bold ? 700 : 400,
+            padding: '6px 12px', background: '#ffffff',
+            borderBottom: '1px solid #f1f5f9',
+            color: it.danger ? '#dc2626' : it.warn ? '#d97706' : it.success ? '#16a34a' : '#0f172a',
+            fontWeight: it.bold ? 600 : 400,
             gridColumn: it.span === 2 ? 'span 3' : undefined,
             display: 'flex', alignItems: 'center',
           }}>

@@ -17,7 +17,7 @@ function PatientCard({ p, navigate }: { p: Patient; navigate: any }) {
     <Surface hoverable onClick={() => navigate(`/patients/${p.id}`)} padding={14}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 12 }}>
         <Avatar size={36} style={{
-          background: p.gender === 'male' ? 'linear-gradient(135deg, #0f766e, #14b8a6)' : 'linear-gradient(135deg, #be185d, #ec4899)',
+          background: p.gender === 'male' ? 'linear-gradient(135deg, #2563eb, #3b82f6)' : 'linear-gradient(135deg, #be185d, #ec4899)',
           fontSize: 14, fontWeight: 600, flexShrink: 0,
         }}>{p.name.charAt(0)}</Avatar>
         <div style={{ flex: 1, minWidth: 0 }}>
@@ -195,7 +195,7 @@ export default function PatientList() {
 
       <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
         显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 人
-        {selected.length > 0 && <span> · 已选 <strong style={{ color: '#0f766e' }}>{selected.length}</strong></span>}
+        {selected.length > 0 && <span> · 已选 <strong style={{ color: '#2563eb' }}>{selected.length}</strong></span>}
       </div>
 
       {view === 'cards' && (
@@ -219,7 +219,7 @@ export default function PatientList() {
                 title: '患者', width: 140,
                 render: (_, p: Patient) => (
                   <Space size={6}>
-                    <Avatar size={24} style={{ background: p.gender === 'male' ? 'linear-gradient(135deg, #0f766e, #14b8a6)' : 'linear-gradient(135deg, #be185d, #ec4899)', fontSize: 10, fontWeight: 600 }}>{p.name.charAt(0)}</Avatar>
+                    <Avatar size={24} style={{ background: p.gender === 'male' ? 'linear-gradient(135deg, #2563eb, #3b82f6)' : 'linear-gradient(135deg, #be185d, #ec4899)', fontSize: 10, fontWeight: 600 }}>{p.name.charAt(0)}</Avatar>
                     <div>
                       <div style={{ fontWeight: 500, fontSize: 13 }}>{p.name}</div>
                       <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>{p.age} · {p.gender === 'male' ? '男' : '女'}</div>
@@ -249,7 +249,7 @@ export default function PatientList() {
               {
                 title: '操作', width: 60, align: 'right' as const,
                 render: (_, p: Patient) => (
-                  <a onClick={(e) => { e.stopPropagation(); navigate(`/patients/${p.id}`); }} style={{ color: '#0f766e' }}>查看</a>
+                  <a onClick={(e) => { e.stopPropagation(); navigate(`/patients/${p.id}`); }} style={{ color: '#2563eb' }}>查看</a>
                 ),
               },
             ]}

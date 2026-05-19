@@ -50,7 +50,7 @@ export default function AgentGroups() {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
               <div>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <ApartmentOutlined style={{ color: '#0f766e', fontSize: 16 }} />
+                  <ApartmentOutlined style={{ color: '#2563eb', fontSize: 16 }} />
                   <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#0f172a' }}>{g.name}</h3>
                 </div>
                 <div style={{ fontSize: 12, color: '#64748b' }}>{g.desc}</div>

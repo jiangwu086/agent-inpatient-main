@@ -78,7 +78,7 @@ function CohortCard({ c }: { c: Cohort }) {
 
       <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Space size={6} style={{ fontSize: 11, color: '#94a3b8' }}>
-          <Avatar size={20} style={{ background: '#0f766e', fontSize: 10 }}>{c.ownerName.charAt(0)}</Avatar>
+          <Avatar size={20} style={{ background: '#2563eb', fontSize: 10 }}>{c.ownerName.charAt(0)}</Avatar>
           <span>{c.ownerName}</span>
           <span>·</span>
           <span>{c.subscriberCount ?? 0} 人订阅</span>
@@ -112,7 +112,7 @@ function CohortTable({ data }: { data: Cohort[] }) {
           { title: '订阅', dataIndex: 'subscriberCount', width: 70, render: (v) => v ? <span style={{ fontFamily: "'JetBrains Mono'" }}>{v}</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
           { title: '最近执行', dataIndex: 'lastRefreshedAt', width: 140, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{new Date(v).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span> },
           { title: '操作', width: 60, align: 'right' as const, render: (_, c: Cohort) => (
-            <a onClick={(e) => { e.stopPropagation(); navigate(`/cohorts/${c.id}`); }} style={{ color: '#0f766e' }}>查看</a>
+            <a onClick={(e) => { e.stopPropagation(); navigate(`/cohorts/${c.id}`); }} style={{ color: '#2563eb' }}>查看</a>
           )},
         ]}
       />

@@ -82,7 +82,7 @@ export default function PrescriptionDetail() {
         <Surface padding={16} style={{ marginBottom: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
             <div>
-              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 4 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4 }}>
                 你正在审查 · 第 {currentNum} / {total} 条
               </div>
               <div style={{ fontSize: 16, fontWeight: 600, color: '#09090b', letterSpacing: '-0.01em' }}>
@@ -103,7 +103,7 @@ export default function PrescriptionDetail() {
             <div style={{
               width: `${(currentNum / total) * 100}%`,
               height: '100%',
-              background: '#0f766e',
+              background: '#2563eb',
               transition: 'width 400ms cubic-bezier(0.2,0.8,0.2,1)',
             }} />
           </div>
@@ -258,7 +258,7 @@ export default function PrescriptionDetail() {
           <div style={{ padding: 20, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
             {/* 左 - 患者断面 */}
             <div>
-              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 12 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 12 }}>
                 患者档案
               </div>
 
@@ -313,7 +313,7 @@ export default function PrescriptionDetail() {
 
             {/* 右 - AI 详细依据 */}
             <div>
-              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 12 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 12 }}>
                 AI 详细发现 · {review.aiFindings.length} 条
               </div>
 
@@ -321,10 +321,10 @@ export default function PrescriptionDetail() {
                 <div key={i} style={{
                   marginBottom: 10,
                   border: '1px solid rgba(9,9,11,0.08)',
-                  borderLeft: `3px solid ${f.level === 'high' ? '#dc2626' : f.level === 'medium' ? '#d97706' : '#0f766e'}`,
+                  borderLeft: `3px solid ${f.level === 'high' ? '#dc2626' : f.level === 'medium' ? '#d97706' : '#2563eb'}`,
                   borderRadius: 4,
                   padding: 12,
-                  background: f.level === 'high' ? '#fef2f2' : f.level === 'medium' ? '#fffbeb' : '#f0fdfa',
+                  background: f.level === 'high' ? '#fef2f2' : f.level === 'medium' ? '#fffbeb' : '#eff6ff',
                 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 6 }}>
                     <RiskBadge level={f.level} />
@@ -334,9 +334,9 @@ export default function PrescriptionDetail() {
                     {f.detail}
                   </div>
                   {f.evidence && (
-                    <div style={{ background: '#ffffff', padding: 8, borderRadius: 3, fontSize: 11, color: '#475569', borderLeft: '2px solid #0f766e' }}>
+                    <div style={{ background: '#ffffff', padding: 8, borderRadius: 3, fontSize: 11, color: '#475569', borderLeft: '2px solid #2563eb' }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2 }}>
-                        <LinkOutlined style={{ color: '#0f766e', fontSize: 11 }} />
+                        <LinkOutlined style={{ color: '#2563eb', fontSize: 11 }} />
                         <strong>{f.evidence.source}</strong>
                         {f.evidence.page && <span style={{ color: '#94a3b8', fontFamily: "'JetBrains Mono'" }}>p.{f.evidence.page}</span>}
                       </div>

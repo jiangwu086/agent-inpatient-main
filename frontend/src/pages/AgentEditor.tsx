@@ -268,7 +268,7 @@ export default function AgentEditor() {
         </Surface>
 
         <Surface>
-          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 4 }}>
+          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4 }}>
             版本历史
           </div>
           <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 16 }}>每次保存生成新版本，可对比 / 回滚</div>
@@ -279,7 +279,7 @@ export default function AgentEditor() {
               opacity: v.current ? 1 : 0.7,
             }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
-                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 14, fontWeight: 600, color: v.current ? '#0f766e' : '#475569' }}>
+                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 14, fontWeight: 600, color: v.current ? '#2563eb' : '#475569' }}>
                   v{v.v}
                 </span>
                 {v.current && <StatusPill tone="success" dot>当前</StatusPill>}

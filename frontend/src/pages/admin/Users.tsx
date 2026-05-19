@@ -63,7 +63,7 @@ export default function Users() {
               title: '用户',
               render: (_, u: any) => (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <Avatar size={32} style={{ background: 'linear-gradient(135deg, #0f766e, #14b8a6)', fontWeight: 600 }}>{u.name.charAt(0)}</Avatar>
+                  <Avatar size={32} style={{ background: 'linear-gradient(135deg, #2563eb, #3b82f6)', fontWeight: 600 }}>{u.name.charAt(0)}</Avatar>
                   <div>
                     <div style={{ fontWeight: 500 }}>{u.name}</div>
                     <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#94a3b8' }}>{u.username}</div>

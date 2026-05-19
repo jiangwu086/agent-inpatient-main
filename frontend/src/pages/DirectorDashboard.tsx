@@ -33,7 +33,7 @@ export function DirectorDashboard() {
             </div>
             <div style={{ fontSize: 14, fontWeight: 600 }}>合理性指标</div>
           </div>
-          <button onClick={() => navigate('/reports?type=special_review')} style={{ background: 'transparent', border: 'none', color: '#0f766e', fontSize: 12, cursor: 'pointer' }}>
+          <button onClick={() => navigate('/reports?type=special_review')} style={{ background: 'transparent', border: 'none', color: '#2563eb', fontSize: 12, cursor: 'pointer' }}>
             查看详细报表 <ArrowRightOutlined />
           </button>
         </div>
@@ -68,7 +68,7 @@ export function DirectorDashboard() {
               <div style={{ fontSize: 11, color: '#71717a' }}>{p.dept}</div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                 <div style={{ flex: 1, height: 4, background: '#f4f4f5', borderRadius: 2, overflow: 'hidden' }}>
-                  <div style={{ width: `${(p.done / 150) * 100}%`, height: '100%', background: '#0f766e' }} />
+                  <div style={{ width: `${(p.done / 150) * 100}%`, height: '100%', background: '#2563eb' }} />
                 </div>
                 <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#3f3f46', minWidth: 30, textAlign: 'right' }}>{p.done}</span>
               </div>
@@ -112,7 +112,7 @@ export function DirectorDashboard() {
           <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>
             待你审批
           </div>
-          <button onClick={() => navigate('/reports')} style={{ background: 'transparent', border: 'none', color: '#0f766e', fontSize: 12, cursor: 'pointer' }}>
+          <button onClick={() => navigate('/reports')} style={{ background: 'transparent', border: 'none', color: '#2563eb', fontSize: 12, cursor: 'pointer' }}>
             全部 <ArrowRightOutlined />
           </button>
         </div>

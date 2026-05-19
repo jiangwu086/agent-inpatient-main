@@ -151,7 +151,7 @@ export default function AdverseEvents() {
         <Surface padding={0}>
           <Table dataSource={reports} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
             columns={[
-              { title: '编号', dataIndex: 'id', width: 100, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#0f766e' }}>ADR-{v}</code> },
+              { title: '编号', dataIndex: 'id', width: 100, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb' }}>ADR-{v}</code> },
               { title: '患者', width: 140, render: (_, r: AdrReport) => <span><strong>{r.patient}</strong> <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 6 }}>{r.bed}</span></span> },
               { title: '可疑药品', dataIndex: 'drug', width: 140, render: (v) => <strong>{v}</strong> },
               { title: '反应描述', dataIndex: 'reaction', ellipsis: true, render: (v) => <span style={{ fontSize: 12, color: '#3f3f46' }}>{v}</span> },
@@ -160,7 +160,7 @@ export default function AdverseEvents() {
               { title: '上报人', dataIndex: 'reporter', width: 80 },
               { title: '状态', dataIndex: 'status', width: 110, render: (s: any) => <StatusPill tone={statusConf[s as keyof typeof statusConf].tone}>{statusConf[s as keyof typeof statusConf].label}</StatusPill> },
               { title: '上报时间', dataIndex: 'reportedAt', width: 130, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmt(v)}</span> },
-              { title: '操作', width: 60, align: 'right' as const, render: () => <a style={{ color: '#0f766e' }}>查看</a> },
+              { title: '操作', width: 60, align: 'right' as const, render: () => <a style={{ color: '#2563eb' }}>查看</a> },
             ]}
           />
         </Surface>

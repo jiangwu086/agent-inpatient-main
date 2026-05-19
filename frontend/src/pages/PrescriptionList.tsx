@@ -155,7 +155,7 @@ export default function PrescriptionList() {
                 const m = Math.floor((Date.now() - new Date(v).getTime()) / 60000);
                 return <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60}m`}</span>;
               }},
-              { title: '操作', width: 60, align: 'right' as const, render: (_, r: PrescriptionReview) => <a onClick={(e) => { e.stopPropagation(); navigate(`/prescription-review/${r.id}`); }} style={{ color: '#0f766e' }}>查看</a> },
+              { title: '操作', width: 60, align: 'right' as const, render: (_, r: PrescriptionReview) => <a onClick={(e) => { e.stopPropagation(); navigate(`/prescription-review/${r.id}`); }} style={{ color: '#2563eb' }}>查看</a> },
             ]}
           />
         </Surface>

@@ -37,7 +37,7 @@ export default function DictionaryList() {
           const pct = Math.round((d.matched / d.total) * 100);
           return (
             <Surface key={d.code} hoverable>
-              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 6 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 6 }}>
                 {d.name}
               </div>
               <div style={{ fontSize: 11, color: '#94a3b8', marginBottom: 14, lineHeight: 1.5 }}>{d.label}</div>
@@ -50,7 +50,7 @@ export default function DictionaryList() {
                 </div>
               </div>
               <div style={{ height: 4, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden' }}>
-                <div style={{ width: `${pct}%`, height: '100%', background: '#0f766e', transition: 'width 600ms cubic-bezier(0.2,0.8,0.2,1)' }} />
+                <div style={{ width: `${pct}%`, height: '100%', background: '#2563eb', transition: 'width 600ms cubic-bezier(0.2,0.8,0.2,1)' }} />
               </div>
             </Surface>
           );
@@ -94,7 +94,7 @@ export default function DictionaryList() {
             {
               title: '标准编码', dataIndex: 'standardCode', width: 140,
               render: (v) => v
-                ? <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#0f766e', background: '#dcfce7', padding: '1px 6px', borderRadius: 3 }}>{v}</code>
+                ? <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#2563eb', background: '#dcfce7', padding: '1px 6px', borderRadius: 3 }}>{v}</code>
                 : <StatusPill tone="warning">未对齐</StatusPill>,
             },
             { title: '标准名称', dataIndex: 'standardLabel', render: (v) => v ?? <span style={{ color: '#cbd5e1' }}>—</span> },

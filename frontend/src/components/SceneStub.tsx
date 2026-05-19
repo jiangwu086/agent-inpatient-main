@@ -69,7 +69,7 @@ export function SceneStub({ eyebrow, title, description, relatedAgentIds, stats 
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid rgba(9,9,11,0.08)',
       }}>
-        <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e' }}>
+        <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb' }}>
           关联智能体 · {related.length}
         </div>
         <div style={{ fontSize: 12, color: '#71717a' }}>
@@ -84,7 +84,7 @@ export function SceneStub({ eyebrow, title, description, relatedAgentIds, stats 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <RobotOutlined style={{ color: '#0f766e', fontSize: 14 }} />
+                  <RobotOutlined style={{ color: '#2563eb', fontSize: 14 }} />
                   <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#09090b', letterSpacing: '-0.01em' }}>{a.name}</h3>
                   <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>v{a.currentVersion}</span>
                 </div>
@@ -141,14 +141,14 @@ export function SceneStub({ eyebrow, title, description, relatedAgentIds, stats 
         <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
           <div style={{
             width: 44, height: 44, borderRadius: 8,
-            background: '#ffffff', color: '#0f766e',
+            background: '#ffffff', color: '#2563eb',
             border: '1px solid rgba(9,9,11,0.08)',
             display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0,
           }}>
             <RobotOutlined style={{ fontSize: 20 }} />
           </div>
           <div style={{ flex: 1 }}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 4 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4 }}>
               业务工作台
             </div>
             <div style={{ fontSize: 13, color: '#3f3f46', lineHeight: 1.6 }}>

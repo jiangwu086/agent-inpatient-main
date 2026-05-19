@@ -55,7 +55,7 @@ export default function AgentExecutionHistory() {
           size="middle"
           pagination={false}
           columns={[
-            { title: 'Exec ID', dataIndex: 'id', width: 130, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#0f766e' }}>{v}</code> },
+            { title: 'Exec ID', dataIndex: 'id', width: 130, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb' }}>{v}</code> },
             { title: '患者', dataIndex: 'patient', width: 150 },
             { title: '触发', dataIndex: 'trigger', width: 80, render: (t) => <StatusPill tone="neutral">{t === 'event' ? '事件' : t === 'manual' ? '人工' : '群组'}</StatusPill> },
             { title: '状态', dataIndex: 'status', width: 90, render: (s) => <StatusPill tone={s === 'completed' ? 'success' : s === 'failed' ? 'danger' : 'info'} dot>{s === 'completed' ? '完成' : s === 'failed' ? '失败' : '运行中'}</StatusPill> },

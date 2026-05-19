@@ -58,7 +58,7 @@ export default function AgentExecutions() {
           size="middle"
           pagination={{ pageSize: 20 }}
           columns={[
-            { title: 'Exec ID', dataIndex: 'id', width: 130, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#0f766e' }}>{v}</code> },
+            { title: 'Exec ID', dataIndex: 'id', width: 130, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb' }}>{v}</code> },
             {
               title: '智能体', width: 200,
               render: (_, e: any) => (

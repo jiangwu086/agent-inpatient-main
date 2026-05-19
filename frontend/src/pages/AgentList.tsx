@@ -160,7 +160,7 @@ export default function AgentList() {
               { title: '采纳率', dataIndex: 'acceptanceRate', width: 90, render: (v) => v ? <span style={{ fontFamily: "'JetBrains Mono'", color: '#16a34a' }}>{Math.round(v * 100)}%</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
               { title: '耗时', dataIndex: 'avgDurationMs', width: 80, render: (v) => v ? <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{(v / 1000).toFixed(1)}s</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
               { title: '操作', width: 60, align: 'right' as const, render: (_, a: AgentItem) => (
-                <a onClick={(e) => { e.stopPropagation(); navigate(`/agents/${a.id}`); }} style={{ color: '#0f766e' }}>查看</a>
+                <a onClick={(e) => { e.stopPropagation(); navigate(`/agents/${a.id}`); }} style={{ color: '#2563eb' }}>查看</a>
               )},
             ]}
           />

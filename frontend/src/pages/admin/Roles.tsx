@@ -46,7 +46,7 @@ export default function Roles() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 12, marginBottom: 20 }}>
         {roles.map((r) => (
           <Surface key={r.code} padding={14}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 4 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4 }}>
               {r.name}
             </div>
             <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#94a3b8', marginBottom: 8 }}>{r.code}</div>
@@ -61,7 +61,7 @@ export default function Roles() {
 
       <Surface padding={0}>
         <div style={{ padding: '14px 20px', borderBottom: '1px solid #e2e8f0' }}>
-          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e' }}>
+          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb' }}>
             权限矩阵
           </div>
           <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>勾选 = 拥有此权限 · 受限 / 只读 = 部分权限</div>

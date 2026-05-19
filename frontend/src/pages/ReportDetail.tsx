@@ -59,7 +59,7 @@ export default function ReportDetail() {
         <div style={{ textAlign: 'center', marginBottom: 8 }}>
           <div style={{
             fontSize: 11, fontWeight: 600, letterSpacing: '0.2em', textTransform: 'uppercase',
-            color: '#0f766e', marginBottom: 10,
+            color: '#2563eb', marginBottom: 10,
           }}>
             药学评估报告
           </div>
@@ -124,7 +124,7 @@ export default function ReportDetail() {
                     }}>
                       <div style={{
                         position: 'absolute', inset: 0, width: `${v}%`,
-                        background: r.tone === 'warning' ? '#f59e0b' : '#0f766e',
+                        background: r.tone === 'warning' ? '#f59e0b' : '#2563eb',
                         transition: 'width 600ms cubic-bezier(0.2,0.8,0.2,1)',
                       }} />
                     </div>
@@ -159,10 +159,10 @@ export default function ReportDetail() {
               </div>
               <p style={{ margin: '0 0 12px', color: '#475569', fontSize: 13, lineHeight: 1.7 }}>{f.body}</p>
               <div style={{
-                background: '#f8fafc', borderLeft: '2px solid #0f766e', padding: '10px 14px',
+                background: '#f8fafc', borderLeft: '2px solid #2563eb', padding: '10px 14px',
                 fontSize: 12, color: '#475569', marginBottom: 12, borderRadius: '0 4px 4px 0',
               }}>
-                <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 4 }}>
+                <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4 }}>
                   EVIDENCE
                 </div>
                 <strong style={{ color: '#0f172a' }}>{f.evidence.source}</strong>
@@ -189,7 +189,7 @@ export default function ReportDetail() {
               <div key={g.cat} style={{ marginBottom: 18 }}>
                 <div style={{
                   fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase',
-                  color: '#0f766e', marginBottom: 8,
+                  color: '#2563eb', marginBottom: 8,
                 }}>{g.cat}</div>
                 <ul style={{ margin: 0, paddingLeft: 0, listStyle: 'none' }}>
                   {g.items.map((item, i) => (
@@ -219,7 +219,7 @@ export default function ReportDetail() {
           }}>
             <div style={{
               fontSize: 11, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase',
-              color: '#5eead4', marginBottom: 8,
+              color: '#93c5fd', marginBottom: 8,
             }}>
               CONCLUSION
             </div>
@@ -268,7 +268,7 @@ function SectionHeading({ no, title }: { no: string; title: string }) {
   return (
     <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
       <span style={{
-        fontFamily: "'JetBrains Mono'", fontSize: 11, fontWeight: 600, color: '#0f766e',
+        fontFamily: "'JetBrains Mono'", fontSize: 11, fontWeight: 600, color: '#2563eb',
         letterSpacing: '0.1em',
       }}>§ {no}</span>
       <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: '#0f172a', letterSpacing: '-0.01em' }}>{title}</h3>

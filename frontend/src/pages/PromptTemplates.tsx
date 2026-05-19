@@ -46,9 +46,9 @@ export default function PromptTemplates() {
           pagination={false}
           columns={[
             { title: '模板', dataIndex: 'name', render: (v) => <strong>{v}</strong> },
-            { title: 'Code', dataIndex: 'code', width: 200, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#0f766e' }}>{v}</code> },
+            { title: 'Code', dataIndex: 'code', width: 200, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb' }}>{v}</code> },
             { title: '分类', dataIndex: 'category', width: 100, render: (v) => <StatusPill tone="accent">{v}</StatusPill> },
-            { title: '当前版本', dataIndex: 'currentVersion', width: 100, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 13, fontWeight: 600, color: '#0f766e' }}>v{v}</span> },
+            { title: '当前版本', dataIndex: 'currentVersion', width: 100, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 13, fontWeight: 600, color: '#2563eb' }}>v{v}</span> },
             { title: '历史版本', dataIndex: 'versions', width: 100, render: (v) => <StatusPill tone="neutral"><span style={{ fontFamily: "'JetBrains Mono'" }}>{v}</span> 个</StatusPill> },
             { title: '负责人', dataIndex: 'owner', width: 90 },
             { title: '最近修改', dataIndex: 'lastModified', width: 110, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#64748b' }}>{v}</span> },

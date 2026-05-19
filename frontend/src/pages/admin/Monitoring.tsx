@@ -41,7 +41,7 @@ export default function Monitoring() {
           <Surface key={d.name} hoverable onClick={() => window.open(d.url, '_blank')}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
               <div style={{
-                width: 36, height: 36, borderRadius: 6, background: '#f0fdfa', color: '#0f766e',
+                width: 36, height: 36, borderRadius: 6, background: '#eff6ff', color: '#2563eb',
                 display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16,
               }}>{d.icon}</div>
               <LinkOutlined style={{ color: '#94a3b8' }} />

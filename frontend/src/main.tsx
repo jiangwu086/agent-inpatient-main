@@ -28,7 +28,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           fontSizeHeading3: 16,
           fontSizeHeading4: 14,
 
-          colorPrimary: '#0f766e',
+          colorPrimary: '#2563eb',
           colorSuccess: '#16a34a',
           colorWarning: '#d97706',
           colorError:   '#dc2626',
@@ -76,8 +76,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           Menu: {
             darkItemBg: '#09090b',
             darkSubMenuItemBg: '#050507',
-            darkItemSelectedBg: 'rgba(20, 184, 166, 0.12)',
-            darkItemSelectedColor: '#5eead4',
+            darkItemSelectedBg: 'rgba(59, 130, 246, 0.12)',
+            darkItemSelectedColor: '#93c5fd',
             darkItemColor: '#a1a1aa',
             darkItemHoverColor: '#fafafa',
             darkItemHoverBg: 'rgba(255,255,255,0.04)',
@@ -121,7 +121,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           },
           Select: {
             multipleItemBg:          '#ffffff',
-            multipleItemBorderColor: '#0f766e',
+            multipleItemBorderColor: '#2563eb',
             multipleSelectorBgDisabled: '#fafaf9',
           },
           Statistic: {

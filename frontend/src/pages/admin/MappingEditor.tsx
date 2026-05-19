@@ -41,7 +41,7 @@ export default function MappingEditor() {
         <Space>
           <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/admin/mappings')}>返回</Button>
           <div>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e' }}>
+            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb' }}>
               Mapping 编辑器
             </div>
             <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: '#0f172a' }}>
@@ -63,7 +63,7 @@ export default function MappingEditor() {
       <div style={{ display: 'grid', gridTemplateColumns: '1fr 60px 1fr', gap: 12, alignItems: 'stretch' }}>
         <Surface padding={0}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid #e2e8f0' }}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 4 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4 }}>
               源数据 · HIS
             </div>
             <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#64748b' }}>V_PATIENT_INFO</div>
@@ -73,7 +73,7 @@ export default function MappingEditor() {
             style={{ margin: 0 }}
             onRow={(r) => ({
               onClick: () => setSelected(r.name),
-              style: { cursor: 'pointer', background: selected === r.name ? '#f0fdfa' : '' },
+              style: { cursor: 'pointer', background: selected === r.name ? '#eff6ff' : '' },
             })}
             columns={[
               { title: '字段', dataIndex: 'name', render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v}</code> },
@@ -89,11 +89,11 @@ export default function MappingEditor() {
           />
         </Surface>
 
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, color: '#0f766e' }}>→</div>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, color: '#2563eb' }}>→</div>
 
         <Surface padding={0}>
           <div style={{ padding: '12px 16px', borderBottom: '1px solid #e2e8f0' }}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e', marginBottom: 4 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4 }}>
               标准模型 · Patient
             </div>
             <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#64748b' }}>FHIR R4 · WS445 核心集</div>
@@ -119,7 +119,7 @@ export default function MappingEditor() {
                     <div style={{ flex: 1, height: 4, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden' }}>
                       <div style={{
                         width: `${v * 100}%`, height: '100%',
-                        background: v === 0 ? '#b91c1c' : v < 0.5 ? '#b45309' : '#0f766e',
+                        background: v === 0 ? '#b91c1c' : v < 0.5 ? '#b45309' : '#2563eb',
                         transition: 'width 400ms',
                       }} />
                     </div>
@@ -136,11 +136,11 @@ export default function MappingEditor() {
 
       <Surface style={{ marginTop: 16 }}>
         <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#0f766e' }}>
+          <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb' }}>
             选中字段
           </span>
           <code style={{ background: '#fef3c7', padding: '2px 8px', borderRadius: 3, fontFamily: "'JetBrains Mono'", fontSize: 13 }}>{selected}</code>
-          <span style={{ color: '#0f766e' }}>→</span>
+          <span style={{ color: '#2563eb' }}>→</span>
           <code style={{ background: '#dcfce7', padding: '2px 8px', borderRadius: 3, fontFamily: "'JetBrains Mono'", fontSize: 13 }}>gender</code>
         </div>
 
@@ -163,13 +163,13 @@ export default function MappingEditor() {
               ].map((r) => (
                 <Space key={r.from}>
                   <Input value={r.from} style={{ width: 80, fontFamily: "'JetBrains Mono'" }} readOnly />
-                  <span style={{ color: '#0f766e' }}>→</span>
+                  <span style={{ color: '#2563eb' }}>→</span>
                   <Input value={r.to} style={{ width: 120, fontFamily: "'JetBrains Mono'" }} readOnly />
                 </Space>
               ))}
               <Space>
                 <StatusPill tone="neutral">其他</StatusPill>
-                <span style={{ color: '#0f766e' }}>→</span>
+                <span style={{ color: '#2563eb' }}>→</span>
                 <Input value="unknown" style={{ width: 120, fontFamily: "'JetBrains Mono'" }} readOnly />
               </Space>
               <Button size="small" type="link" style={{ padding: 0 }}>+ 添加规则</Button>

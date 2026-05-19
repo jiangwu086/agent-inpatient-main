@@ -21,7 +21,7 @@ export function AppHeader() {
         <div style={{ padding: '8px 4px', minWidth: 220 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
             <Avatar size={36} style={{
-              background: 'linear-gradient(135deg, #0f766e 0%, #14b8a6 100%)',
+              background: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)',
               fontSize: 14, fontWeight: 600,
             }}>{currentUser.displayName.charAt(0)}</Avatar>
             <div style={{ lineHeight: 1.3 }}>
@@ -106,7 +106,7 @@ export function AppHeader() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <div style={{
           width: 26, height: 26, borderRadius: 5,
-          background: 'linear-gradient(135deg, #14b8a6 0%, #0f766e 100%)',
+          background: 'linear-gradient(135deg, #3b82f6 0%, #2563eb 100%)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           fontFamily: "'JetBrains Mono', monospace",
           fontSize: 12, fontWeight: 700, color: '#ffffff', letterSpacing: '-0.04em',
@@ -134,7 +134,7 @@ export function AppHeader() {
         <Dropdown menu={{ items: dropdownItems }} placement="bottomRight" trigger={['click']}>
           <Space size={8} style={{ cursor: 'pointer' }}>
             <Avatar size={26} style={{
-              background: 'linear-gradient(135deg, #0f766e 0%, #14b8a6 100%)',
+              background: 'linear-gradient(135deg, #2563eb 0%, #3b82f6 100%)',
               fontSize: 11, fontWeight: 600,
             }}>{currentUser.displayName.charAt(0)}</Avatar>
             <span style={{ fontSize: 13, fontWeight: 500, color: '#09090b' }}>{currentUser.displayName}</span>

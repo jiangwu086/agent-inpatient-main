@@ -53,7 +53,7 @@ export default function DataImport() {
                       <span style={{ color: '#0f172a', fontWeight: 500 }}>{j.done.toLocaleString()} / {j.total.toLocaleString()}</span>
                       <span style={{ color: '#64748b' }}>{pct.toFixed(1)}%</span>
                     </div>
-                    <Progress percent={pct} size="small" showInfo={false} status={j.status === 'paused' ? 'exception' : j.status === 'completed' ? 'success' : 'active'} strokeColor={j.status === 'completed' ? '#15803d' : '#0f766e'} />
+                    <Progress percent={pct} size="small" showInfo={false} status={j.status === 'paused' ? 'exception' : j.status === 'completed' ? 'success' : 'active'} strokeColor={j.status === 'completed' ? '#15803d' : '#2563eb'} />
                   </div>
                 );
               },

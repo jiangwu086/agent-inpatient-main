@@ -59,7 +59,7 @@ export default function MappingList() {
             },
             {
               title: '版本', dataIndex: 'version', width: 70,
-              render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#0f766e', fontWeight: 500 }}>v{v}</span>,
+              render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#2563eb', fontWeight: 500 }}>v{v}</span>,
             },
             {
               title: '状态', dataIndex: 'status', width: 100,
@@ -70,7 +70,7 @@ export default function MappingList() {
               render: (v) => (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <Progress percent={v * 100} size="small" showInfo={false} style={{ flex: 1, margin: 0 }}
-                    strokeColor={v > 0.9 ? '#0f766e' : v > 0.7 ? '#b45309' : '#b91c1c'} />
+                    strokeColor={v > 0.9 ? '#2563eb' : v > 0.7 ? '#b45309' : '#b91c1c'} />
                   <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, fontWeight: 600, minWidth: 36, textAlign: 'right' }}>
                     {(v * 100).toFixed(0)}%
                   </span>

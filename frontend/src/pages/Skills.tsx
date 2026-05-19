@@ -68,7 +68,7 @@ export default function Skills() {
               render: (_, s: any) => (
                 <div>
                   <Space>
-                    <ApiOutlined style={{ color: '#0f766e' }} />
+                    <ApiOutlined style={{ color: '#2563eb' }} />
                     <strong>{s.name}</strong>
                   </Space>
                   <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#94a3b8', marginLeft: 22, marginTop: 2 }}>{s.code}</div>

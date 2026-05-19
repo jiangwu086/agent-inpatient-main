@@ -136,7 +136,7 @@ export default function CohortEditor() {
           <Surface>
             <div style={{
               fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase',
-              color: '#0f766e', marginBottom: 4,
+              color: '#2563eb', marginBottom: 4,
             }}>实时预览</div>
             <div style={{ fontSize: 12, color: '#94a3b8', marginBottom: 14 }}>条件改变时自动更新</div>
 
