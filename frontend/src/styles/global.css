@@ -176,6 +176,35 @@ code, pre, .mono, .tabular {
   font-size: 13px !important;
 }
 
+/* 三栏拖动条 */
+.col-resizer {
+  transition: background 100ms;
+}
+.col-resizer:hover {
+  background: rgba(15, 118, 110, 0.3) !important;
+}
+.col-resizer:active {
+  background: #0f766e !important;
+}
+
+/* AppLayout Sider —— 隐藏滚动条，折叠按钮底色与 sider 一致 */
+.app-sider .ant-layout-sider-children {
+  overflow-y: auto;
+  scrollbar-width: none;  /* Firefox */
+}
+.app-sider .ant-layout-sider-children::-webkit-scrollbar {
+  display: none;          /* WebKit */
+}
+.app-sider .ant-layout-sider-trigger {
+  background: #09090b !important;
+  color: #71717a !important;
+  border-top: 1px solid rgba(255,255,255,0.04);
+}
+.app-sider .ant-layout-sider-trigger:hover {
+  color: #fafafa !important;
+  background: #09090b !important;
+}
+
 /* Select 多选 tag —— 白底 + 深绿描边 + 深绿字 */
 .ant-select.ant-select-multiple .ant-select-selection-overflow .ant-select-selection-item,
 .ant-select-multiple .ant-select-selection-item {

@@ -22,7 +22,8 @@ export function AppLayout() {
           onCollapse={setCollapsed}
           width={232}
           theme="dark"
-          style={{ overflow: 'auto', height: 'calc(100vh - 52px)', position: 'sticky', top: 52, left: 0 }}
+          className="app-sider"
+          style={{ height: 'calc(100vh - 52px)', position: 'sticky', top: 52, left: 0 }}
         >
           <Sidebar collapsed={collapsed} />
         </Sider>
