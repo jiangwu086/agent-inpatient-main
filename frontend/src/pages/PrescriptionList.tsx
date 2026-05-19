@@ -82,19 +82,12 @@ export default function PrescriptionList() {
   const sorted = [...pending].sort((a, b) => order[a.aiRiskLevel] - order[b.aiRiskLevel]);
   const filtered = risk === 'all' ? sorted : sorted.filter((r) => r.aiRiskLevel === risk);
 
-  const stats = [
-    { key: 'all',    label: '待审方', count: pending.length, color: '#0f766e', sub: '待药师决策' },
-    { key: 'high',   label: '高危',   count: pending.filter((p) => p.aiRiskLevel === 'high').length,   color: '#dc2626', sub: '需立即处理' },
-    { key: 'medium', label: '中危',   count: pending.filter((p) => p.aiRiskLevel === 'medium').length, color: '#d97706', sub: '24h 内' },
-    { key: 'approved', label: '今日已审', count: approved.length, color: '#16a34a', sub: '采纳率 87%' },
-  ];
-
   return (
     <div>
       <PageTitle
         eyebrow="药师工作台"
         title="审方工作台"
-        description="待审医嘱按 AI 风险等级自动排序 · 键盘党友好（j/k 上下，y/n/r 决策）"
+        description={`待审 ${pending.length} · 高危 ${pending.filter((p) => p.aiRiskLevel === 'high').length} · 中危 ${pending.filter((p) => p.aiRiskLevel === 'medium').length} · 今日已审 ${approved.length} · 采纳率 87%`}
         action={
           <Space>
             <Button icon={<ExportOutlined />}>导出 PDF</Button>
@@ -103,42 +96,28 @@ export default function PrescriptionList() {
         }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
-        {stats.map((s) => {
-          const active = (s.key === 'approved' ? false : risk === s.key);
-          const clickable = s.key !== 'approved';
-          return (
-            <Surface
-              key={s.key}
-              hoverable={clickable}
-              onClick={clickable ? () => setRisk(s.key as any) : undefined}
-              padding={14}
-              style={active ? { borderColor: s.color, background: '#fafaf9' } : undefined}
-            >
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: active ? s.color : '#71717a' }}>
-                  {s.label}
-                </span>
-                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 24, fontWeight: 600, letterSpacing: '-0.02em', color: s.color }}>
-                  {s.count}
-                </span>
-              </div>
-              <div style={{ fontSize: 11, color: '#a1a1aa', marginTop: 6 }}>{s.sub}</div>
-            </Surface>
-          );
-        })}
-      </div>
-
-      {/* Toolbar */}
-      <div style={{
-        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid rgba(9,9,11,0.08)',
-      }}>
-        <Space>
-          <Select defaultValue="all" style={{ width: 130 }} size="small"
-            options={[{ value: 'all', label: '所有药品' }, { value: 'antibiotic', label: '抗菌药' }, { value: 'anticoagulant', label: '抗凝药' }]} />
-          <Select defaultValue="today" style={{ width: 110 }} size="small"
-            options={[{ value: 'today', label: '今日' }, { value: 'week', label: '本周' }]} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+        <Space wrap size={6}>
+          <Select
+            mode="multiple" allowClear placeholder="风险"
+            value={risk === 'all' ? [] : [risk]}
+            onChange={(v) => setRisk(v.length > 0 ? v[v.length - 1] : 'all')}
+            style={{ minWidth: 170 }} maxTagCount="responsive"
+            options={[
+              { value: 'high',   label: `高危 (${pending.filter((p) => p.aiRiskLevel === 'high').length})` },
+              { value: 'medium', label: `中危 (${pending.filter((p) => p.aiRiskLevel === 'medium').length})` },
+              { value: 'low',    label: `关注 (${pending.filter((p) => p.aiRiskLevel === 'low').length})` },
+              { value: 'normal', label: `正常 (${pending.filter((p) => p.aiRiskLevel === 'normal').length})` },
+            ]}
+          />
+          <Select
+            allowClear placeholder="药品类别" style={{ minWidth: 140 }}
+            options={[{ value: 'antibiotic', label: '抗菌药' }, { value: 'anticoagulant', label: '抗凝药' }]}
+          />
+          <Select
+            defaultValue="today" style={{ minWidth: 110 }}
+            options={[{ value: 'today', label: '今日' }, { value: 'week', label: '本周' }, { value: 'all', label: '全部' }]}
+          />
         </Space>
         <Space size={8}>
           <Space size={4} style={{ fontSize: 11, color: '#a1a1aa' }}>

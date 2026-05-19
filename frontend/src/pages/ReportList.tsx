@@ -107,23 +107,30 @@ function ReportCard({ r, navigate }: { r: ReportItem; navigate: any }) {
 export default function ReportList() {
   const navigate = useNavigate();
   const [view, setView] = useViewMode('reports', 'cards');
-  const [filter, setFilter] = useState<'all' | 'published' | 'pending_review' | 'draft'>('all');
+  const [status, setStatus] = useState<string[]>([]);
+  const [types, setTypes] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
 
-  const filtered = filter === 'all' ? reports : reports.filter((r) => r.status === filter);
+  const filtered = reports.filter((r) => {
+    if (status.length > 0 && !status.includes(r.status)) return false;
+    if (types.length > 0 && !types.includes(r.type)) return false;
+    if (search) {
+      const s = search.toLowerCase();
+      if (!r.title.toLowerCase().includes(s)
+        && !(r.patientName ?? '').toLowerCase().includes(s)
+        && !(r.cohortName ?? '').toLowerCase().includes(s)) return false;
+    }
+    return true;
+  });
 
-  const stats = [
-    { key: 'all',            label: '全部',     count: reports.length, color: '#09090b', sub: '历史报告' },
-    { key: 'published',      label: '已发布',   count: reports.filter((r) => r.status === 'published').length, color: '#16a34a', sub: '可公开' },
-    { key: 'pending_review', label: '待审',     count: reports.filter((r) => r.status === 'pending_review').length, color: '#d97706', sub: '等待审核' },
-    { key: 'draft',          label: '草稿',     count: reports.filter((r) => r.status === 'draft').length, color: '#71717a', sub: '编辑中' },
-  ];
+  const stCount = (s: string) => reports.filter((r) => r.status === s).length;
 
   return (
     <div>
       <PageTitle
         eyebrow="智能体平台"
         title="报告中心"
-        description="智能体生成的结构化评估报告 · 支持 PDF 导出 / 共享 / 归档"
+        description={`共 ${reports.length} 份 · 已发布 ${stCount('published')} · 待审 ${stCount('pending_review')} · 草稿 ${stCount('draft')}`}
         action={
           <Space>
             <Button icon={<ExportOutlined />}>批量导出</Button>
@@ -132,44 +139,30 @@ export default function ReportList() {
         }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
-        {stats.map((s) => {
-          const active = filter === s.key;
-          return (
-            <Surface
-              key={s.key}
-              hoverable
-              onClick={() => setFilter(s.key as any)}
-              padding={14}
-              style={active ? { borderColor: s.color, background: '#fafaf9' } : undefined}
-            >
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: active ? s.color : '#71717a' }}>
-                  {s.label}
-                </span>
-                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: s.color }}>
-                  {s.count}
-                </span>
-              </div>
-              <div style={{ fontSize: 11, color: '#a1a1aa', marginTop: 6 }}>{s.sub}</div>
-            </Surface>
-          );
-        })}
-      </div>
-
       <div style={{
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
-        marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid rgba(9,9,11,0.08)', flexWrap: 'wrap', gap: 10,
+        marginBottom: 14, gap: 12, flexWrap: 'wrap',
       }}>
-        <Space wrap size={8}>
-          <Select defaultValue="all" style={{ width: 150 }} size="small"
-            options={[{ value: 'all', label: '所有类型' }, ...Object.entries(typeConf).map(([v, c]) => ({ value: v, label: c.label }))]} />
-          <Select defaultValue="all" style={{ width: 160 }} size="small"
-            options={[{ value: 'all', label: '所有智能体' }, { value: 'pharmacy_consultation', label: '药学会诊' }]} />
-          <RangePicker placeholder={['开始', '结束']} size="small" />
+        <Space wrap size={6}>
+          <Select
+            mode="multiple" allowClear placeholder="状态" value={status} onChange={setStatus}
+            style={{ minWidth: 170 }} maxTagCount="responsive"
+            options={[
+              { value: 'published',      label: `已发布 (${stCount('published')})` },
+              { value: 'pending_review', label: `待审 (${stCount('pending_review')})` },
+              { value: 'draft',          label: `草稿 (${stCount('draft')})` },
+              { value: 'archived',       label: `归档 (${stCount('archived')})` },
+            ]}
+          />
+          <Select
+            mode="multiple" allowClear placeholder="类型" value={types} onChange={setTypes}
+            style={{ minWidth: 170 }} maxTagCount="responsive"
+            options={Object.entries(typeConf).map(([v, c]) => ({ value: v, label: c.label }))}
+          />
+          <RangePicker placeholder={['开始', '结束']} />
         </Space>
         <Space size={8}>
-          <Input size="small" prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 12 }} />} placeholder="搜索标题 / 患者 / 群组" style={{ width: 240 }} />
+          <Input prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 12 }} />} placeholder="搜索标题 / 患者 / 群组" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 240 }} allowClear />
           <ViewToggle value={view} onChange={setView} />
         </Space>
       </div>

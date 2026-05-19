@@ -1,6 +1,7 @@
-import { Table, Space, Button } from 'antd';
+import { Table, Space, Button, Select } from 'antd';
 import { PlusOutlined, EditOutlined, HistoryOutlined } from '@ant-design/icons';
-import { Surface, PageTitle, StatusPill, Metric } from '@/components/ui';
+import { useState } from 'react';
+import { Surface, PageTitle, StatusPill } from '@/components/ui';
 
 const templates = [
   { id: 1, code: 'antimicrobial_review',   name: '抗菌药物审查',     category: '审方',   currentVersion: 4.1, versions: 8, lastModified: '2026-05-15', owner: '张药师' },
@@ -12,25 +13,34 @@ const templates = [
 ];
 
 export default function PromptTemplates() {
+  const [cats, setCats] = useState<string[]>([]);
+  const catSet = Array.from(new Set(templates.map((t) => t.category)));
+  const catCount = (c: string) => templates.filter((t) => t.category === c).length;
+  const filtered = cats.length > 0 ? templates.filter((t) => cats.includes(t.category)) : templates;
+
   return (
     <div>
       <PageTitle
         eyebrow="智能体平台"
         title="Prompt 模板"
-        description="Prompt 版本化管理 · 灰度发布 · 一键回滚 · 跨智能体复用"
+        description={`共 ${templates.length} 模板 · ${templates.reduce((s, t) => s + t.versions, 0)} 个版本 · 本月修改 4 · 灰度中 1`}
         action={<Button type="primary" icon={<PlusOutlined />}>新建模板</Button>}
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
-        <Surface><Metric label="模板数" value={templates.length} /></Surface>
-        <Surface><Metric label="总版本数" value={templates.reduce((s, t) => s + t.versions, 0)} accent="info" /></Surface>
-        <Surface><Metric label="本月修改" value={4} accent="warning" /></Surface>
-        <Surface><Metric label="灰度中" value={1} accent="info" /></Surface>
+      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+        <Select
+          mode="multiple" allowClear placeholder="分类" value={cats} onChange={setCats}
+          style={{ minWidth: 200 }} maxTagCount="responsive"
+          options={catSet.map((c) => ({ value: c, label: `${c} (${catCount(c)})` }))}
+        />
+        <span style={{ fontSize: 12, color: '#71717a', marginLeft: 'auto' }}>
+          <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 个
+        </span>
       </div>
 
       <Surface padding={0}>
         <Table
-          dataSource={templates}
+          dataSource={filtered}
           rowKey="id"
           size="middle"
           pagination={false}

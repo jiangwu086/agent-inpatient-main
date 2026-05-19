@@ -1,6 +1,7 @@
-import { Table, Space, Button } from 'antd';
+import { Table, Space, Button, Select } from 'antd';
 import { CloudDownloadOutlined, ApiOutlined } from '@ant-design/icons';
-import { Surface, PageTitle, StatusPill, Metric } from '@/components/ui';
+import { useState } from 'react';
+import { Surface, PageTitle, StatusPill } from '@/components/ui';
 
 const skills = [
   { id: 1, code: 'drug_interaction_check', name: '药物相互作用检查',  mode: 'async', timeout: 300, status: 'active', invocations: 4521, avgDuration: 1.8 },
@@ -12,25 +13,52 @@ const skills = [
 ];
 
 export default function Skills() {
+  const [status, setStatus] = useState<string[]>([]);
+  const [mode, setMode] = useState<string[]>([]);
+  const stCount   = (s: string) => skills.filter((x) => x.status === s).length;
+  const modeCount = (m: string) => skills.filter((x) => x.mode === m).length;
+  const filtered = skills.filter((x) => {
+    if (status.length > 0 && !status.includes(x.status)) return false;
+    if (mode.length > 0 && !mode.includes(x.mode)) return false;
+    return true;
+  });
+
   return (
     <div>
       <PageTitle
         eyebrow="智能体平台"
         title="Skill 库"
-        description="来自外部 Skill 系统的能力（只读视图）· 在智能体编辑器里勾选使用"
+        description={`共 ${skills.length} Skill · 可用 ${stCount('active')} · 异步 ${modeCount('async')} · 同步 ${modeCount('sync')} · 2 小时前同步`}
         action={<Button type="primary" icon={<CloudDownloadOutlined />}>从 Skill 系统同步</Button>}
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
-        <Surface><Metric label="Skill 数" value={skills.length} /></Surface>
-        <Surface><Metric label="已启用" value={skills.filter((s) => s.status === 'active').length} accent="success" /></Surface>
-        <Surface><Metric label="今日调用" value={skills.reduce((s, k) => s + (k.invocations > 0 ? Math.round(k.invocations / 30) : 0), 0)} accent="info" /></Surface>
-        <Surface><Metric label="同步时间" value="2 小时前" sublabel="自动每小时" /></Surface>
+      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+        <Space wrap size={6}>
+          <Select
+            mode="multiple" allowClear placeholder="状态" value={status} onChange={setStatus}
+            style={{ minWidth: 160 }} maxTagCount="responsive"
+            options={[
+              { value: 'active',   label: `可用 (${stCount('active')})` },
+              { value: 'inactive', label: `停用 (${stCount('inactive')})` },
+            ]}
+          />
+          <Select
+            mode="multiple" allowClear placeholder="模式" value={mode} onChange={setMode}
+            style={{ minWidth: 160 }} maxTagCount="responsive"
+            options={[
+              { value: 'async', label: `异步回调 (${modeCount('async')})` },
+              { value: 'sync',  label: `同步 (${modeCount('sync')})` },
+            ]}
+          />
+        </Space>
+        <span style={{ fontSize: 12, color: '#71717a', marginLeft: 'auto' }}>
+          <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 个
+        </span>
       </div>
 
       <Surface padding={0}>
         <Table
-          dataSource={skills}
+          dataSource={filtered}
           rowKey="id"
           size="middle"
           pagination={false}

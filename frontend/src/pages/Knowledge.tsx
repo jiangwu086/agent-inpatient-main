@@ -1,6 +1,7 @@
-import { Table, Space, Button, Tabs, Input } from 'antd';
-import { PlusOutlined, UploadOutlined, BookOutlined, GlobalOutlined } from '@ant-design/icons';
-import { Surface, PageTitle, StatusPill, Metric } from '@/components/ui';
+import { Table, Space, Button, Input, Select } from 'antd';
+import { PlusOutlined, UploadOutlined, BookOutlined } from '@ant-design/icons';
+import { useState } from 'react';
+import { Surface, PageTitle, StatusPill } from '@/components/ui';
 
 const bases = [
   { id: 1, name: '抗菌药物指南库',     visibility: 'public',     docs: 124, chunks: 4521, owner: '王主任药师', updated: '2026-05-15' },
@@ -17,12 +18,21 @@ const visConf = {
 };
 
 export default function Knowledge() {
+  const [vis, setVis] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
+  const visCount = (v: string) => bases.filter((b) => b.visibility === v).length;
+  const filtered = bases.filter((b) => {
+    if (vis.length > 0 && !vis.includes(b.visibility)) return false;
+    if (search && !b.name.toLowerCase().includes(search.toLowerCase())) return false;
+    return true;
+  });
+
   return (
     <div>
       <PageTitle
         eyebrow="智能体平台"
         title="知识库"
-        description="文档上传 → 切片 → 嵌入 → 向量检索 · 为 RAG 智能体提供医学证据来源"
+        description={`共 ${bases.length} 库 · ${bases.reduce((s, b) => s + b.docs, 0)} 文档 · ${bases.reduce((s, b) => s + b.chunks, 0).toLocaleString()} 切片 · bge-m3 (1024d)`}
         action={
           <Space>
             <Button icon={<UploadOutlined />}>上传文档</Button>
@@ -31,29 +41,22 @@ export default function Knowledge() {
         }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
-        <Surface><Metric label="知识库" value={bases.length} /></Surface>
-        <Surface><Metric label="总文档" value={bases.reduce((s, b) => s + b.docs, 0)} accent="info" /></Surface>
-        <Surface><Metric label="向量切片" value={bases.reduce((s, b) => s + b.chunks, 0).toLocaleString()} /></Surface>
-        <Surface><Metric label="嵌入模型" value="bge-m3" sublabel="1024 dim" accent="success" /></Surface>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+        <Select
+          mode="multiple" allowClear placeholder="可见性" value={vis} onChange={setVis}
+          style={{ minWidth: 200 }} maxTagCount="responsive"
+          options={[
+            { value: 'public',     label: `公开 (${visCount('public')})` },
+            { value: 'department', label: `科室 (${visCount('department')})` },
+            { value: 'private',    label: `私有 (${visCount('private')})` },
+          ]}
+        />
+        <Input.Search placeholder="搜索知识库 / 文档内容" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 280 }} allowClear />
       </div>
 
       <Surface padding={0}>
-        <div style={{ padding: '8px 20px', borderBottom: '1px solid #e2e8f0' }}>
-          <Tabs
-            defaultActiveKey="all"
-            tabBarStyle={{ margin: 0 }}
-            tabBarExtraContent={<Input.Search placeholder="搜索知识库 / 文档内容" style={{ width: 280 }} />}
-            items={[
-              { key: 'all',     label: <>全部 <span style={{ fontFamily: "'JetBrains Mono'", color: '#94a3b8', marginLeft: 4 }}>{bases.length}</span></> },
-              { key: 'public',  label: <>公开 <span style={{ fontFamily: "'JetBrains Mono'", color: '#94a3b8', marginLeft: 4 }}>{bases.filter((b) => b.visibility === 'public').length}</span></> },
-              { key: 'dept',    label: <>科室 <span style={{ fontFamily: "'JetBrains Mono'", color: '#94a3b8', marginLeft: 4 }}>{bases.filter((b) => b.visibility === 'department').length}</span></> },
-              { key: 'mine',    label: <>我的 <span style={{ fontFamily: "'JetBrains Mono'", color: '#94a3b8', marginLeft: 4 }}>2</span></> },
-            ]}
-          />
-        </div>
         <Table
-          dataSource={bases}
+          dataSource={filtered}
           rowKey="id"
           size="middle"
           pagination={false}

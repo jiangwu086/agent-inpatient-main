@@ -87,22 +87,16 @@ function EduCard({ i }: { i: EducationItem }) {
 
 export default function DischargeEducation() {
   const [view, setView] = useViewMode('discharge', 'cards');
-  const [filter, setFilter] = useState<'all' | 'pending' | 'generated' | 'delivered'>('all');
-  const items = filter === 'all' ? allItems : allItems.filter((i) => i.status === filter);
-
-  const stats = [
-    { key: 'all',       label: '本周待出院', count: allItems.length, color: '#09090b', sub: '今日 +2 / 明日 +2' },
-    { key: 'pending',   label: '待生成', count: allItems.filter((i) => i.status === 'pending').length, color: '#d97706', sub: '需 AI 介入' },
-    { key: 'generated', label: '待审核', count: allItems.filter((i) => i.status === 'generated').length, color: '#2563eb', sub: '已生成' },
-    { key: 'delivered', label: '已推送', count: allItems.filter((i) => i.status === 'delivered').length, color: '#16a34a', sub: '本周达成' },
-  ];
+  const [status, setStatus] = useState<string[]>([]);
+  const stCount = (s: string) => allItems.filter((i) => i.status === s).length;
+  const items = status.length > 0 ? allItems.filter((i) => status.includes(i.status)) : allItems;
 
   return (
     <div>
       <PageTitle
         eyebrow="药师工作台"
         title="出院教育"
-        description="AI 自动生成个性化用药教育材料 · 多通道推送（短信 / 微信 / 纸质打印）"
+        description={`本周 ${allItems.length} 待出院 · 待生成 ${stCount('pending')} · 待审 ${stCount('generated')} · 已推送 ${stCount('delivered')}`}
         action={
           <Space>
             <Button icon={<ExportOutlined />}>导出</Button>
@@ -111,27 +105,23 @@ export default function DischargeEducation() {
         }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
-        {stats.map((s) => {
-          const active = filter === s.key;
-          return (
-            <Surface key={s.key} hoverable onClick={() => setFilter(s.key as any)} padding={14}
-              style={active ? { borderColor: s.color, background: '#fafaf9' } : undefined}>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: active ? s.color : '#71717a' }}>{s.label}</span>
-                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: s.color }}>{s.count}</span>
-              </div>
-              <div style={{ fontSize: 11, color: '#a1a1aa', marginTop: 6 }}>{s.sub}</div>
-            </Surface>
-          );
-        })}
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid rgba(9,9,11,0.08)' }}>
-        <Space>
-          <Select defaultValue="today" style={{ width: 130 }} size="small" options={[{ value: 'today', label: '今日出院' }, { value: 'tomorrow', label: '明日出院' }, { value: 'week', label: '本周' }]} />
-          <ViewToggle value={view} onChange={setView} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+        <Space wrap size={6}>
+          <Select
+            mode="multiple" allowClear placeholder="状态" value={status} onChange={setStatus}
+            style={{ minWidth: 200 }} maxTagCount="responsive"
+            options={[
+              { value: 'pending',   label: `待生成 (${stCount('pending')})` },
+              { value: 'generated', label: `待审核 (${stCount('generated')})` },
+              { value: 'delivered', label: `已推送 (${stCount('delivered')})` },
+            ]}
+          />
+          <Select
+            defaultValue="week" style={{ minWidth: 130 }}
+            options={[{ value: 'today', label: '今日出院' }, { value: 'tomorrow', label: '明日出院' }, { value: 'week', label: '本周' }]}
+          />
         </Space>
+        <ViewToggle value={view} onChange={setView} />
       </div>
 
       {view === 'cards' && (

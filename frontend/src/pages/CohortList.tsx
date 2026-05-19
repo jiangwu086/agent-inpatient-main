@@ -1,9 +1,9 @@
-import { Space, Button, Tabs, Avatar, Table } from 'antd';
-import { PlusOutlined, PlayCircleOutlined, EditOutlined, BellOutlined } from '@ant-design/icons';
+import { Space, Button, Avatar, Table, Select } from 'antd';
+import { PlusOutlined, EditOutlined, BellOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { cohorts } from '@/mock';
-import { StatusPill, Surface, PageTitle, Metric, ViewToggle } from '@/components/ui';
+import { StatusPill, Surface, PageTitle, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
 import type { Cohort } from '@/types';
 
@@ -123,49 +123,66 @@ function CohortTable({ data }: { data: Cohort[] }) {
 export default function CohortList() {
   const navigate = useNavigate();
   const [view, setView] = useViewMode('cohorts', 'cards');
-  const [tab, setTab] = useState('mine');
+  const [scope, setScope] = useState<string[]>(['mine']);
+  const [type, setType] = useState<string[]>([]);
 
-  const getCohortsByTab = (t: string) => {
-    if (t === 'mine') return cohorts.filter((c) => c.ownerName === '张药师');
-    if (t === 'sub') return cohorts.filter((c) => c.isSubscribed);
-    if (t === 'dept') return cohorts.filter((c) => c.visibility !== 'private');
-    return cohorts;
-  };
-  const currentList = getCohortsByTab(tab);
+  const mineCount = cohorts.filter((c) => c.ownerName === '张药师').length;
+  const subCount  = cohorts.filter((c) => c.isSubscribed).length;
+  const deptCount = cohorts.filter((c) => c.visibility !== 'private').length;
+
+  const filtered = cohorts.filter((c) => {
+    if (scope.length > 0) {
+      const ok = scope.some((s) => {
+        if (s === 'mine') return c.ownerName === '张药师';
+        if (s === 'sub')  return c.isSubscribed;
+        if (s === 'dept') return c.visibility !== 'private';
+        if (s === 'all')  return true;
+        return false;
+      });
+      if (!ok) return false;
+    }
+    if (type.length > 0 && !type.includes(c.type)) return false;
+    return true;
+  });
 
   return (
     <div>
       <PageTitle
         eyebrow="智能体"
         title="患者群组"
-        description="按多维条件圈定患者群组，可订阅 / 定时刷新 / 批量执行智能体"
+        description={`共 ${cohorts.length} 个 · 我创建 ${mineCount} · 我订阅 ${subCount} · 科室共享 ${deptCount}`}
         action={<Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/cohorts/new')}>创建群组</Button>}
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
-        <Surface><Metric label="我创建的" value={cohorts.filter((c) => c.ownerName === '张药师').length} /></Surface>
-        <Surface><Metric label="我订阅的" value={cohorts.filter((c) => c.isSubscribed).length} accent="info" /></Surface>
-        <Surface><Metric label="科室共享" value={cohorts.filter((c) => c.visibility !== 'private').length} accent="success" /></Surface>
-        <Surface><Metric label="动态总匹配数" value={cohorts.filter((c) => c.type === 'dynamic').reduce((s, c) => s + c.memberCount, 0)} sublabel="实时" /></Surface>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+        <Space size={6} wrap>
+          <Select
+            mode="multiple" allowClear placeholder="范围" value={scope} onChange={setScope}
+            style={{ minWidth: 200 }} maxTagCount="responsive"
+            options={[
+              { value: 'mine', label: `我创建的 (${mineCount})` },
+              { value: 'sub',  label: `我订阅的 (${subCount})` },
+              { value: 'dept', label: `科室共享 (${deptCount})` },
+              { value: 'all',  label: `全部 (${cohorts.length})` },
+            ]}
+          />
+          <Select
+            mode="multiple" allowClear placeholder="类型" value={type} onChange={setType}
+            style={{ minWidth: 160 }} maxTagCount="responsive"
+            options={[
+              { value: 'dynamic', label: `动态 (${cohorts.filter((c) => c.type === 'dynamic').length})` },
+              { value: 'static',  label: `静态 (${cohorts.filter((c) => c.type === 'static').length})` },
+            ]}
+          />
+        </Space>
+        <Space size={8}>
+          <span style={{ fontSize: 12, color: '#71717a' }}>显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 个</span>
+          <ViewToggle value={view} onChange={setView} />
+        </Space>
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
-        <Tabs
-          activeKey={tab}
-          onChange={setTab}
-          tabBarStyle={{ margin: 0 }}
-          items={[
-            { key: 'mine', label: <>我创建的 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{cohorts.filter((c) => c.ownerName === '张药师').length}</span></> },
-            { key: 'sub',  label: <>我订阅的 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{cohorts.filter((c) => c.isSubscribed).length}</span></> },
-            { key: 'dept', label: <>科室共享 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{cohorts.filter((c) => c.visibility !== 'private').length}</span></> },
-            { key: 'all',  label: <>全部 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{cohorts.length}</span></> },
-          ]}
-        />
-        <ViewToggle value={view} onChange={setView} />
-      </div>
-
-      {view === 'cards' && <div>{currentList.map((c) => <CohortCard key={c.id} c={c} />)}</div>}
-      {view === 'list' && <CohortTable data={currentList} />}
+      {view === 'cards' && <div>{filtered.map((c) => <CohortCard key={c.id} c={c} />)}</div>}
+      {view === 'list' && <CohortTable data={filtered} />}
     </div>
   );
 }

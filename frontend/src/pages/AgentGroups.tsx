@@ -1,6 +1,7 @@
-import { Space, Button } from 'antd';
+import { Space, Button, Select } from 'antd';
 import { PlusOutlined, ApartmentOutlined } from '@ant-design/icons';
-import { Surface, PageTitle, StatusPill, Metric } from '@/components/ui';
+import { useState } from 'react';
+import { Surface, PageTitle, StatusPill } from '@/components/ui';
 
 const groups = [
   { id: 30001, name: '抗菌药物全流程审查组',  nodes: 5, status: 'active',  invocations: 412, lastRun: '2026-05-19T09:30:00Z', desc: '审查 → 剂量调整 → TDM 模拟 → 输出建议' },
@@ -15,24 +16,36 @@ const statusConf = {
 };
 
 export default function AgentGroups() {
+  const [status, setStatus] = useState<string[]>([]);
+  const stCount = (s: string) => groups.filter((g) => g.status === s).length;
+  const filtered = status.length > 0 ? groups.filter((g) => status.includes(g.status)) : groups;
+
   return (
     <div>
       <PageTitle
         eyebrow="智能体平台"
         title="智能体组（DAG）"
-        description="将多个智能体编排成有向图，支持顺序 / 并行 / 条件分支 / 异步 Skill 回调"
+        description={`共 ${groups.length} 组 · 已启用 ${stCount('active')} · 灰度 ${stCount('canary')} · 今日执行 285 次 · 平均耗时 38s`}
         action={<Button type="primary" icon={<PlusOutlined />}>新建编排</Button>}
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
-        <Surface><Metric label="智能体组数" value={groups.length} /></Surface>
-        <Surface><Metric label="已启用" value={groups.filter((g) => g.status === 'active').length} accent="success" /></Surface>
-        <Surface><Metric label="今日执行" value={285} accent="info" /></Surface>
-        <Surface><Metric label="平均耗时" value="38s" sublabel="P95" /></Surface>
+      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+        <Select
+          mode="multiple" allowClear placeholder="状态" value={status} onChange={setStatus}
+          style={{ minWidth: 200 }} maxTagCount="responsive"
+          options={[
+            { value: 'active', label: `已启用 (${stCount('active')})` },
+            { value: 'canary', label: `灰度 (${stCount('canary')})` },
+            { value: 'draft',  label: `草稿 (${stCount('draft')})` },
+          ]}
+        />
+        <span style={{ fontSize: 12, color: '#71717a', marginLeft: 'auto' }}>
+          <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 组
+        </span>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 16 }}>
-        {groups.map((g) => (
+        {filtered.map((g) => (
           <Surface key={g.id} hoverable>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 14 }}>
               <div>

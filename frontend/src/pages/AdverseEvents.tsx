@@ -83,25 +83,29 @@ function AdrCard({ r }: { r: AdrReport }) {
 
 export default function AdverseEvents() {
   const [view, setView] = useViewMode('adverse', 'cards');
-  const [filter, setFilter] = useState<'all' | 'severe' | 'pending' | 'submitted'>('all');
-  const reports = filter === 'all' ? allReports
-    : filter === 'severe' ? allReports.filter((r) => r.severity === 'severe')
-    : filter === 'pending' ? allReports.filter((r) => r.status === 'pending_followup')
-    : allReports.filter((r) => r.status === 'submitted_national');
+  const [severity, setSeverity] = useState<string[]>([]);
+  const [status, setStatus] = useState<string[]>([]);
+  const [search, setSearch] = useState('');
 
-  const stats = [
-    { key: 'all',       label: '本月新增', count: allReports.length, color: '#09090b', sub: '所有 ADR' },
-    { key: 'severe',    label: '重度+',   count: allReports.filter((r) => r.severity === 'severe').length, color: '#dc2626', sub: '需重点关注' },
-    { key: 'submitted', label: '已上报',  count: allReports.filter((r) => r.status === 'submitted_national').length, color: '#16a34a', sub: '国家系统' },
-    { key: 'pending',   label: '待 24h 回访', count: allReports.filter((r) => r.status === 'pending_followup').length, color: '#d97706', sub: '跟踪中' },
-  ];
+  const reports = allReports.filter((r) => {
+    if (severity.length > 0 && !severity.includes(r.severity)) return false;
+    if (status.length > 0 && !status.includes(r.status)) return false;
+    if (search) {
+      const s = search.toLowerCase();
+      if (!r.patient.toLowerCase().includes(s) && !r.drug.toLowerCase().includes(s)) return false;
+    }
+    return true;
+  });
+
+  const sevCount = (s: string) => allReports.filter((r) => r.severity === s).length;
+  const stCount  = (s: string) => allReports.filter((r) => r.status === s).length;
 
   return (
     <div>
       <PageTitle
         eyebrow="药师工作台"
         title="不良反应监测"
-        description="主动识别可疑 ADR · 关联性评价 · 国家药监局监测系统对接上报"
+        description={`本月 ${allReports.length} 例 · 重度 ${sevCount('severe')} · 已上报 ${stCount('submitted_national')} · 待 24h 回访 ${stCount('pending_followup')}`}
         action={
           <Space>
             <Button icon={<ExportOutlined />}>导出</Button>
@@ -110,29 +114,29 @@ export default function AdverseEvents() {
         }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
-        {stats.map((s) => {
-          const active = filter === s.key;
-          return (
-            <Surface key={s.key} hoverable onClick={() => setFilter(s.key as any)} padding={14}
-              style={active ? { borderColor: s.color, background: '#fafaf9' } : undefined}>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: active ? s.color : '#71717a' }}>{s.label}</span>
-                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: s.color }}>{s.count}</span>
-              </div>
-              <div style={{ fontSize: 11, color: '#a1a1aa', marginTop: 6 }}>{s.sub}</div>
-            </Surface>
-          );
-        })}
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid rgba(9,9,11,0.08)' }}>
-        <Space>
-          <Select defaultValue="all" style={{ width: 130 }} size="small" options={[{ value: 'all', label: '所有严重度' }, { value: 'severe', label: '重度+' }, { value: 'moderate', label: '中度' }]} />
-          <Select defaultValue="all" style={{ width: 140 }} size="small" options={[{ value: 'all', label: '所有状态' }, { value: 'pending', label: '待跟踪' }, { value: 'submitted', label: '已上报' }]} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+        <Space wrap size={6}>
+          <Select
+            mode="multiple" allowClear placeholder="严重度" value={severity} onChange={setSeverity}
+            style={{ minWidth: 160 }} maxTagCount="responsive"
+            options={[
+              { value: 'severe',   label: `重度 (${sevCount('severe')})` },
+              { value: 'moderate', label: `中度 (${sevCount('moderate')})` },
+              { value: 'mild',     label: `轻度 (${sevCount('mild')})` },
+            ]}
+          />
+          <Select
+            mode="multiple" allowClear placeholder="状态" value={status} onChange={setStatus}
+            style={{ minWidth: 180 }} maxTagCount="responsive"
+            options={[
+              { value: 'pending_followup',   label: `待跟踪 (${stCount('pending_followup')})` },
+              { value: 'submitted_national', label: `已上报国家 (${stCount('submitted_national')})` },
+              { value: 'closed',             label: `已关闭 (${stCount('closed')})` },
+            ]}
+          />
         </Space>
         <Space size={8}>
-          <Input size="small" prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 12 }} />} placeholder="搜索患者 / 药品" style={{ width: 220 }} />
+          <Input prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 12 }} />} placeholder="搜索患者 / 药品" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 220 }} allowClear />
           <ViewToggle value={view} onChange={setView} />
         </Space>
       </div>

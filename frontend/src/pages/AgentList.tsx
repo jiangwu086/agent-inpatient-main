@@ -1,5 +1,5 @@
-import { Space, Button, Table } from 'antd';
-import { PlusOutlined, EditOutlined, HistoryOutlined, PlayCircleOutlined } from '@ant-design/icons';
+import { Space, Button, Table, Select } from 'antd';
+import { PlusOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { agents } from '@/mock';
@@ -89,55 +89,51 @@ function AgentCard({ a }: { a: AgentItem }) {
 export default function AgentList() {
   const navigate = useNavigate();
   const [view, setView] = useViewMode('agents', 'cards');
-  const [stage, setStage] = useState<AgentStage | 'all'>('all');
+  const [stages, setStages] = useState<AgentStage[]>([]);
+  const [statuses, setStatuses] = useState<string[]>([]);
 
-  const filtered = stage === 'all' ? agents : agents.filter((a) => a.stages.includes(stage));
+  const filtered = agents.filter((a) => {
+    if (stages.length > 0 && !stages.some((s) => a.stages.includes(s))) return false;
+    if (statuses.length > 0 && !statuses.includes(a.status)) return false;
+    return true;
+  });
+
+  const stageCount = (s: AgentStage) => agents.filter((a) => a.stages.includes(s)).length;
+  const statCount  = (s: string) => agents.filter((a) => a.status === s).length;
 
   return (
     <div>
       <PageTitle
         eyebrow="智能体平台"
         title="智能体目录"
-        description="共 37 个药学智能体，覆盖入院 / 院中 / 出院 / 院外 / 跨阶段五大场景"
+        description={`共 ${agents.length} 个 · 已启用 ${statCount('active')} · 灰度 ${statCount('canary')} · 测试 ${statCount('testing')} · 草稿 ${statCount('draft')}`}
         action={<Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/agents/new')}>新建智能体</Button>}
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginBottom: 20 }}>
-        {(['admission', 'inpatient', 'discharge', 'post_discharge', 'cross_stage'] as AgentStage[]).map((s) => {
-          const count = agents.filter((a) => a.stages.includes(s)).length;
-          const active = stage === s;
-          return (
-            <Surface
-              key={s}
-              hoverable
-              onClick={() => setStage(active ? 'all' : s)}
-              padding={14}
-              style={active ? { borderColor: '#0f766e', background: '#f0fdfa' } : undefined}
-            >
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: active ? '#0f766e' : '#64748b' }}>
-                  {stageInfo[s].label}
-                </div>
-                <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 18, fontWeight: 600, color: '#0f172a' }}>{count}</div>
-              </div>
-              <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 4 }}>
-                {s === 'admission' ? '入院评估' : s === 'inpatient' ? '院中治疗' : s === 'discharge' ? '出院教育' : s === 'post_discharge' ? '院外随访' : '管理评价'}
-              </div>
-            </Surface>
-          );
-        })}
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-        <Space size={6}>
-          <StatusPill tone="success" dot>已启用 {agents.filter((a) => a.status === 'active').length}</StatusPill>
-          <StatusPill tone="info" dot>灰度 {agents.filter((a) => a.status === 'canary').length}</StatusPill>
-          <StatusPill tone="warning" dot>测试 {agents.filter((a) => a.status === 'testing').length}</StatusPill>
-          <StatusPill tone="neutral" dot>草稿 {agents.filter((a) => a.status === 'draft').length}</StatusPill>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+        <Space wrap size={6}>
+          <Select
+            mode="multiple" allowClear placeholder="阶段" value={stages} onChange={setStages}
+            style={{ minWidth: 200 }} maxTagCount="responsive"
+            options={(['admission', 'inpatient', 'discharge', 'post_discharge', 'cross_stage'] as AgentStage[]).map((s) => ({
+              value: s, label: `${stageInfo[s].label} (${stageCount(s)})`,
+            }))}
+          />
+          <Select
+            mode="multiple" allowClear placeholder="状态" value={statuses} onChange={setStatuses}
+            style={{ minWidth: 180 }} maxTagCount="responsive"
+            options={[
+              { value: 'active',  label: `已启用 (${statCount('active')})` },
+              { value: 'canary',  label: `灰度 (${statCount('canary')})` },
+              { value: 'testing', label: `测试中 (${statCount('testing')})` },
+              { value: 'draft',   label: `草稿 (${statCount('draft')})` },
+              { value: 'paused',  label: `暂停 (${statCount('paused')})` },
+            ]}
+          />
         </Space>
         <Space>
-          <span style={{ fontSize: 12, color: '#64748b' }}>
-            {stage === 'all' ? '全部' : stageInfo[stage].label} · <strong style={{ color: '#0f172a' }}>{filtered.length}</strong> 个
+          <span style={{ fontSize: 12, color: '#71717a' }}>
+            <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 个
           </span>
           <ViewToggle value={view} onChange={setView} />
         </Space>

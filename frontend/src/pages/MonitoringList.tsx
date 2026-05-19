@@ -82,20 +82,14 @@ export default function MonitoringList() {
     sla: p.riskLevel === 'high' ? '2h 内' : '24h 内',
   }));
   const filtered = risk === 'all' ? tasks : tasks.filter((t) => t.patient.riskLevel === risk);
-
-  const stats = [
-    { key: 'all',    label: '总任务',  count: tasks.length, color: '#09090b', sub: '待处理' },
-    { key: 'high',   label: '高危',    count: tasks.filter((t) => t.patient.riskLevel === 'high').length, color: '#dc2626', sub: '需 2h 响应' },
-    { key: 'medium', label: '中危',    count: tasks.filter((t) => t.patient.riskLevel === 'medium').length, color: '#d97706', sub: '24h 内' },
-    { key: 'low',    label: '关注',    count: tasks.filter((t) => t.patient.riskLevel === 'low').length, color: '#2563eb', sub: '常规跟踪' },
-  ];
+  const rCount = (r: string) => tasks.filter((t) => t.patient.riskLevel === r).length;
 
   return (
     <div>
       <PageTitle
         eyebrow="药师工作台"
         title="用药监护"
-        description="基于患者群组的定时监护任务 · 按风险等级分类处理"
+        description={`共 ${tasks.length} 任务 · 高危 ${rCount('high')} · 中危 ${rCount('medium')} · 关注 ${rCount('low')}`}
         action={
           <Space>
             <Button>导出报告</Button>
@@ -104,34 +98,30 @@ export default function MonitoringList() {
         }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12, marginBottom: 20 }}>
-        {stats.map((s) => {
-          const active = risk === s.key;
-          return (
-            <Surface key={s.key} hoverable onClick={() => setRisk(s.key as any)} padding={14}
-              style={active ? { borderColor: s.color, background: '#fafaf9' } : undefined}>
-              <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-                <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: active ? s.color : '#71717a' }}>{s.label}</span>
-                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em', color: s.color }}>{s.count}</span>
-              </div>
-              <div style={{ fontSize: 11, color: '#a1a1aa', marginTop: 6 }}>{s.sub}</div>
-            </Surface>
-          );
-        })}
-      </div>
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid rgba(9,9,11,0.08)' }}>
-        <Space>
-          <Select defaultValue="all" style={{ width: 180 }} size="small" options={[
-            { value: 'all', label: '所有群组' },
-            { value: 'icu', label: '心内 ICU 在院' },
-            { value: 'egfr', label: 'eGFR<60 + 抗菌药物' },
-          ]} />
-          <Select defaultValue="pending" style={{ width: 120 }} size="small" options={[
-            { value: 'pending', label: '待处理' }, { value: 'handled', label: '已处理' }, { value: 'dismissed', label: '已忽略' },
-          ]} />
-          <ViewToggle value={view} onChange={setView} />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, gap: 12, flexWrap: 'wrap' }}>
+        <Space wrap size={6}>
+          <Select
+            mode="multiple" allowClear placeholder="风险"
+            value={risk === 'all' ? [] : [risk]}
+            onChange={(v) => setRisk(v.length > 0 ? v[v.length - 1] : 'all')}
+            style={{ minWidth: 170 }} maxTagCount="responsive"
+            options={[
+              { value: 'high',   label: `高危 (${rCount('high')})` },
+              { value: 'medium', label: `中危 (${rCount('medium')})` },
+              { value: 'low',    label: `关注 (${rCount('low')})` },
+              { value: 'normal', label: `正常 (${rCount('normal')})` },
+            ]}
+          />
+          <Select
+            allowClear placeholder="群组" style={{ minWidth: 200 }}
+            options={[{ value: 'icu', label: '心内 ICU 在院' }, { value: 'egfr', label: 'eGFR<60 + 抗菌药物' }]}
+          />
+          <Select
+            defaultValue="pending" style={{ minWidth: 120 }}
+            options={[{ value: 'pending', label: '待处理' }, { value: 'handled', label: '已处理' }, { value: 'dismissed', label: '已忽略' }]}
+          />
         </Space>
+        <ViewToggle value={view} onChange={setView} />
       </div>
 
       {view === 'cards' && (
