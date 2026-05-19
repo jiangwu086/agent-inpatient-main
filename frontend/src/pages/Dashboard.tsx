@@ -351,7 +351,7 @@ export default function Dashboard() {
 
               {/* 单据 Body + 右侧 ToC nav —— absolute 浮动不占栏 */}
               <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#f8fafc' }}>
-                <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 86px 10px 10px' }}>
+                <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 14px' }}>
                 {/* ─── 病案首页 ─── */}
                 <HisBox id="sec-basic" title="病案首页 / 入院信息">
                   <HisGrid items={[
@@ -640,36 +640,31 @@ export default function Dashboard() {
                 <SectionNav scrollRef={bodyScrollRef} activeId={activeSec} />
               </div>
 
-              {/* 决策按钮（去掉 SLA 与来源） */}
+              {/* 决策按钮 */}
               <div style={{
-                padding: '14px 18px', flexShrink: 0,
+                padding: '10px 14px', flexShrink: 0,
                 background: '#ffffff',
-                boxShadow: '0 -6px 16px -10px rgba(15, 23, 42, 0.08)',
-                display: 'flex', gap: 10,
+                boxShadow: '0 -4px 12px -8px rgba(15, 23, 42, 0.06)',
+                display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'flex-end',
               }}>
                 <Button
+                  size="small"
+                  icon={<StopOutlined />}
+                  style={{ color: '#dc2626', borderColor: '#fecaca' }}
+                >驳回</Button>
+                <Button
+                  size="small"
+                  icon={<RollbackOutlined />}
+                >退改</Button>
+                <Button
+                  size="small"
                   type="primary"
                   icon={<CheckOutlined />}
-                  style={{ flex: 2, height: 40, borderRadius: 8, fontWeight: 600, letterSpacing: '0.5px' }}
                   onClick={() => {
                     const idx = filtered.findIndex((t) => t.id === selected.id);
                     if (idx < filtered.length - 1) setSelectedId(filtered[idx + 1].id);
                   }}
                 >通过</Button>
-                <Button
-                  icon={<RollbackOutlined />}
-                  style={{
-                    flex: 1, height: 40, borderRadius: 8,
-                    background: '#fafafa', borderColor: '#e2e8f0', color: '#3f3f46',
-                  }}
-                >退改</Button>
-                <Button
-                  icon={<StopOutlined />}
-                  style={{
-                    flex: 1, height: 40, borderRadius: 8,
-                    background: '#ffffff', borderColor: '#fecaca', color: '#dc2626',
-                  }}
-                >驳回</Button>
               </div>
             </>
           )}
@@ -733,11 +728,17 @@ function SectionNav({ scrollRef, activeId }: { scrollRef: React.RefObject<HTMLDi
   return (
     <div style={{
       position: 'absolute',
-      top: 14, right: 8, bottom: 14,
-      width: 72,
-      padding: '4px 0', overflowY: 'auto',
-      background: 'transparent',
+      top: 14, right: 10,
+      width: 78,
+      maxHeight: 'calc(100% - 28px)',
+      padding: '6px 0', overflowY: 'auto',
+      background: 'rgba(255,255,255,0.85)',
+      backdropFilter: 'saturate(180%) blur(8px)',
+      WebkitBackdropFilter: 'saturate(180%) blur(8px)',
+      borderRadius: 12,
+      boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 8px 24px -12px rgba(15,23,42,0.15)',
       pointerEvents: 'auto',
+      zIndex: 5,
     }}>
       {navSections.map((s) => {
         const active = s.id === activeId;
