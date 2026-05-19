@@ -8,3 +8,7 @@ export * from './audit';
 export * from './dashboard';
 export * from './workbench';
 export * from './patient-executions';
+export * from './agent-groups';
+export * from './prompts';
+export { skills as skillsLibrary } from './skills';
+export * from './knowledge';

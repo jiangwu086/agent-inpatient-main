@@ -1,101 +1,291 @@
-import { Table, Space, Button, Select } from 'antd';
-import { CloudDownloadOutlined, ApiOutlined } from '@ant-design/icons';
+// Skill 库列表（/skills）
+import { Space, Button, Table, Select, Switch, message } from 'antd';
+import { PlusOutlined, CloudDownloadOutlined } from '@ant-design/icons';
+import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { Surface, StatusPill } from '@/components/ui';
+import { skillsLibrary } from '@/mock';
+import { StatusPill, Surface, ViewToggle } from '@/components/ui';
+import { useViewMode } from '@/hooks/useViewMode';
+import type { SkillItem } from '@/types';
 
-const skills = [
-  { id: 1, code: 'drug_interaction_check', name: '药物相互作用检查',  mode: 'async', timeout: 300, status: 'active', invocations: 4521, avgDuration: 1.8 },
-  { id: 2, code: 'dose_adjustment_egfr',   name: '肾功能剂量调整',    mode: 'sync',  timeout: 30,  status: 'active', invocations: 312,  avgDuration: 0.4 },
-  { id: 3, code: 'tdm_simulator',          name: 'TDM 浓度模拟',      mode: 'async', timeout: 600, status: 'active', invocations: 89,   avgDuration: 4.2 },
-  { id: 4, code: 'genetic_metabolism',     name: '基因代谢预测',      mode: 'async', timeout: 900, status: 'active', invocations: 42,   avgDuration: 8.5 },
-  { id: 5, code: 'cost_analysis',          name: '用药经济性分析',    mode: 'sync',  timeout: 60,  status: 'active', invocations: 124,  avgDuration: 1.2 },
-  { id: 6, code: 'icd_extractor',          name: 'ICD-10 抽取',       mode: 'sync',  timeout: 30,  status: 'inactive', invocations: 0, avgDuration: 0 },
-];
+// ─── helpers ───────────────────────────────────────────
+const typeIcon = (t: SkillItem['type']) =>
+  ({ function_call: '⚙️', rag: '📚', external_api: '☁', webhook: '🔔' } as Record<string, string>)[t] ?? '◆';
 
+const typeLabel = (t: SkillItem['type']) =>
+  ({ function_call: 'Function', rag: 'RAG', external_api: 'External API', webhook: 'Webhook' } as Record<string, string>)[t] ?? t;
+
+const typeTone = (t: SkillItem['type']) =>
+  ({ function_call: 'accent', rag: 'info', external_api: 'warning', webhook: 'neutral' } as const)[t];
+
+const statusLabel = (s: SkillItem['status']) =>
+  ({ active: '可用', inactive: '停用', deprecated: '已弃用' } as Record<string, string>)[s] ?? s;
+
+const statusTone = (s: SkillItem['status']) =>
+  ({ active: 'success', inactive: 'neutral', deprecated: 'danger' } as const)[s];
+
+const fmtNum = (n?: number) => (n ?? 0).toLocaleString('zh-CN');
+const fmtPct = (n?: number) => `${((n ?? 0) * 100).toFixed(2)}%`;
+const fmtDateTime = (s: string) =>
+  new Date(s).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+const allCategories = Array.from(new Set(skillsLibrary.map((s) => s.category)));
+
+// ─── 卡片 ─────────────────────────────────────────────
+function SkillCard({ s, onToggleSub }: { s: SkillItem; onToggleSub: (id: number) => void }) {
+  const navigate = useNavigate();
+  return (
+    <Surface
+      hoverable
+      onClick={() => navigate(`/skills/${s.id}`)}
+      style={{ marginBottom: 12 }}
+    >
+      {/* 顶部：徽章 + version */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, flexWrap: 'wrap' }}>
+        <StatusPill tone={typeTone(s.type)}>
+          <span style={{ marginRight: 2 }}>{typeIcon(s.type)}</span>{typeLabel(s.type)}
+        </StatusPill>
+        <StatusPill tone={statusTone(s.status)} dot>{statusLabel(s.status)}</StatusPill>
+        <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#94a3b8' }}>{s.version}</span>
+        {s.isSubscribed && <StatusPill tone="info">已订阅</StatusPill>}
+      </div>
+
+      {/* 名称 + code */}
+      <div style={{ marginBottom: 6 }}>
+        <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: '#0f172a', letterSpacing: '-0.01em' }}>
+          {s.name}
+        </h3>
+        <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
+          {s.code}
+        </div>
+      </div>
+
+      {/* 描述 */}
+      <p style={{
+        margin: '0 0 12px', color: '#64748b', fontSize: 12, lineHeight: 1.55,
+        display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical',
+        overflow: 'hidden',
+      }}>{s.description}</p>
+
+      {/* mini 元信息 */}
+      <div style={{
+        display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 10,
+        padding: 12, background: '#fafaf9', borderRadius: 6, border: '1px solid #f1f5f9',
+        marginBottom: 10,
+      }}>
+        <MiniMeta label="分类" value={s.category} />
+        <MiniMeta label="来源" value={s.source} mono={false} />
+        <MiniMeta label="7d 调用" value={fmtNum(s.invocations7d)} mono />
+        <MiniMeta label="平均耗时" value={`${((s.avgDurationMs ?? 0) / 1000).toFixed(1)}s`} mono />
+        <MiniMeta
+          label="错误率"
+          value={fmtPct(s.errorRate)}
+          mono
+          tone={(s.errorRate ?? 0) > 0.02 ? '#dc2626' : (s.errorRate ?? 0) > 0.01 ? '#d97706' : '#16a34a'}
+        />
+        <MiniMeta label="超时" value={`${Math.round((s.timeoutMs ?? 0) / 1000)}s`} mono />
+      </div>
+
+      {/* 底部 */}
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <Space size={10} style={{ fontSize: 11, color: '#94a3b8' }}>
+          <span>{(s.usedByAgents ?? []).length} 个智能体引用</span>
+          <span>·</span>
+          <span style={{ fontFamily: "'JetBrains Mono'" }}>同步 {fmtDateTime(s.syncedAt)}</span>
+        </Space>
+        <Space size={8} onClick={(e) => e.stopPropagation()}>
+          <Switch
+            size="small"
+            checked={!!s.isSubscribed}
+            disabled={s.status === 'deprecated'}
+            onChange={() => onToggleSub(s.id)}
+          />
+          <span style={{ fontSize: 11, color: '#71717a' }}>订阅</span>
+          <Button size="small" type="link" onClick={() => navigate(`/skills/${s.id}`)}>查看</Button>
+        </Space>
+      </div>
+    </Surface>
+  );
+}
+
+function MiniMeta({ label, value, mono, tone }: { label: string; value: string; mono?: boolean; tone?: string }) {
+  return (
+    <div style={{ minWidth: 0 }}>
+      <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 3 }}>
+        {label}
+      </div>
+      <div style={{
+        fontSize: 12, color: tone ?? '#0f172a', fontWeight: 500,
+        whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+        ...(mono ? { fontFamily: "'JetBrains Mono', monospace", fontVariantNumeric: 'tabular-nums' } : {}),
+      }}>{value}</div>
+    </div>
+  );
+}
+
+// ─── 表格 ─────────────────────────────────────────────
+function SkillsTable({ data, onToggleSub }: { data: SkillItem[]; onToggleSub: (id: number) => void }) {
+  const navigate = useNavigate();
+  return (
+    <Surface padding={0}>
+      <Table
+        dataSource={data}
+        rowKey="id"
+        size="middle"
+        pagination={{ pageSize: 20 }}
+        onRow={(s) => ({ onClick: () => navigate(`/skills/${s.id}`), style: { cursor: 'pointer' } })}
+        columns={[
+          {
+            title: '状态', dataIndex: 'status', width: 90,
+            render: (st: SkillItem['status']) => <StatusPill tone={statusTone(st)} dot>{statusLabel(st)}</StatusPill>,
+          },
+          {
+            title: 'Skill',
+            render: (_, s: SkillItem) => (
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span>{typeIcon(s.type)}</span>
+                  <span style={{ fontWeight: 500 }}>{s.name}</span>
+                </div>
+                <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#94a3b8', marginTop: 2 }}>
+                  {s.code} · {s.description}
+                </div>
+              </div>
+            ),
+          },
+          {
+            title: '类型', dataIndex: 'type', width: 110,
+            render: (t: SkillItem['type']) => <StatusPill tone={typeTone(t)}>{typeLabel(t)}</StatusPill>,
+          },
+          { title: '分类', dataIndex: 'category', width: 100 },
+          { title: '来源', dataIndex: 'source', width: 140, render: (v) => <span style={{ fontSize: 11, color: '#64748b' }}>{v}</span> },
+          { title: '版本', dataIndex: 'version', width: 80, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#64748b' }}>{v}</span> },
+          {
+            title: '7d 调用', dataIndex: 'invocations7d', width: 100, align: 'right' as const,
+            render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 500 }}>{fmtNum(v)}</span>,
+          },
+          {
+            title: '错误率', dataIndex: 'errorRate', width: 90, align: 'right' as const,
+            render: (v) => (
+              <span style={{
+                fontFamily: "'JetBrains Mono'",
+                color: (v ?? 0) > 0.02 ? '#dc2626' : (v ?? 0) > 0.01 ? '#d97706' : '#16a34a',
+              }}>{fmtPct(v)}</span>
+            ),
+          },
+          {
+            title: '操作', width: 130, align: 'right' as const,
+            render: (_, s: SkillItem) => (
+              <Space size={4} onClick={(e) => e.stopPropagation()}>
+                <a onClick={() => navigate(`/skills/${s.id}`)} style={{ color: '#2563eb' }}>查看</a>
+                <span style={{ color: '#cbd5e1' }}>·</span>
+                <a
+                  onClick={() => onToggleSub(s.id)}
+                  style={{ color: s.isSubscribed ? '#71717a' : '#2563eb' }}
+                >
+                  {s.isSubscribed ? '取消订阅' : '订阅'}
+                </a>
+              </Space>
+            ),
+          },
+        ]}
+      />
+    </Surface>
+  );
+}
+
+// ─── 主组件 ───────────────────────────────────────────
 export default function Skills() {
+  const navigate = useNavigate();
+  const [view, setView] = useViewMode('skills', 'cards');
+  const [type, setType] = useState<string[]>([]);
   const [status, setStatus] = useState<string[]>([]);
-  const [mode, setMode] = useState<string[]>([]);
-  const stCount   = (s: string) => skills.filter((x) => x.status === s).length;
-  const modeCount = (m: string) => skills.filter((x) => x.mode === m).length;
-  const filtered = skills.filter((x) => {
-    if (status.length > 0 && !status.includes(x.status)) return false;
-    if (mode.length > 0 && !mode.includes(x.mode)) return false;
+  const [category, setCategory] = useState<string[]>([]);
+  const [list, setList] = useState<SkillItem[]>(skillsLibrary);
+
+  const toggleSub = (id: number) => {
+    setList((arr) => arr.map((s) => (s.id === id ? { ...s, isSubscribed: !s.isSubscribed } : s)));
+    const skill = list.find((s) => s.id === id);
+    message.success(skill?.isSubscribed ? '已取消订阅' : '已订阅');
+  };
+
+  const typeCount = (t: SkillItem['type']) => list.filter((s) => s.type === t).length;
+  const statusCount = (st: SkillItem['status']) => list.filter((s) => s.status === st).length;
+  const subCount = list.filter((s) => s.isSubscribed).length;
+  const asyncCount = list.filter((s) => (s.timeoutMs ?? 0) > 60000).length;
+  const syncCount = list.length - asyncCount;
+
+  const filtered = list.filter((s) => {
+    if (type.length > 0 && !type.includes(s.type)) return false;
+    if (status.length > 0 && !status.includes(s.status)) return false;
+    if (category.length > 0 && !category.includes(s.category)) return false;
     return true;
   });
 
+  const handleSync = () => {
+    message.loading({ content: '正在从外部 Skill 系统拉取...', key: 'skill-sync', duration: 1.2 });
+    setTimeout(() => {
+      message.success({ content: '同步完成，本次新增 0 / 更新 12', key: 'skill-sync' });
+    }, 1200);
+  };
+
   return (
     <div>
-      {/* Toolbar - 一行：筛选 + 操作按钮 */}
+      {/* Toolbar */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12, flexWrap: 'wrap' }}>
-        <Space wrap size={6}>
+        <Space size={6} wrap>
           <Select
-            mode="multiple" allowClear placeholder="状态" value={status} onChange={setStatus}
-            style={{ minWidth: 160 }} maxTagCount="responsive"
+            mode="multiple" allowClear placeholder="类型" value={type} onChange={setType}
+            style={{ minWidth: 180 }} maxTagCount="responsive"
             options={[
-              { value: 'active',   label: `可用 (${stCount('active')})` },
-              { value: 'inactive', label: `停用 (${stCount('inactive')})` },
+              { value: 'function_call', label: `Function (${typeCount('function_call')})` },
+              { value: 'rag',           label: `RAG (${typeCount('rag')})` },
+              { value: 'external_api',  label: `External API (${typeCount('external_api')})` },
+              { value: 'webhook',       label: `Webhook (${typeCount('webhook')})` },
             ]}
           />
           <Select
-            mode="multiple" allowClear placeholder="模式" value={mode} onChange={setMode}
-            style={{ minWidth: 160 }} maxTagCount="responsive"
+            mode="multiple" allowClear placeholder="状态" value={status} onChange={setStatus}
+            style={{ minWidth: 180 }} maxTagCount="responsive"
             options={[
-              { value: 'async', label: `异步回调 (${modeCount('async')})` },
-              { value: 'sync',  label: `同步 (${modeCount('sync')})` },
+              { value: 'active',     label: `可用 (${statusCount('active')})` },
+              { value: 'inactive',   label: `停用 (${statusCount('inactive')})` },
+              { value: 'deprecated', label: `已弃用 (${statusCount('deprecated')})` },
             ]}
+          />
+          <Select
+            mode="multiple" allowClear placeholder="分类" value={category} onChange={setCategory}
+            style={{ minWidth: 160 }} maxTagCount="responsive"
+            options={allCategories.map((c) => ({
+              value: c,
+              label: `${c} (${list.filter((s) => s.category === c).length})`,
+            }))}
           />
         </Space>
         <Space size={8}>
-          <Button type="primary" icon={<CloudDownloadOutlined />}>从 Skill 系统同步</Button>
+          <ViewToggle value={view} onChange={setView} />
+          <Button icon={<CloudDownloadOutlined />} onClick={handleSync}>从 Skill 系统同步</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/skills/new')}>新建本地 Skill</Button>
         </Space>
       </div>
 
-      {/* 表格左上角统计行 */}
+      {/* 统计行 */}
       <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
-        共 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{skills.length}</strong> Skill
+        共 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{list.length}</strong>
         <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
-        <span style={{ color: '#16a34a' }}>{stCount('active')} 可用</span>
+        <span style={{ color: '#16a34a' }}>可用 {statusCount('active')}</span>
         <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
-        <span style={{ color: '#2563eb' }}>{modeCount('async')} 异步</span>
+        <span style={{ color: '#2563eb' }}>异步 {asyncCount}</span>
         <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
-        <span style={{ color: '#16a34a' }}>{modeCount('sync')} 同步</span>
+        <span style={{ color: '#16a34a' }}>同步 {syncCount}</span>
         <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
-        2 小时前同步
+        已订阅 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{subCount}</strong>
         <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
         显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong> 个
       </div>
 
-      <Surface padding={0}>
-        <Table
-          dataSource={filtered}
-          rowKey="id"
-          size="middle"
-          pagination={false}
-          columns={[
-            {
-              title: 'Skill',
-              render: (_, s: any) => (
-                <div>
-                  <Space>
-                    <ApiOutlined style={{ color: '#2563eb' }} />
-                    <strong>{s.name}</strong>
-                  </Space>
-                  <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#94a3b8', marginLeft: 22, marginTop: 2 }}>{s.code}</div>
-                </div>
-              ),
-            },
-            { title: '调用模式', dataIndex: 'mode', width: 100, render: (m) => <StatusPill tone={m === 'async' ? 'info' : 'success'}>{m === 'async' ? '异步回调' : '同步'}</StatusPill> },
-            { title: '超时', dataIndex: 'timeout', width: 80, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v}s</span> },
-            { title: '状态', dataIndex: 'status', width: 90, render: (s) => <StatusPill tone={s === 'active' ? 'success' : 'neutral'} dot>{s === 'active' ? '可用' : '停用'}</StatusPill> },
-            { title: '近 30 天调用', dataIndex: 'invocations', width: 120, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v.toLocaleString()}</span> },
-            { title: '平均耗时', dataIndex: 'avgDuration', width: 100, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v}s</span> },
-            {
-              title: '', width: 100, align: 'right' as const,
-              render: () => <Space size={4}><Button size="small" type="link">文档</Button><Button size="small" type="link">日志</Button></Space>,
-            },
-          ]}
-        />
-      </Surface>
+      {view === 'cards' && <div>{filtered.map((s) => <SkillCard key={s.id} s={s} onToggleSub={toggleSub} />)}</div>}
+      {view === 'list' && <SkillsTable data={filtered} onToggleSub={toggleSub} />}
     </div>
   );
 }

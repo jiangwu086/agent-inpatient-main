@@ -18,10 +18,18 @@ import AgentList from '@/pages/AgentList';
 import AgentEditor from '@/pages/AgentEditor';
 import AgentDetail from '@/pages/AgentDetail';
 import AgentGroups from '@/pages/AgentGroups';
+import AgentGroupDetail from '@/pages/AgentGroupDetail';
+import AgentGroupEditor from '@/pages/AgentGroupEditor';
 import AgentExecutionHistory from '@/pages/AgentExecutionHistory';
 import Knowledge from '@/pages/Knowledge';
+import KnowledgeDetail from '@/pages/KnowledgeDetail';
+import KnowledgeEditor from '@/pages/KnowledgeEditor';
 import PromptTemplates from '@/pages/PromptTemplates';
+import PromptTemplateDetail from '@/pages/PromptTemplateDetail';
+import PromptEditor from '@/pages/PromptEditor';
 import Skills from '@/pages/Skills';
+import SkillDetail from '@/pages/SkillDetail';
+import SkillEditor from '@/pages/SkillEditor';
 import ReportList from '@/pages/ReportList';
 import ReportDetail from '@/pages/ReportDetail';
 import RunNew from '@/pages/RunNew';
@@ -65,15 +73,27 @@ const router = createBrowserRouter([
       { path: '/agents/:id/edit',       element: <AgentEditor /> },
       { path: '/agents/:id/executions', element: <AgentExecutionHistory /> },
       { path: '/agent-groups',          element: <AgentGroups /> },
+      { path: '/agent-groups/new',      element: <AgentGroupEditor /> },
+      { path: '/agent-groups/:id',      element: <AgentGroupDetail /> },
+      { path: '/agent-groups/:id/edit', element: <AgentGroupEditor /> },
       { path: '/skills',                element: <Skills /> },
+      { path: '/skills/new',            element: <SkillEditor /> },
+      { path: '/skills/:id',            element: <SkillDetail /> },
+      { path: '/skills/:id/edit',       element: <SkillEditor /> },
 
       { path: '/cohorts',               element: <CohortList /> },
       { path: '/cohorts/new',           element: <CohortEditor /> },
       { path: '/cohorts/:id',           element: <CohortDetail /> },
       { path: '/cohorts/:id/edit',      element: <CohortEditor /> },
 
-      { path: '/knowledge', element: <Knowledge /> },
-      { path: '/prompts',   element: <PromptTemplates /> },
+      { path: '/knowledge',          element: <Knowledge /> },
+      { path: '/knowledge/new',      element: <KnowledgeEditor /> },
+      { path: '/knowledge/:id',      element: <KnowledgeDetail /> },
+      { path: '/knowledge/:id/edit', element: <KnowledgeEditor /> },
+      { path: '/prompts',           element: <PromptTemplates /> },
+      { path: '/prompts/new',       element: <PromptEditor /> },
+      { path: '/prompts/:id',       element: <PromptTemplateDetail /> },
+      { path: '/prompts/:id/edit',  element: <PromptEditor /> },
 
       // 兼容旧 URL（功能仍可用，但不在菜单上）- 这些是任务类型的 deeplink
       { path: '/prescription-review',     element: <PrescriptionList /> },

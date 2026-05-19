@@ -354,6 +354,130 @@ export interface AgentItem {
   lastModifiedAt?: string;
 }
 
+/* ─── Agent Group (DAG 编排) ─── */
+export interface AgentGroupNode {
+  id: string;             // 节点 id，如 'n1'
+  agentId: number;        // 关联的 agentId
+  agentName: string;
+  position: { x: number; y: number };
+  config?: Record<string, unknown>;     // 节点级覆盖参数
+}
+
+export interface AgentGroupEdge {
+  from: string;           // node id
+  to: string;
+  condition?: string;     // 条件分支 / 'success' / 'fail'
+}
+
+export interface AgentGroupItem {
+  id: number;
+  name: string;
+  description?: string;
+  category?: string;
+  status: 'draft' | 'active' | 'canary' | 'paused';
+  nodes: AgentGroupNode[];
+  edges: AgentGroupEdge[];
+  invocations7d: number;
+  acceptanceRate?: number;
+  avgDurationMs?: number;
+  ownerName: string;
+  createdAt: string;
+  lastModifiedAt: string;
+  lastRunAt?: string;
+  triggerType?: 'manual' | 'cron' | 'event';
+  triggerDetail?: string;
+}
+
+/* ─── Prompt 模板 ─── */
+export interface PromptVersion {
+  version: number;          // 4.1
+  content: string;          // 模板正文
+  systemPrompt?: string;
+  changelog: string;
+  createdAt: string;
+  createdBy: string;
+  status: 'draft' | 'testing' | 'canary' | 'active' | 'archived';
+  canaryPct?: number;
+  variables?: string[];     // 提取的 {{xxx}} 占位符
+}
+
+export interface PromptTemplateItem {
+  id: number;
+  code: string;             // 唯一编码
+  name: string;
+  category: string;         // 审方/查房/教育/安全 等
+  description?: string;
+  currentVersion: number;
+  versions: PromptVersion[];
+  usedByAgents?: { id: number; name: string }[];  // 哪些智能体在用
+  ownerName: string;
+  lastModifiedAt: string;
+  testCases?: Array<{
+    id: string;
+    name: string;
+    input: Record<string, string>;
+    expectedKeywords?: string[];   // 期望出现的关键词
+  }>;
+}
+
+/* ─── Skill 库（来自外部 Skill 系统）─── */
+export interface SkillItem {
+  id: number;
+  code: string;
+  name: string;
+  category: '药学计算' | '数据查询' | '风险评估' | '生成任务' | '通知' | '外部 API';
+  type: 'function_call' | 'rag' | 'external_api' | 'webhook';
+  description: string;
+  status: 'active' | 'inactive' | 'deprecated';
+  source: string;               // 来源系统名 / Skill 系统标识
+  version: string;
+  invocations7d?: number;
+  avgDurationMs?: number;
+  timeoutMs?: number;
+  inputSchema?: string;
+  outputSchema?: string;
+  example?: string;
+  errorRate?: number;
+  usedByAgents?: { id: number; name: string }[];
+  isSubscribed?: boolean;
+  syncedAt: string;             // 最后同步时间
+  docUrl?: string;
+}
+
+/* ─── 知识库 ─── */
+export interface KnowledgeDocument {
+  id: number;
+  filename: string;
+  size: number;                 // KB
+  type: 'pdf' | 'docx' | 'txt' | 'md' | 'html';
+  uploadedAt: string;
+  uploadedBy: string;
+  chunks: number;
+  status: 'processing' | 'ready' | 'failed';
+  tags?: string[];
+}
+
+export interface KnowledgeBaseItem {
+  id: number;
+  name: string;
+  code: string;
+  description?: string;
+  category: string;
+  ownerName: string;
+  visibility: 'public' | 'department' | 'private';
+  docs: number;
+  chunks: number;
+  totalSize: number;            // KB
+  embedModel: string;
+  vectorDim: number;
+  chunkStrategy: string;
+  createdAt: string;
+  lastUpdatedAt: string;
+  documents?: KnowledgeDocument[];
+  usedByAgents?: { id: number; name: string }[];
+  queryStats7d?: number;
+}
+
 export interface ConnectorItem {
   id: number;
   code: string;
