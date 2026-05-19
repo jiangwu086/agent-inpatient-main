@@ -416,53 +416,6 @@ export default function Dashboard() {
               {/* 单据 Body + 右侧 ToC nav —— absolute 浮动不占栏 */}
               <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#f8fafc' }}>
                 <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 14px', scrollbarGutter: 'stable' }}>
-                {/* ─── 关系上下文条 —— 为什么这个患者是我的 + 医患链路 ─── */}
-                <div style={{
-                  background: '#ffffff', borderRadius: 10, marginBottom: 10,
-                  padding: '12px 14px',
-                  boxShadow: '0 0 0 1px rgba(15,23,42,0.04)',
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
-                    {/* 匹配规则列 */}
-                    <div style={{ flex: 1, minWidth: 280 }}>
-                      <div style={{ fontSize: 10, color: '#71717a', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 6 }}>
-                        为什么这个患者是你的
-                      </div>
-                      {(selected.origins ?? []).map((o, i) => {
-                        const c = originConf[o.type];
-                        return (
-                          <div key={i} style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 4, fontSize: 12 }}>
-                            <span style={{
-                              fontSize: 10, padding: '1px 6px', borderRadius: 3,
-                              background: c.bg, color: c.color, fontWeight: 600,
-                              flexShrink: 0, minWidth: 48, textAlign: 'center',
-                            }}>{c.kind}</span>
-                            <div style={{ flex: 1 }}>
-                              <strong style={{ color: '#09090b' }}>{o.label}</strong>
-                              {o.detail && <span style={{ color: '#71717a', marginLeft: 6 }}>{o.detail}</span>}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {/* 医患链路 */}
-                    <div style={{ minWidth: 200 }}>
-                      <div style={{ fontSize: 10, color: '#71717a', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 6 }}>
-                        医患链路
-                      </div>
-                      <div style={{ fontSize: 12, color: '#0f172a', lineHeight: 1.6 }}>
-                        <strong>{detailedPatient.attendingPhysician}</strong>
-                        <span style={{ color: '#71717a' }}> (主治) </span>
-                        <span style={{ color: '#a1a1aa', margin: '0 4px' }}>→</span>
-                        <strong style={{ color: '#2563eb' }}>{currentUser.displayName}</strong>
-                        <span style={{ color: '#71717a' }}> (审方)</span>
-                      </div>
-                      <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>
-                        住院医师 {detailedPatient.resident ?? '—'}
-                      </div>
-                    </div>
-                  </div>
-                </div>
                 {/* ─── 病案首页 ─── */}
                 <HisBox id="sec-basic" source="HIS" title="病案首页 / 入院信息">
                   <HisGrid items={[
