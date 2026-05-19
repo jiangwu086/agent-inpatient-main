@@ -189,7 +189,10 @@ export interface ExecutionBatch {
 // 待办任务（药师视角）
 export interface TodoTask {
   id: number;
-  type: 'prescription_review' | 'monitoring' | 'adr_followup' | 'discharge_education' | 'report_review';
+  type: 'prescription_review' | 'monitoring' | 'consultation' | 'mdt' |
+        'reconciliation' | 'individualized' | 'adr_followup' | 'critical_value' |
+        'discharge_education' | 'chronic_followup' | 'outpatient_consult' |
+        'pharmacy_clinic' | 'report_review';
   title: string;
   description: string;
   riskLevel?: RiskLevel;
@@ -197,7 +200,9 @@ export interface TodoTask {
   bedNo?: string;
   createdAt: string;
   slaDueAt?: string;
-  link: string;
+  status?: 'pending' | 'in_progress' | 'completed' | 'dismissed';
+  assignedTo?: string;
+  link?: string;
 }
 
 // 患者维度的智能体执行记录

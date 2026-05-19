@@ -197,6 +197,79 @@ export function ToolBar({ left, right, style }: { left?: ReactNode; right?: Reac
   );
 }
 
+// ---------- FilterPills (多选交集) ----------
+
+export interface FilterOption {
+  key: string;
+  label: string;
+  count?: number;
+  color?: string;
+}
+
+export interface FilterGroup {
+  key: string;
+  label: string;        // 组名（如"风险"）
+  options: FilterOption[];
+  multi?: boolean;       // 默认多选
+}
+
+/**
+ * 多选 filter pills - 组内多选 AND 交集
+ * 用 selected[groupKey] = string[] 控制选中
+ */
+export function FilterPills({
+  groups, selected, onChange, style,
+}: {
+  groups: FilterGroup[];
+  selected: Record<string, string[]>;
+  onChange: (groupKey: string, values: string[]) => void;
+  style?: CSSProperties;
+}) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 10, ...style }}>
+      {groups.map((g) => (
+        <div key={g.key} style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span style={{
+            fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
+            textTransform: 'uppercase', color: '#a1a1aa', minWidth: 40,
+          }}>{g.label}</span>
+          {g.options.map((o) => {
+            const active = (selected[g.key] ?? []).includes(o.key);
+            return (
+              <button
+                key={o.key}
+                onClick={() => {
+                  const cur = selected[g.key] ?? [];
+                  const next = active ? cur.filter((x) => x !== o.key) : [...cur, o.key];
+                  onChange(g.key, next);
+                }}
+                style={{
+                  border: active ? `1px solid ${o.color ?? '#0f766e'}` : '1px solid rgba(9,9,11,0.08)',
+                  background: active ? (o.color ? `${o.color}11` : '#f0fdfa') : '#ffffff',
+                  color: active ? (o.color ?? '#0f766e') : '#3f3f46',
+                  padding: '3px 10px', borderRadius: 4, cursor: 'pointer',
+                  fontWeight: 500, fontSize: 12, fontFamily: 'inherit',
+                  transition: 'all 100ms cubic-bezier(0.2,0.8,0.2,1)',
+                  display: 'inline-flex', alignItems: 'center', gap: 5,
+                }}
+              >
+                {o.label}
+                {o.count != null && (
+                  <span style={{
+                    fontFamily: "'JetBrains Mono'", fontSize: 11,
+                    color: active ? (o.color ?? '#0f766e') : '#a1a1aa',
+                    fontWeight: 600,
+                  }}>{o.count}</span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 // ---------- ViewToggle (Cards / List) ----------
 
 export function ViewToggle({ value, onChange }: { value: 'cards' | 'list'; onChange: (v: 'cards' | 'list') => void }) {

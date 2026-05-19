@@ -1,7 +1,8 @@
 import {
-  DashboardOutlined, UserOutlined, CheckSquareOutlined, FileTextOutlined,
+  DashboardOutlined, UserOutlined, FileTextOutlined,
   RobotOutlined, TeamOutlined, BookOutlined, SettingOutlined,
   ApartmentOutlined, ApiOutlined, DatabaseOutlined, AuditOutlined, SafetyOutlined,
+  ProfileOutlined,
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
@@ -13,44 +14,50 @@ export interface MenuConfig {
   path?: string;
   children?: MenuConfig[];
   permission?: string;
+  /** 鼠标悬停的一句话使命说明 */
+  tooltip?: string;
 }
 
 const ic = (c: any) => createElement(c);
 
-// v3 · Entity-centric · 8 个一级菜单
+// v4 · 7 个一级菜单 · 工作台合并任务，Prompt 移到智能体下
 export const menuConfig: MenuConfig[] = [
-  { key: 'dashboard', label: '工作台',   path: '/dashboard',  icon: ic(DashboardOutlined) },
-  { key: 'patients',  label: '患者',     path: '/patients',   icon: ic(UserOutlined) },
-  { key: 'tasks',     label: '任务',     path: '/tasks',      icon: ic(CheckSquareOutlined) },
-  { key: 'reports',   label: '报告',     path: '/reports',    icon: ic(FileTextOutlined) },
+  {
+    key: 'dashboard', label: '工作台', path: '/dashboard', icon: ic(DashboardOutlined),
+    tooltip: '今日工作中心 · 所有待办在这里处理',
+  },
+  {
+    key: 'patients', label: '患者', path: '/patients', icon: ic(UserOutlined),
+    tooltip: '你负责的患者档案库 · 查档案 + 对特定患者跑智能体',
+  },
+  {
+    key: 'cohorts', label: '群组', path: '/cohorts', icon: ic(TeamOutlined),
+    tooltip: '患者集合 · 批量跑智能体的入口',
+  },
+  {
+    key: 'reports', label: '报告', path: '/reports', icon: ic(FileTextOutlined),
+    tooltip: '智能体已生成的结构化报告 · 归档查阅',
+  },
 
   {
-    key: 'agents-group',
-    label: '智能体',
-    icon: ic(RobotOutlined),
+    key: 'agents-group', label: '智能体', icon: ic(RobotOutlined),
+    tooltip: '37 个 AI 能力的配置层 · 配 prompt / 灰度 / 监控',
     children: [
       { key: 'agents',       label: '智能体清单', path: '/agents',       icon: ic(RobotOutlined) },
       { key: 'agent-groups', label: '智能体组',   path: '/agent-groups', icon: ic(ApartmentOutlined) },
+      { key: 'prompts',      label: 'Prompt 模板', path: '/prompts',     icon: ic(ProfileOutlined) },
       { key: 'skills',       label: 'Skill 库',   path: '/skills',       icon: ic(ApiOutlined) },
     ],
   },
 
-  { key: 'cohorts',  label: '群组',     path: '/cohorts',    icon: ic(TeamOutlined) },
-
   {
-    key: 'kb',
-    label: '知识库',
-    icon: ic(BookOutlined),
-    children: [
-      { key: 'knowledge', label: '知识库',     path: '/knowledge', icon: ic(BookOutlined) },
-      { key: 'prompts',   label: 'Prompt 模板', path: '/prompts',   icon: ic(FileTextOutlined) },
-    ],
+    key: 'knowledge', label: '知识库', path: '/knowledge', icon: ic(BookOutlined),
+    tooltip: 'RAG 文档库 · 智能体引用证据的来源',
   },
 
   {
-    key: 'admin',
-    label: '管理后台',
-    icon: ic(SettingOutlined),
+    key: 'admin', label: '管理后台', icon: ic(SettingOutlined),
+    tooltip: 'IT 运维 · 实施工程师工作区',
     children: [
       {
         key: 'data-access', label: '数据接入', icon: ic(DatabaseOutlined),

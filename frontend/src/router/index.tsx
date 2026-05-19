@@ -9,7 +9,6 @@ import PatientDetail from '@/pages/PatientDetail';
 import PrescriptionList from '@/pages/PrescriptionList';
 import PrescriptionDetail from '@/pages/PrescriptionDetail';
 import MonitoringList from '@/pages/MonitoringList';
-import TaskList from '@/pages/TaskList';
 import AdverseEvents from '@/pages/AdverseEvents';
 import DischargeEducation from '@/pages/DischargeEducation';
 import CohortList from '@/pages/CohortList';
@@ -51,9 +50,6 @@ const router = createBrowserRouter([
 
       { path: '/patients',      element: <PatientList /> },
       { path: '/patients/:id',  element: <PatientDetail /> },
-
-      { path: '/tasks',         element: <TaskList /> },
-      // 任务类型可以通过 URL search param 切换：/tasks?type=prescription_review
 
       { path: '/runs/new',      element: <RunNew /> },
 
