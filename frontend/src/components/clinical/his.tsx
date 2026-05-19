@@ -117,8 +117,9 @@ export function SectionNav({ sections, scrollRef, activeId }: {
   return (
     <div style={{
       position: 'absolute',
-      top: 60, right: 10, bottom: 16,
+      top: 60, right: 10,
       width: 78,
+      maxHeight: 'calc(100% - 76px)',
       padding: '6px 0', overflowY: 'auto',
       background: 'rgba(255,255,255,0.22)',
       backdropFilter: 'saturate(180%) blur(16px)',
@@ -135,10 +136,12 @@ export function SectionNav({ sections, scrollRef, activeId }: {
           <button
             key={s.id}
             onClick={() => {
-              const el = scrollRef.current?.querySelector('#' + s.id) as HTMLElement | null;
-              if (el && scrollRef.current) {
-                scrollRef.current.scrollTo({ top: el.offsetTop - 8, behavior: 'smooth' });
-              }
+              const root = scrollRef.current;
+              const el = root?.querySelector('#' + s.id) as HTMLElement | null;
+              if (!root || !el) return;
+              // 用 getBoundingClientRect 算相对 root 的偏移，避免 offsetParent 不准
+              const elTop = el.getBoundingClientRect().top - root.getBoundingClientRect().top;
+              root.scrollTo({ top: root.scrollTop + elTop - 8, behavior: 'smooth' });
             }}
             style={{
               width: '100%', padding: '5px 8px 5px 10px',

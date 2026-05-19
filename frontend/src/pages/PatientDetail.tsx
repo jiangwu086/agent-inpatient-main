@@ -774,20 +774,11 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
       padding: '10px 14px 60vh 14px',  // bottom padding 让最后几节也能滚到顶部
       scrollbarGutter: 'stable',
     }}>
-      {/* 住院时间轴 */}
+      {/* 住院时间轴（不 sticky，跟随滚动）*/}
       <div style={{
-        position: 'sticky', top: 0, zIndex: 5,
-        marginBottom: 10, padding: '8px 12px',
-        background: 'rgba(248, 250, 252, 0.92)',
-        backdropFilter: 'blur(10px)',
-        borderRadius: 8,
-        boxShadow: '0 0 0 1px rgba(15, 23, 42, 0.04)',
-        display: 'flex', alignItems: 'center', gap: 6, overflowX: 'auto',
+        marginBottom: 10,
+        display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap',
       }}>
-        <span style={{
-          fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase',
-          color: '#71717a', marginRight: 4, flexShrink: 0,
-        }}>住院时间轴</span>
         <button
           onClick={() => setSelectedDay('all')}
           style={dayChip(selectedDay === 'all')}
@@ -803,7 +794,7 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
           </button>
         ))}
         {selectedDay !== 'all' && (
-          <span style={{ marginLeft: 'auto', fontSize: 11, color: '#71717a', flexShrink: 0 }}>
+          <span style={{ marginLeft: 8, fontSize: 11, color: '#71717a' }}>
             选中 <strong style={{ color: '#0f172a', fontFamily: "'JetBrains Mono'" }}>{dayDate}</strong>
           </span>
         )}
