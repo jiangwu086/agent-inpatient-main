@@ -200,6 +200,16 @@ code, pre, .mono, .tabular {
   opacity: 1;
 }
 
+/* Table 选中行 —— 不要绿色背景，保持白底 */
+.ant-table-tbody > tr.ant-table-row-selected > td,
+.ant-table-tbody > tr.ant-table-row-selected > .ant-table-cell {
+  background: #ffffff !important;
+}
+.ant-table-tbody > tr.ant-table-row-selected:hover > td,
+.ant-table-tbody > tr.ant-table-row-selected:hover > .ant-table-cell {
+  background: #fafaf9 !important;
+}
+
 /* Table —— 紧凑高密度 */
 .ant-table {
   font-size: 13px !important;

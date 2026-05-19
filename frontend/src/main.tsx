@@ -102,6 +102,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             headerColor: '#71717a',
             headerSplitColor: 'transparent',
             rowHoverBg: '#fafaf9',
+            rowSelectedBg: '#ffffff',
+            rowSelectedHoverBg: '#fafaf9',
             borderColor: 'rgba(9,9,11,0.04)',
             cellPaddingBlock: 10,
             cellPaddingInline: 12,
