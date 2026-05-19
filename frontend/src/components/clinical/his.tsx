@@ -92,13 +92,15 @@ export function HisGrid({ items, cols = 2 }: {
             padding: '5px 8px',
             color: '#71717a', fontSize: 11,
             whiteSpace: 'nowrap', display: 'flex', alignItems: 'center',
+            gridColumnStart: it.span === 2 ? 1 : undefined,
           }}>{it.k}</div>
           <div style={{
             padding: '5px 8px',
             color: it.danger ? '#dc2626' : it.warn ? '#d97706' : it.success ? '#16a34a' : '#0f172a',
             fontWeight: it.bold ? 600 : 400,
-            gridColumn: it.span === 2 ? 'span 3' : undefined,
+            gridColumn: it.span === 2 ? '2 / -1' : undefined,
             display: 'flex', alignItems: 'center',
+            wordBreak: 'break-word',
           }}>{it.v ?? '—'}</div>
         </div>
       ))}
@@ -166,15 +168,31 @@ export function useSectionSpy(scrollRef: React.RefObject<HTMLDivElement | null>,
   React.useEffect(() => {
     const root = scrollRef.current;
     if (!root) return;
-    const obs = new IntersectionObserver(
-      (entries) => {
-        const visible = entries.filter((e) => e.isIntersecting).sort((a, b) => b.intersectionRatio - a.intersectionRatio);
-        if (visible[0]?.target?.id) setActiveId(visible[0].target.id);
-      },
-      { root, rootMargin: '-10% 0px -70% 0px', threshold: [0, 0.25, 0.5, 1] }
-    );
-    root.querySelectorAll('[id^="sec-"]').forEach((el) => obs.observe(el));
-    return () => obs.disconnect();
+
+    const sections = Array.from(root.querySelectorAll<HTMLElement>('[id^="sec-"]'));
+    if (sections.length === 0) return;
+
+    const compute = () => {
+      const rootRect = root.getBoundingClientRect();
+      const trigger = rootRect.top + 80;  // 距 root 顶部 80px 处的位置
+      // 找出顶部位置 <= trigger 的最后一个 section
+      let current = sections[0];
+      for (const el of sections) {
+        const top = el.getBoundingClientRect().top;
+        if (top <= trigger) current = el;
+        else break;
+      }
+      if (current?.id) setActiveId(current.id);
+    };
+
+    compute();
+    root.addEventListener('scroll', compute, { passive: true });
+    const ro = new ResizeObserver(compute);
+    ro.observe(root);
+    return () => {
+      root.removeEventListener('scroll', compute);
+      ro.disconnect();
+    };
   }, [depKey]);
   return [activeId, setActiveId] as const;
 }

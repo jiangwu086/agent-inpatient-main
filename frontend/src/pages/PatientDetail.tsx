@@ -964,15 +964,15 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
 }
 
 /* ─── 右侧栏：智能体 + 档案摘要 ─── */
-function SidePanel({ patient, recommendedAgents, onViewArchive, onStartBatch }: {
+function SidePanel({ patient, recommendedAgents, onStartBatch }: {
   patient: any;
   recommendedAgents: AgentItem[];
   onViewArchive: () => void;
   onStartBatch: (agentIds: number[]) => void;
 }) {
-  const navigate = useNavigate();
   const [agentSearch, setAgentSearch] = useState('');
   const [selectedAgents, setSelectedAgents] = useState<number[]>([]);
+  const [allAgentsOpen, setAllAgentsOpen] = useState(false);
   const filteredAgents = agentSearch
     ? recommendedAgents.filter((a) => a.name.includes(agentSearch) || a.code.includes(agentSearch))
     : recommendedAgents;
@@ -1008,7 +1008,7 @@ function SidePanel({ patient, recommendedAgents, onViewArchive, onStartBatch }: 
             <ThunderboltFilled style={{ color: '#2563eb' }} />
             可执行智能体
           </div>
-          <Button size="small" type="link" onClick={() => navigate('/agents')} style={{ padding: 0, fontSize: 11 }}>
+          <Button size="small" type="link" onClick={() => setAllAgentsOpen(true)} style={{ padding: 0, fontSize: 11 }}>
             全部 <RightOutlined style={{ fontSize: 9 }} />
           </Button>
         </div>
@@ -1079,13 +1079,8 @@ function SidePanel({ patient, recommendedAgents, onViewArchive, onStartBatch }: 
 
       {/* 档案摘要 */}
       <div style={{ padding: '8px 14px 14px', borderTop: '1px solid rgba(15,23,42,0.04)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
-          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>
-            档案摘要
-          </div>
-          <Button size="small" type="link" onClick={onViewArchive} style={{ padding: 0, fontSize: 11 }}>
-            完整档案 <RightOutlined style={{ fontSize: 9 }} />
-          </Button>
+        <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 8 }}>
+          档案摘要
         </div>
 
         <SummaryRow label="主要诊断" value={patient.primaryDiagnosis} danger />
@@ -1104,6 +1099,142 @@ function SidePanel({ patient, recommendedAgents, onViewArchive, onStartBatch }: 
           </div>
         )}
       </div>
+
+      {/* 全部智能体抽屉 */}
+      <Drawer
+        open={allAgentsOpen}
+        onClose={() => setAllAgentsOpen(false)}
+        width={520}
+        title={
+          <Space>
+            <ThunderboltFilled style={{ color: '#2563eb' }} />
+            <span>全部智能体</span>
+            <span style={{ fontSize: 11, color: '#71717a', fontWeight: 400 }}>共 {agents.length} 个</span>
+          </Space>
+        }
+      >
+        <AllAgentsDrawer
+          patientId={patient.id}
+          onClose={() => setAllAgentsOpen(false)}
+          onStartBatch={onStartBatch}
+        />
+      </Drawer>
+    </div>
+  );
+}
+
+/* 全部智能体抽屉内容 —— 含分类筛选 + 搜索 + 多选 + 批量运行 */
+function AllAgentsDrawer({ patientId, onClose, onStartBatch }: {
+  patientId: number;
+  onClose: () => void;
+  onStartBatch: (agentIds: number[]) => void;
+}) {
+  const [search, setSearch] = useState('');
+  const [stage, setStage] = useState<'all' | AgentStage>('all');
+  const [selected, setSelected] = useState<number[]>([]);
+
+  const filtered = agents.filter((a) => {
+    if (a.status === 'archived' || a.status === 'draft') return false;
+    if (stage !== 'all' && !a.stages.includes(stage)) return false;
+    if (search) {
+      const s = search.toLowerCase();
+      if (!a.name.includes(search) && !a.code.toLowerCase().includes(s) && !a.category.includes(search)) return false;
+    }
+    return true;
+  });
+
+  // 按分类分组
+  const groups = filtered.reduce((acc, a) => {
+    (acc[a.category] = acc[a.category] || []).push(a);
+    return acc;
+  }, {} as Record<string, AgentItem[]>);
+
+  const toggle = (id: number) => setSelected((s) => s.includes(id) ? s.filter((x) => x !== id) : [...s, id]);
+
+  const run = () => {
+    onStartBatch(selected);
+    setSelected([]);
+    onClose();
+  };
+
+  void patientId;
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <div style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
+        <Input
+          placeholder="搜索名称 / 编码 / 类别"
+          value={search} onChange={(e) => setSearch(e.target.value)}
+          allowClear
+          prefix={<span style={{ color: '#a1a1aa', fontSize: 12 }}>⌕</span>}
+        />
+        <Segmented
+          value={stage}
+          onChange={(v) => setStage(v as any)}
+          options={[
+            { label: '全部', value: 'all' },
+            { label: '入院', value: 'admission' },
+            { label: '院中', value: 'inpatient' },
+            { label: '出院', value: 'discharge' },
+            { label: '院外', value: 'post_discharge' },
+          ]}
+        />
+      </div>
+
+      <div style={{ flex: 1, overflowY: 'auto' }}>
+        {Object.entries(groups).map(([cat, items]) => (
+          <div key={cat} style={{ marginBottom: 12 }}>
+            <div style={{
+              fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase',
+              color: '#71717a', padding: '6px 0', position: 'sticky', top: 0, background: '#ffffff', zIndex: 1,
+            }}>
+              {cat} <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{items.length}</span>
+            </div>
+            {items.map((a) => {
+              const checked = selected.includes(a.id);
+              return (
+                <div key={a.id} style={{
+                  padding: '8px 10px', marginBottom: 4,
+                  background: checked ? '#eff6ff' : '#fafaf9', borderRadius: 6,
+                  border: checked ? '1px solid #2563eb' : '1px solid transparent',
+                  display: 'flex', alignItems: 'center', gap: 8,
+                  transition: 'all 100ms',
+                }}>
+                  <Checkbox checked={checked} onChange={() => toggle(a.id)} />
+                  <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => toggle(a.id)}>
+                    <div style={{ fontSize: 12, fontWeight: 500, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {a.name}
+                      {a.priority === 'P0' && <span style={{ fontSize: 9, padding: '0 4px', background: '#fef2f2', color: '#dc2626', borderRadius: 2, fontWeight: 600 }}>P0</span>}
+                      <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>v{a.currentVersion}</span>
+                    </div>
+                    <div style={{ fontSize: 10, color: '#71717a', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                      {a.description}
+                    </div>
+                  </div>
+                  <Tooltip title="立即运行">
+                    <Button size="small" type="text" icon={<PlayCircleOutlined />}
+                      onClick={(e) => { e.stopPropagation(); onStartBatch([a.id]); onClose(); }} />
+                  </Tooltip>
+                </div>
+              );
+            })}
+          </div>
+        ))}
+        {filtered.length === 0 && (
+          <div style={{ textAlign: 'center', color: '#a1a1aa', padding: 40, fontSize: 13 }}>没有匹配的智能体</div>
+        )}
+      </div>
+
+      {selected.length > 0 && (
+        <div style={{
+          padding: 12, marginTop: 8,
+          borderTop: '1px solid rgba(15,23,42,0.06)',
+        }}>
+          <Button type="primary" block icon={<PlayCircleOutlined />} onClick={run}>
+            对该患者运行 {selected.length} 个智能体
+          </Button>
+        </div>
+      )}
     </div>
   );
 }
