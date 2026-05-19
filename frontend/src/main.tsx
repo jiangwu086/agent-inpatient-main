@@ -117,6 +117,11 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             defaultBg: '#f4f4f5',
             defaultColor: '#3f3f46',
           },
+          Select: {
+            multipleItemBg:          '#0f766e',
+            multipleItemBorderColor: '#0f766e',
+            multipleSelectorBgDisabled: '#fafaf9',
+          },
           Statistic: {
             titleFontSize: 11,
             contentFontSize: 22,

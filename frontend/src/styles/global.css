@@ -176,6 +176,20 @@ code, pre, .mono, .tabular {
   font-size: 13px !important;
 }
 
+/* Select 多选 tag —— 品牌深绿 + 白字 */
+.ant-select-multiple .ant-select-selection-item {
+  color: #ffffff !important;
+  border-color: transparent !important;
+}
+.ant-select-multiple .ant-select-selection-item-remove,
+.ant-select-multiple .ant-select-selection-item-remove > .anticon {
+  color: rgba(255, 255, 255, 0.7) !important;
+}
+.ant-select-multiple .ant-select-selection-item-remove:hover,
+.ant-select-multiple .ant-select-selection-item-remove:hover > .anticon {
+  color: #ffffff !important;
+}
+
 /* Table —— 紧凑高密度 */
 .ant-table {
   font-size: 13px !important;
