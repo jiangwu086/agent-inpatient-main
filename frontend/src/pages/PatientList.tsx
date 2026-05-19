@@ -128,12 +128,11 @@ export default function PatientList() {
           <Space>
             <Button icon={<ExportOutlined />}>导出</Button>
             <Button
-              type="primary"
+              type={selected.length > 0 ? 'primary' : 'default'}
               icon={<PlayCircleOutlined />}
-              disabled={selected.length === 0}
-              onClick={runMulti}
+              onClick={selected.length > 0 ? runMulti : () => navigate('/runs/new')}
             >
-              对选中 {selected.length || ''} 人运行智能体
+              {selected.length > 0 ? `对选中 ${selected.length} 人运行` : '运行智能体'}
             </Button>
           </Space>
         }

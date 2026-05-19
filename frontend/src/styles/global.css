@@ -176,20 +176,27 @@ code, pre, .mono, .tabular {
   font-size: 13px !important;
 }
 
-/* Select 多选 tag —— 白底 + 深绿边框 + 深绿字 */
+/* Select 多选 tag —— 白底 + 深绿描边 + 深绿字 */
+.ant-select.ant-select-multiple .ant-select-selection-overflow .ant-select-selection-item,
 .ant-select-multiple .ant-select-selection-item {
   color: #0f766e !important;
-  border-color: #0f766e !important;
+  border: 1px solid #0f766e !important;
   background: #ffffff !important;
+  border-radius: 3px !important;
+}
+.ant-select-multiple .ant-select-selection-item-content {
+  color: #0f766e !important;
 }
 .ant-select-multiple .ant-select-selection-item-remove,
-.ant-select-multiple .ant-select-selection-item-remove > .anticon {
+.ant-select-multiple .ant-select-selection-item-remove .anticon,
+.ant-select-multiple .ant-select-selection-item-remove svg {
   color: #0f766e !important;
-  opacity: 0.6;
+  fill: #0f766e !important;
+  opacity: 0.55;
 }
 .ant-select-multiple .ant-select-selection-item-remove:hover,
-.ant-select-multiple .ant-select-selection-item-remove:hover > .anticon {
-  color: #0f766e !important;
+.ant-select-multiple .ant-select-selection-item-remove:hover .anticon,
+.ant-select-multiple .ant-select-selection-item-remove:hover svg {
   opacity: 1;
 }
 
