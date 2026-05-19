@@ -1,5 +1,5 @@
 // 工作台 v6 · 三栏 Inbox · 可拖动 · 右栏完整报告
-import { Button, Select, Input, Avatar, Tooltip, Divider } from 'antd';
+import { Button, Select, Input, Avatar, Tooltip } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { DirectorDashboard } from './DirectorDashboard';
@@ -7,7 +7,7 @@ import {
   ArrowRightOutlined, CheckCircleFilled, FileTextOutlined, MonitorOutlined,
   ApartmentOutlined, MedicineBoxOutlined, ReadOutlined, ThunderboltFilled,
   ClockCircleOutlined, WarningFilled, CheckOutlined, RollbackOutlined, StopOutlined,
-  SearchOutlined, ExperimentOutlined, AlertOutlined, BulbOutlined, BookOutlined,
+  SearchOutlined, AlertOutlined, BulbOutlined, BookOutlined,
 } from '@ant-design/icons';
 import { todoTasks, currentUser } from '@/mock';
 import { RiskBadge } from '@/components/ui';
@@ -347,138 +347,145 @@ export default function Dashboard() {
               </div>
 
               {/* 报告 Body */}
-              <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px' }}>
-                {/* 患者信息 */}
-                <SectionTitle icon={<ExperimentOutlined />} title="患者关键信息" />
-                <div style={{ background: '#ffffff', border: '1px solid rgba(9,9,11,0.06)', borderRadius: 6, padding: 14, marginBottom: 16 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                    <Avatar size={32} style={{ background: 'linear-gradient(135deg, #0f766e, #14b8a6)', fontSize: 13, fontWeight: 600 }}>
+              <div style={{ flex: 1, overflowY: 'auto', padding: '12px 16px' }}>
+                {/* 患者信息 —— 紧凑 inline */}
+                <div style={{ background: '#ffffff', border: '1px solid rgba(9,9,11,0.06)', borderRadius: 6, padding: 10, marginBottom: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                    <Avatar size={28} style={{ background: 'linear-gradient(135deg, #0f766e, #14b8a6)', fontSize: 12, fontWeight: 600, flexShrink: 0 }}>
                       {selected.patientName?.charAt(0)}
                     </Avatar>
-                    <div>
-                      <div style={{ fontSize: 14, fontWeight: 600 }}>{selected.patientName}</div>
-                      <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>
-                        MRN {selected.patientMrn} · 床 {selected.bedNo} · 68 男
-                      </div>
+                    <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap', flex: 1, minWidth: 0 }}>
+                      <span style={{ fontSize: 14, fontWeight: 600, color: '#09090b' }}>{selected.patientName}</span>
+                      <span style={{ fontSize: 11, color: '#71717a' }}>68 男</span>
+                      <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#a1a1aa' }}>{selected.bedNo} · MRN {selected.patientMrn}</span>
                     </div>
+                    <button onClick={() => navigate('/patients/1')} style={{ background: 'transparent', border: 'none', color: '#0f766e', fontSize: 11, cursor: 'pointer' }}>
+                      患者详情 →
+                    </button>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px 14px', fontSize: 12 }}>
-                    <KV k="科室" v={selected.deptName} />
-                    <KV k="主治医生" v={selected.attendingPhysician} />
-                    <KV k="主要诊断" v={selected.primaryDiagnosis} span />
-                    <KV k="过敏史" v="青霉素（皮疹）" vColor="#dc2626" />
-                    <KV k="肾功能 eGFR" v="28 mL/min ↓" vColor="#dc2626" />
-                    <KV k="肝功能 ALT" v="42 U/L" />
-                    <KV k="入院 / 天数" v="2026-05-15 · D3" />
+                  <InlineRow items={[
+                    { k: '科室', v: selected.deptName },
+                    { k: '主治', v: selected.attendingPhysician },
+                    { k: '诊断', v: selected.primaryDiagnosis, grow: true },
+                  ]} />
+                  <InlineRow items={[
+                    { k: '过敏', v: '青霉素 (皮疹)', danger: true },
+                    { k: 'eGFR', v: '28 mL/min ↓', danger: true },
+                    { k: 'ALT', v: '42 U/L' },
+                    { k: '入院', v: '05-15 · D3' },
+                  ]} />
+                </div>
+
+                {/* 当前医嘱 —— 1 行解决 */}
+                <div style={{ background: '#ffffff', border: '1px solid rgba(9,9,11,0.06)', borderRadius: 6, padding: 10, marginBottom: 12 }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 5 }}>
+                    <MedicineBoxOutlined style={{ color: '#0f766e', fontSize: 13 }} />
+                    <span style={{ fontSize: 14, fontWeight: 600, color: '#09090b' }}>{selected.title}</span>
+                  </div>
+                  <div style={{ fontSize: 11, color: '#71717a', paddingLeft: 21 }}>
+                    长期医嘱 · 静脉滴注 · 开方 <strong style={{ color: '#3f3f46' }}>{selected.attendingPhysician}</strong>
+                    {' · '}
+                    {new Date(selected.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
                   </div>
                 </div>
 
-                {/* 当前医嘱 */}
-                <SectionTitle icon={<MedicineBoxOutlined />} title="本次医嘱" />
-                <div style={{ background: '#ffffff', border: '1px solid rgba(9,9,11,0.06)', borderRadius: 6, padding: 14, marginBottom: 16 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: '#09090b', marginBottom: 6 }}>{selected.title}</div>
-                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 10, fontSize: 11 }}>
-                    <KV k="开方医师" v={selected.attendingPhysician} />
-                    <KV k="开方时间" v={new Date(selected.createdAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })} />
-                    <KV k="医嘱类型" v="长期医嘱" />
-                    <KV k="给药途径" v="静脉滴注" />
-                  </div>
-                </div>
-
-                {/* AI 主结论 */}
-                <SectionTitle icon={<AlertOutlined />} title="AI 主结论" tone="warn" />
+                {/* AI 主结论 + 建议 + 风险点 - 一个块组 */}
                 <div style={{
                   background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 6,
-                  padding: 14, marginBottom: 16,
+                  padding: 10, marginBottom: 10,
                 }}>
-                  <div style={{ fontSize: 13, color: '#7f1d1d', lineHeight: 1.65, marginBottom: 8, fontWeight: 500 }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 4 }}>
+                    <AlertOutlined style={{ color: '#dc2626', fontSize: 12 }} />
+                    <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#991b1b' }}>AI 主结论</span>
+                  </div>
+                  <div style={{ fontSize: 13, color: '#7f1d1d', lineHeight: 1.55, fontWeight: 500, marginBottom: 5 }}>
                     {selected.description}
                   </div>
-                  <div style={{ fontSize: 12, color: '#991b1b' }}>
-                    依据：患者 eGFR=28 mL/min（CKD 3b），万古霉素剂量应按肌酐清除率调整。当前 1g q12h 总日剂量 2g，
-                    根据 Matzke 公式推算的负荷剂量后维持剂量应为 1g q24h，谷浓度目标 10-15 mg/L。
+                  <div style={{ fontSize: 11, color: '#991b1b', lineHeight: 1.5 }}>
+                    依据：eGFR 28（CKD 3b），按 Matzke 公式维持剂量应为 1g q24h，谷浓度目标 10-15 mg/L。
                   </div>
                 </div>
 
-                {/* 风险点逐项 */}
-                <SectionTitle icon={<WarningFilled />} title="风险点（3 项）" />
-                <div style={{ marginBottom: 16 }}>
+                <div style={{
+                  background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 6,
+                  padding: 10, marginBottom: 10,
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 4 }}>
+                    <BulbOutlined style={{ color: '#15803d', fontSize: 12 }} />
+                    <span style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#14532d' }}>AI 建议方案</span>
+                  </div>
+                  <div style={{ fontSize: 13, color: '#14532d', fontWeight: 600, marginBottom: 5 }}>
+                    建议调整为：万古霉素 1g iv q24h
+                  </div>
+                  <ul style={{ margin: 0, paddingLeft: 16, fontSize: 11, color: '#166534', lineHeight: 1.6 }}>
+                    <li>首剂 25 mg/kg（按 70kg 计 1.75g）</li>
+                    <li>给药 24h 后采血测谷浓度（10-15 mg/L）</li>
+                    <li>每 48h 复查肾功能</li>
+                    <li>停用呋塞米或换螺内酯</li>
+                  </ul>
+                </div>
+
+                {/* 风险点 - 紧凑列表 */}
+                <div style={{ marginBottom: 10 }}>
+                  <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 6 }}>
+                    <WarningFilled style={{ marginRight: 4 }} />风险点 · 3 项
+                  </div>
                   {[
-                    { level: 'high', title: '剂量过高（CKD 3b）',  desc: '总日剂量 2g，按 eGFR 28 应降至 1g/日', source: 'Sanford 指南 2024' },
-                    { level: 'medium', title: '需 TDM 监测',           desc: '建议给药 24h 后采血测谷浓度，目标 10-15 mg/L', source: 'TDM 实验室规则 v1.2' },
-                    { level: 'low',    title: '潜在肾毒性叠加',       desc: '同期使用呋塞米 20mg bid，注意肾功能动态监测', source: 'DDI 数据库' },
+                    { level: 'high',   title: '剂量过高（CKD 3b）',  desc: '总日剂量 2g，按 eGFR 28 应降至 1g/日', src: 'Sanford 2024' },
+                    { level: 'medium', title: '需 TDM 监测',         desc: '给药 24h 后采血测谷浓度，目标 10-15 mg/L', src: 'TDM 规则 v1.2' },
+                    { level: 'low',    title: '潜在肾毒性叠加',       desc: '同期呋塞米 20mg bid，注意肾功能动态', src: 'DDI 库' },
                   ].map((r, i) => (
                     <div key={i} style={{
-                      background: '#ffffff', border: '1px solid rgba(9,9,11,0.06)', borderRadius: 6,
-                      padding: 12, marginBottom: 8, display: 'flex', gap: 10,
+                      background: '#ffffff', border: '1px solid rgba(9,9,11,0.06)', borderRadius: 5,
+                      padding: '8px 10px', marginBottom: 5, display: 'flex', gap: 8, alignItems: 'flex-start',
                     }}>
-                      <div style={{ flexShrink: 0 }}>
+                      <div style={{ flexShrink: 0, paddingTop: 1 }}>
                         <RiskBadge level={r.level as any} />
                       </div>
                       <div style={{ flex: 1, minWidth: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: '#09090b', marginBottom: 3 }}>{r.title}</div>
-                        <div style={{ fontSize: 12, color: '#3f3f46', lineHeight: 1.5, marginBottom: 5 }}>{r.desc}</div>
-                        <div style={{ fontSize: 10, color: '#a1a1aa', fontFamily: "'JetBrains Mono'" }}>
-                          <BookOutlined style={{ marginRight: 4 }} />{r.source}
-                        </div>
+                        <div style={{ fontSize: 12, fontWeight: 600, color: '#09090b', marginBottom: 1 }}>{r.title}</div>
+                        <div style={{ fontSize: 11, color: '#3f3f46', lineHeight: 1.45 }}>{r.desc}</div>
+                      </div>
+                      <div style={{ flexShrink: 0, fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa', paddingTop: 2 }}>
+                        <BookOutlined style={{ marginRight: 3 }} />{r.src}
                       </div>
                     </div>
                   ))}
                 </div>
 
-                {/* AI 建议方案 */}
-                <SectionTitle icon={<BulbOutlined />} title="AI 建议方案" tone="success" />
-                <div style={{
-                  background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 6,
-                  padding: 14, marginBottom: 16,
-                }}>
-                  <div style={{ fontSize: 13, color: '#14532d', fontWeight: 600, marginBottom: 8 }}>
-                    建议调整为：万古霉素 1g iv q24h
-                  </div>
-                  <ul style={{ margin: 0, paddingLeft: 18, fontSize: 12, color: '#166534', lineHeight: 1.7 }}>
-                    <li>负荷剂量首剂 25 mg/kg（按 70kg 计 1.75g）</li>
-                    <li>给药 24h 后采血测谷浓度（目标 10-15 mg/L）</li>
-                    <li>每 48h 复查肾功能，必要时再调整剂量</li>
-                    <li>停用呋塞米或换用螺内酯，降低肾毒性叠加</li>
-                  </ul>
-                </div>
-
-                {/* SLA */}
-                {selectedSla && (
-                  <div style={{
-                    padding: '10px 14px', borderRadius: 6, marginBottom: 16,
-                    background: selectedSla.tone === 'overdue' ? '#fef2f2' : selectedSla.tone === 'urgent' ? '#fffbeb' : '#ffffff',
-                    border: `1px solid ${selectedSla.tone === 'overdue' ? '#fecaca' : selectedSla.tone === 'urgent' ? '#fde68a' : 'rgba(9,9,11,0.06)'}`,
-                    display: 'flex', alignItems: 'center', gap: 10, fontSize: 13,
-                  }}>
-                    <ClockCircleOutlined style={{ color: selectedSla.tone === 'overdue' ? '#dc2626' : selectedSla.tone === 'urgent' ? '#d97706' : '#71717a', fontSize: 14 }} />
-                    <span style={{ color: '#3f3f46' }}>SLA 剩余</span>
-                    <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 600, color: selectedSla.tone === 'overdue' ? '#dc2626' : selectedSla.tone === 'urgent' ? '#d97706' : '#09090b' }}>
-                      {selectedSla.text}
-                    </span>
-                  </div>
-                )}
-
-                <Divider style={{ margin: '8px 0 16px' }} />
-
-                {/* 备注 */}
-                <SectionTitle icon={<FileTextOutlined />} title="药师备注" />
-                <Input.TextArea rows={4} placeholder="可选 · 写明决策理由，归档审计" style={{ background: '#ffffff', marginBottom: 16 }} />
+                {/* 备注 —— 不需要 SLA 框（顶部已展示 + 决策按钮上方再提一次）*/}
+                <Input.TextArea rows={3} placeholder="药师备注（可选，写明决策理由用于归档审计）" style={{ background: '#ffffff', marginBottom: 8 }} />
               </div>
 
-              {/* 决策按钮 */}
+              {/* 决策按钮 + SLA */}
               <div style={{
-                padding: '12px 20px', flexShrink: 0,
+                padding: '10px 16px', flexShrink: 0,
                 background: '#ffffff', borderTop: '1px solid rgba(9,9,11,0.06)',
-                display: 'flex', gap: 8,
               }}>
-                <Button type="primary" icon={<CheckOutlined />} style={{ flex: 1 }}
-                  onClick={() => {
-                    const idx = filtered.findIndex((t) => t.id === selected.id);
-                    if (idx < filtered.length - 1) setSelectedId(filtered[idx + 1].id);
-                  }}>通过</Button>
-                <Button icon={<RollbackOutlined />} style={{ flex: 1 }}>退改</Button>
-                <Button danger icon={<StopOutlined />} style={{ flex: 1 }}>驳回</Button>
+                {selectedSla && (
+                  <div style={{
+                    display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+                    fontSize: 11, color: '#71717a', marginBottom: 8,
+                  }}>
+                    <span>
+                      <ClockCircleOutlined style={{ marginRight: 4, color: selectedSla.tone === 'overdue' ? '#dc2626' : selectedSla.tone === 'urgent' ? '#d97706' : '#71717a' }} />
+                      SLA 剩余
+                      <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 600, marginLeft: 6, color: selectedSla.tone === 'overdue' ? '#dc2626' : selectedSla.tone === 'urgent' ? '#d97706' : '#09090b' }}>
+                        {selectedSla.text}
+                      </span>
+                    </span>
+                    <span style={{ fontFamily: "'JetBrains Mono'" }}>来源 医嘱审核 #5 v4.1</span>
+                  </div>
+                )}
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <Button type="primary" icon={<CheckOutlined />} style={{ flex: 1 }}
+                    onClick={() => {
+                      const idx = filtered.findIndex((t) => t.id === selected.id);
+                      if (idx < filtered.length - 1) setSelectedId(filtered[idx + 1].id);
+                    }}>通过</Button>
+                  <Button icon={<RollbackOutlined />} style={{ flex: 1 }}>退改</Button>
+                  <Button danger icon={<StopOutlined />} style={{ flex: 1 }}>驳回</Button>
+                </div>
               </div>
             </>
           )}
@@ -506,6 +513,24 @@ function KV({ k, v, vColor, span }: { k: string; v?: string | null; vColor?: str
     <div style={span ? { gridColumn: 'span 2' } : undefined}>
       <div style={{ fontSize: 10, color: '#a1a1aa', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 2 }}>{k}</div>
       <div style={{ fontSize: 12, color: vColor ?? '#09090b', fontWeight: vColor ? 500 : 400 }}>{v ?? '—'}</div>
+    </div>
+  );
+}
+
+function InlineRow({ items }: { items: { k: string; v?: string | null; danger?: boolean; grow?: boolean }[] }) {
+  return (
+    <div style={{ display: 'flex', alignItems: 'baseline', gap: 14, fontSize: 12, flexWrap: 'wrap', marginTop: 3 }}>
+      {items.map((it, i) => (
+        <div key={i} style={{ display: 'flex', alignItems: 'baseline', gap: 5, flex: it.grow ? 1 : undefined, minWidth: 0 }}>
+          <span style={{ fontSize: 10, color: '#a1a1aa', letterSpacing: '0.04em', textTransform: 'uppercase', flexShrink: 0 }}>{it.k}</span>
+          <span style={{
+            fontSize: 12, color: it.danger ? '#dc2626' : '#09090b', fontWeight: it.danger ? 500 : 400,
+            overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+          }}>
+            {it.v ?? '—'}
+          </span>
+        </div>
+      ))}
     </div>
   );
 }
