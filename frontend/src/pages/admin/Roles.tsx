@@ -1,84 +1,192 @@
-import { Table, Space, Button, Tag } from 'antd';
-import { PlusOutlined, CheckOutlined, MinusOutlined } from '@ant-design/icons';
+// 角色权限列表 (/admin/roles)
+import { useMemo, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { Button, Input, Select, Table, Space, message } from 'antd';
+import {
+  PlusOutlined, SearchOutlined, EditOutlined, CopyOutlined,
+} from '@ant-design/icons';
+import { adminRoles, adminPermissions } from '@/mock';
 import { Surface, PageTitle, StatusPill, Metric } from '@/components/ui';
+import type { RoleItem, PermissionCategory } from '@/types';
 
-const roles = [
-  { code: 'super_admin',      name: '超级管理员',   isSystem: true,  users: 0 },
-  { code: 'admin',            name: '管理员',       isSystem: true,  users: 1 },
-  { code: 'implementor',      name: '实施工程师',   isSystem: true,  users: 1 },
-  { code: 'chief_pharmacist', name: '主任药师',     isSystem: true,  users: 1 },
-  { code: 'pharmacist',       name: '药师',         isSystem: true,  users: 4 },
-  { code: 'physician',        name: '临床医师',     isSystem: true,  users: 12 },
-];
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
-const permissionMatrix = [
-  { code: 'prescription:view',    name: '查看审方',       admin: 'full',    chief: 'full',    pharm: 'full',    impl: 'view',  physician: 'view' },
-  { code: 'prescription:review',  name: '审方决策',       admin: 'full',    chief: 'full',    pharm: 'full',    impl: 'no',    physician: 'no' },
-  { code: 'monitoring:handle',    name: '处理监护任务',   admin: 'full',    chief: 'full',    pharm: 'full',    impl: 'no',    physician: 'no' },
-  { code: 'patient:view',         name: '查看患者',       admin: 'full',    chief: 'full',    pharm: 'full',    impl: 'view',  physician: 'full' },
-  { code: 'patient:export',       name: '导出患者数据',   admin: 'full',    chief: 'full',    pharm: 'no',      impl: 'no',    physician: 'no' },
-  { code: 'cohort:manage',        name: '管理群组',       admin: 'full',    chief: 'full',    pharm: 'limit',   impl: 'no',    physician: 'no' },
-  { code: 'agent:manage',         name: '配置智能体',     admin: 'full',    chief: 'full',    pharm: 'no',      impl: 'no',    physician: 'no' },
-  { code: 'connector:manage',     name: '管理 Connector', admin: 'full',    chief: 'no',      pharm: 'no',      impl: 'full',  physician: 'no' },
-  { code: 'mapping:manage',       name: '管理 Mapping',   admin: 'full',    chief: 'no',      pharm: 'no',      impl: 'full',  physician: 'no' },
-  { code: 'iam:user_manage',      name: '用户管理',       admin: 'full',    chief: 'no',      pharm: 'no',      impl: 'no',    physician: 'no' },
-  { code: 'audit:view_all',       name: '查看全院审计',   admin: 'full',    chief: 'no',      pharm: 'no',      impl: 'full',  physician: 'no' },
-  { code: 'system:settings',      name: '系统设置',       admin: 'no',      chief: 'no',      pharm: 'no',      impl: 'no',    physician: 'no' },
-];
+const fmtDate = (s?: string) => s ? new Date(s).toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }) : '—';
 
-function Mark({ v }: { v: string }) {
-  if (v === 'full')  return <span style={{ color: '#15803d', fontSize: 14 }}><CheckOutlined /></span>;
-  if (v === 'limit') return <StatusPill tone="warning">受限</StatusPill>;
-  if (v === 'view')  return <StatusPill tone="info">只读</StatusPill>;
-  return <span style={{ color: '#cbd5e1' }}><MinusOutlined /></span>;
-}
+const categoryLabel: Record<PermissionCategory, string> = {
+  data: '数据', agent: '智能体', config: '配置', admin: '管理', audit: '审计',
+};
+const categoryColor: Record<PermissionCategory, string> = {
+  data: '#2563eb', agent: '#7c3aed', config: '#0891b2', admin: '#dc2626', audit: '#d97706',
+};
 
 export default function Roles() {
+  const navigate = useNavigate();
+  const [q, setQ] = useState('');
+  const [typeFilter, setTypeFilter] = useState<'all' | 'system' | 'custom'>('all');
+
+  const filtered = useMemo(() => {
+    return adminRoles.filter((r) => {
+      if (typeFilter === 'system' && !r.isSystem) return false;
+      if (typeFilter === 'custom' && r.isSystem) return false;
+      if (q) {
+        const s = q.trim().toLowerCase();
+        if (!r.name.toLowerCase().includes(s) && !r.code.toLowerCase().includes(s)
+          && !(r.description ?? '').toLowerCase().includes(s)) return false;
+      }
+      return true;
+    });
+  }, [q, typeFilter]);
+
+  const total = adminRoles.length;
+  const systemCount = adminRoles.filter((r) => r.isSystem).length;
+  const customCount = total - systemCount;
+  const usedCount = adminRoles.filter((r) => r.userCount > 0).length;
+
   return (
     <div>
       <PageTitle
         eyebrow="组织"
         title="角色权限"
-        description="基于 RBAC 的功能权限 + 科室数据范围矩阵 · 24 个权限点 / 6 个内置角色"
-        action={<Button type="primary" icon={<PlusOutlined />}>新建角色</Button>}
+        description={`基于 RBAC 的角色 / 权限编排 · ${adminPermissions.length} 权限点 / ${total} 个角色 · 等保 RBAC 合规`}
+        action={
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/admin/roles/new')}>
+            新建角色
+          </Button>
+        }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 12, marginBottom: 20 }}>
-        {roles.map((r) => (
-          <Surface key={r.code} padding={14}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4 }}>
-              {r.name}
-            </div>
-            <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#94a3b8', marginBottom: 8 }}>{r.code}</div>
-            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between' }}>
-              <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 22, fontWeight: 600, color: '#0f172a' }}>{r.users}</div>
-              <div style={{ fontSize: 11, color: '#64748b' }}>用户</div>
-            </div>
-            {r.isSystem && <StatusPill tone="neutral">系统内置</StatusPill>}
-          </Surface>
-        ))}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
+        <Surface><Metric label="角色总数" value={total} sublabel={`${systemCount} 内置 / ${customCount} 自定义`} /></Surface>
+        <Surface><Metric label="权限点" value={adminPermissions.length} sublabel="5 类 · 数据 / 智能体 / 配置 / 管理 / 审计" /></Surface>
+        <Surface><Metric label="正在被使用" value={usedCount} accent="info" /></Surface>
+        <Surface><Metric label="高危权限" value={adminPermissions.filter((p) => p.risk === 'high').length} accent="danger" sublabel="如导出、改密、设置" /></Surface>
       </div>
 
       <Surface padding={0}>
-        <div style={{ padding: '14px 20px', borderBottom: '1px solid #e2e8f0' }}>
-          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb' }}>
-            权限矩阵
-          </div>
-          <div style={{ fontSize: 12, color: '#64748b', marginTop: 2 }}>勾选 = 拥有此权限 · 受限 / 只读 = 部分权限</div>
+        <div style={{
+          padding: '12px 16px', borderBottom: '1px solid rgba(9,9,11,0.06)',
+          display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap',
+        }}>
+          <Space size={8} wrap>
+            <Select
+              size="small" value={typeFilter} onChange={setTypeFilter} style={{ width: 130 }}
+              options={[
+                { value: 'all', label: '全部角色' },
+                { value: 'system', label: '内置' },
+                { value: 'custom', label: '自定义' },
+              ]}
+            />
+            <Input
+              size="small" allowClear
+              prefix={<SearchOutlined style={{ color: '#a1a1aa' }} />}
+              placeholder="角色名 / Code"
+              value={q} onChange={(e) => setQ(e.target.value)}
+              style={{ width: 220 }}
+            />
+            <span style={{ fontSize: 11, color: '#a1a1aa', fontFamily: MONO }}>
+              {filtered.length} / {total}
+            </span>
+          </Space>
         </div>
-        <Table
-          dataSource={permissionMatrix}
-          rowKey="code"
+
+        <Table<RoleItem>
+          dataSource={filtered}
+          rowKey="id"
           size="middle"
           pagination={false}
+          onRow={(r) => ({
+            onClick: () => navigate(`/admin/roles/${r.id}`),
+            style: { cursor: 'pointer' },
+          })}
           columns={[
-            { title: '权限', dataIndex: 'name', render: (v) => <strong>{v}</strong> },
-            { title: 'Code', dataIndex: 'code', width: 220, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#94a3b8' }}>{v}</code> },
-            { title: '管理员',      dataIndex: 'admin',     width: 90, align: 'center' as const, render: (v) => <Mark v={v} /> },
-            { title: '主任药师',    dataIndex: 'chief',     width: 90, align: 'center' as const, render: (v) => <Mark v={v} /> },
-            { title: '药师',        dataIndex: 'pharm',     width: 90, align: 'center' as const, render: (v) => <Mark v={v} /> },
-            { title: '实施',        dataIndex: 'impl',      width: 90, align: 'center' as const, render: (v) => <Mark v={v} /> },
-            { title: '临床医师',    dataIndex: 'physician', width: 90, align: 'center' as const, render: (v) => <Mark v={v} /> },
+            {
+              title: '角色', width: 260,
+              render: (_, r) => (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div style={{
+                    width: 32, height: 32, borderRadius: 6, flexShrink: 0,
+                    background: r.isSystem ? '#eff6ff' : '#fef3c7',
+                    color: r.isSystem ? '#2563eb' : '#d97706',
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                    fontFamily: MONO, fontSize: 14, fontWeight: 600,
+                  }}>{r.name.charAt(0)}</div>
+                  <div style={{ minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span style={{ fontWeight: 600, color: '#09090b' }}>{r.name}</span>
+                      {r.isSystem && <StatusPill tone="neutral">内置</StatusPill>}
+                      {!r.isSystem && <StatusPill tone="warning">自定义</StatusPill>}
+                    </div>
+                    <div style={{ fontFamily: MONO, fontSize: 11, color: '#a1a1aa' }}>{r.code}</div>
+                  </div>
+                </div>
+              ),
+            },
+            {
+              title: '描述', dataIndex: 'description',
+              render: (v) => <span style={{ fontSize: 12, color: '#52525b' }}>{v ?? '—'}</span>,
+            },
+            {
+              title: '权限', width: 220,
+              render: (_, r) => {
+                const byCat = new Map<PermissionCategory, number>();
+                for (const c of r.permissions) {
+                  const p = adminPermissions.find((x) => x.code === c);
+                  if (p) byCat.set(p.category, (byCat.get(p.category) ?? 0) + 1);
+                }
+                return (
+                  <div>
+                    <div style={{ fontFamily: MONO, fontSize: 12, color: '#09090b' }}>
+                      {r.permissions.length}
+                      <span style={{ color: '#a1a1aa', marginLeft: 4 }}>/ {adminPermissions.length}</span>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, marginTop: 4 }}>
+                      {(['data', 'agent', 'config', 'admin', 'audit'] as PermissionCategory[]).map((cat) => {
+                        const cnt = byCat.get(cat) ?? 0;
+                        return cnt > 0 ? (
+                          <div key={cat} title={categoryLabel[cat]} style={{
+                            display: 'inline-flex', alignItems: 'center', gap: 3,
+                            fontSize: 10, color: categoryColor[cat],
+                          }}>
+                            <span style={{ width: 6, height: 6, borderRadius: 1, background: categoryColor[cat] }} />
+                            <span style={{ fontFamily: MONO }}>{cnt}</span>
+                          </div>
+                        ) : null;
+                      })}
+                    </div>
+                  </div>
+                );
+              },
+            },
+            {
+              title: '用户数', dataIndex: 'userCount', width: 90, align: 'right' as const,
+              render: (v) => <span style={{ fontFamily: MONO, fontSize: 13, color: v > 0 ? '#09090b' : '#a1a1aa' }}>{v}</span>,
+            },
+            {
+              title: '状态', dataIndex: 'status', width: 90,
+              render: (s: 'active' | 'disabled') => (
+                <StatusPill tone={s === 'active' ? 'success' : 'neutral'} dot>
+                  {s === 'active' ? '启用' : '禁用'}
+                </StatusPill>
+              ),
+            },
+            { title: '创建人', dataIndex: 'createdBy', width: 110, render: (v) => <span style={{ fontSize: 12, color: '#52525b' }}>{v}</span> },
+            { title: '更新', dataIndex: 'lastModifiedAt', width: 110, render: (v) => <span style={{ fontFamily: MONO, fontSize: 11, color: '#71717a' }}>{fmtDate(v)}</span> },
+            {
+              title: '', width: 140, align: 'right' as const,
+              render: (_, r) => (
+                <Space size={2} onClick={(e) => e.stopPropagation()}>
+                  <Button size="small" type="link" icon={<EditOutlined />}
+                    disabled={r.isSystem && r.id === 'super_admin'}
+                    onClick={() => navigate(`/admin/roles/${r.id}/edit`)}>编辑</Button>
+                  <Button size="small" type="link" icon={<CopyOutlined />}
+                    onClick={() => {
+                      message.success(`已复制 ${r.name} 为新角色草稿`);
+                      navigate('/admin/roles/new');
+                    }}>复制</Button>
+                </Space>
+              ),
+            },
           ]}
         />
       </Surface>

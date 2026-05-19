@@ -1,101 +1,217 @@
-import { Table, Space, Button, Progress } from 'antd';
-import { PlusOutlined, EditOutlined } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { useState, useMemo } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Table, Space, Button, Input } from 'antd';
+import { PlusOutlined, EditOutlined, SearchOutlined, FileSearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { mappingRules, connectorsFull } from '@/mock';
 import { StatusPill, Surface, PageTitle, Metric } from '@/components/ui';
+import type { MappingRuleItem } from '@/types';
 
-const mappings = [
-  { id: 1, sourceName: '协和-HIS-主库', targetResource: 'patient',                     version: 12, status: 'active', coverage: 0.94, lastUpdated: '2026-05-18T08:30:00Z' },
-  { id: 2, sourceName: '协和-HIS-主库', targetResource: 'encounter',                   version: 5,  status: 'active', coverage: 0.98, lastUpdated: '2026-05-17T14:20:00Z' },
-  { id: 3, sourceName: '协和-HIS-主库', targetResource: 'medication_request',          version: 8,  status: 'active', coverage: 0.91, lastUpdated: '2026-05-18T08:30:00Z' },
-  { id: 4, sourceName: '协和-HIS-主库', targetResource: 'condition',                   version: 4,  status: 'active', coverage: 0.96, lastUpdated: '2026-05-15T11:00:00Z' },
-  { id: 5, sourceName: '协和-LIS-检验', targetResource: 'observation',                 version: 6,  status: 'active', coverage: 0.93, lastUpdated: '2026-05-16T10:15:00Z' },
-  { id: 6, sourceName: '协和-LIS-检验', targetResource: 'diagnostic_report',           version: 2,  status: 'draft',  coverage: 0.78, lastUpdated: '2026-05-18T09:00:00Z' },
-  { id: 7, sourceName: '协和-药库',     targetResource: 'medication_administration',   version: 1,  status: 'draft',  coverage: 0.62, lastUpdated: '2026-05-17T16:45:00Z' },
-];
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
-const resourceLabels: Record<string, string> = {
-  patient: '患者', encounter: '就诊', condition: '诊断',
-  medication_request: '医嘱', medication_administration: '给药执行',
-  observation: '检验', diagnostic_report: '报告', allergy_intolerance: '过敏',
+const statusConf = {
+  active:   { tone: 'success' as const, label: '已发布' },
+  draft:    { tone: 'warning' as const, label: '草稿' },
+  archived: { tone: 'neutral' as const, label: '归档' },
 };
+
+const fmtDateTime = (s?: string) => s ? new Date(s).toLocaleString('zh-CN', {
+  month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+}) : '—';
 
 export default function MappingList() {
   const navigate = useNavigate();
+  const [search, setSearch] = useState('');
+  const [searchParams] = useSearchParams();
+  const connectorIdFilter = searchParams.get('connectorId');
 
-  const avgCoverage = mappings.reduce((s, m) => s + m.coverage, 0) / mappings.length;
+  const filtered = useMemo(() => mappingRules.filter((m) => {
+    if (connectorIdFilter && String(m.connectorId) !== connectorIdFilter) return false;
+    if (search && !(`${m.code}${m.connectorName}${m.resourceType}${m.resourceLabel}`.toLowerCase().includes(search.toLowerCase()))) return false;
+    return true;
+  }), [search, connectorIdFilter]);
+
+  // 按 connector 分组
+  const grouped = useMemo(() => {
+    const map = new Map<number, { connector: typeof connectorsFull[number]; items: MappingRuleItem[] }>();
+    filtered.forEach((m) => {
+      const conn = connectorsFull.find((c) => c.id === m.connectorId);
+      if (!conn) return;
+      if (!map.has(conn.id)) map.set(conn.id, { connector: conn, items: [] });
+      map.get(conn.id)!.items.push(m);
+    });
+    return Array.from(map.values());
+  }, [filtered]);
+
+  const stats = useMemo(() => ({
+    total: mappingRules.length,
+    active: mappingRules.filter((m) => m.status === 'active').length,
+    draft: mappingRules.filter((m) => m.status === 'draft').length,
+    avgCov: mappingRules.reduce((s, m) => s + m.coverage, 0) / Math.max(1, mappingRules.length),
+    llmFields: mappingRules.reduce((s, m) => s + m.llmFieldCount, 0),
+  }), []);
 
   return (
     <div>
       <PageTitle
         eyebrow="数据接入"
         title="Mapping 配置"
-        description="字段映射 — 产品的核心 IP，决定每家医院的实施成本"
-        action={<Button type="primary" icon={<PlusOutlined />}>新建 Mapping</Button>}
+        description="字段映射 — 把原始数据转成 CDR 标准模型，是产品的核心 IP"
+        action={
+          <Space>
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/admin/mappings/new')}>新建 Mapping</Button>
+          </Space>
+        }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
-        <Surface><Metric label="总映射" value={mappings.length} /></Surface>
-        <Surface><Metric label="已发布" value={mappings.filter((m) => m.status === 'active').length} accent="success" /></Surface>
-        <Surface><Metric label="草稿" value={mappings.filter((m) => m.status === 'draft').length} accent="warning" /></Surface>
-        <Surface><Metric label="平均字段命中率" value={`${(avgCoverage * 100).toFixed(0)}%`} accent="info" /></Surface>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginBottom: 16 }}>
+        <Surface padding={14}><Metric label="总 Mapping" value={stats.total} /></Surface>
+        <Surface padding={14}><Metric label="已发布" value={stats.active} accent="success" /></Surface>
+        <Surface padding={14}><Metric label="草稿" value={stats.draft} accent="warning" /></Surface>
+        <Surface padding={14}><Metric label="平均命中率" value={`${(stats.avgCov * 100).toFixed(0)}%`} accent="info" /></Surface>
+        <Surface padding={14}><Metric label="LLM 抽取字段" value={stats.llmFields} accent="info" sublabel="跨所有 Mapping" /></Surface>
       </div>
 
-      <Surface padding={0}>
-        <Table
-          dataSource={mappings}
-          rowKey="id"
-          pagination={false}
-          size="middle"
-          columns={[
-            { title: '数据源', dataIndex: 'sourceName', render: (v) => <strong>{v}</strong> },
-            {
-              title: '目标资源', dataIndex: 'targetResource',
-              render: (v) => (
-                <Space size={6}>
-                  <StatusPill tone="accent">{resourceLabels[v] ?? v}</StatusPill>
-                  <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#94a3b8' }}>{v}</span>
-                </Space>
-              ),
-            },
-            {
-              title: '版本', dataIndex: 'version', width: 70,
-              render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#2563eb', fontWeight: 500 }}>v{v}</span>,
-            },
-            {
-              title: '状态', dataIndex: 'status', width: 100,
-              render: (s) => <StatusPill tone={s === 'active' ? 'success' : 'warning'} dot>{s === 'active' ? '已发布' : '草稿'}</StatusPill>,
-            },
-            {
-              title: '字段命中率', dataIndex: 'coverage', width: 220,
-              render: (v) => (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                  <Progress percent={v * 100} size="small" showInfo={false} style={{ flex: 1, margin: 0 }}
-                    strokeColor={v > 0.9 ? '#2563eb' : v > 0.7 ? '#b45309' : '#b91c1c'} />
-                  <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, fontWeight: 600, minWidth: 36, textAlign: 'right' }}>
-                    {(v * 100).toFixed(0)}%
-                  </span>
-                </div>
-              ),
-            },
-            {
-              title: '最后更新', dataIndex: 'lastUpdated', width: 140,
-              render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#64748b' }}>
-                {new Date(v).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}
-              </span>,
-            },
-            {
-              title: '', width: 180, align: 'right' as const,
-              render: (_, r: any) => (
-                <Space size={4}>
-                  <Button size="small" type="primary" icon={<EditOutlined />} onClick={() => navigate(`/admin/mappings/${r.id}`)}>编辑</Button>
-                  <Button size="small">测试</Button>
-                  <Button size="small">历史</Button>
-                </Space>
-              ),
-            },
-          ]}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <Input
+          size="small" placeholder="搜索 code / resource / connector"
+          prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+          style={{ width: 320 }} value={search} onChange={(e) => setSearch(e.target.value)}
+          allowClear
         />
-      </Surface>
+        {connectorIdFilter && (
+          <StatusPill tone="info">
+            筛选: connectorId={connectorIdFilter}
+          </StatusPill>
+        )}
+        <span style={{ fontSize: 11, color: '#94a3b8', marginLeft: 'auto', fontFamily: MONO }}>
+          {filtered.length} / {stats.total}
+        </span>
+      </div>
+
+      {grouped.map((g) => (
+        <Surface key={g.connector.id} padding={0} style={{ marginBottom: 12 }}>
+          <div style={{
+            padding: '10px 16px', borderBottom: '1px solid rgba(9,9,11,0.06)',
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            background: '#fafaf9',
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <span style={{ width: 4, height: 14, background: '#2563eb', borderRadius: 2 }} />
+              <strong style={{ fontSize: 13, color: '#0f172a' }}>{g.connector.name}</strong>
+              <code style={{ fontFamily: MONO, fontSize: 11, color: '#94a3b8' }}>{g.connector.code}</code>
+              <StatusPill tone={g.connector.status === 'active' ? 'success' : g.connector.status === 'paused' ? 'warning' : 'danger'} dot>
+                {g.connector.status === 'active' ? '运行中' : g.connector.status === 'paused' ? '已暂停' : '错误'}
+              </StatusPill>
+              <span style={{ fontSize: 11, color: '#94a3b8' }}>{g.items.length} 个 Mapping</span>
+            </div>
+            <Button size="small" type="link"
+              onClick={() => navigate(`/admin/connectors/${g.connector.id}`)}>查看 Connector →</Button>
+          </div>
+
+          <Table
+            dataSource={g.items}
+            rowKey="id"
+            size="middle"
+            pagination={false}
+            onRow={(r) => ({ onClick: () => navigate(`/admin/mappings/${r.id}`), style: { cursor: 'pointer' } })}
+            columns={[
+              {
+                title: '编码', dataIndex: 'code', width: 220,
+                render: (v, m) => (
+                  <Space size={6}>
+                    <FileSearchOutlined style={{ color: '#2563eb' }} />
+                    <code style={{ fontFamily: MONO, fontSize: 12, color: '#0f172a', fontWeight: 500 }}>{v}</code>
+                    <span style={{ fontFamily: MONO, fontSize: 11, color: '#94a3b8' }}>v{m.version}</span>
+                  </Space>
+                ),
+              },
+              {
+                title: '目标资源', dataIndex: 'resourceLabel', width: 140,
+                render: (v, m) => (
+                  <Space size={6}>
+                    <StatusPill tone="accent">{v}</StatusPill>
+                    <code style={{ fontFamily: MONO, fontSize: 10, color: '#94a3b8' }}>{m.resourceType}</code>
+                  </Space>
+                ),
+              },
+              {
+                title: '状态', dataIndex: 'status', width: 90,
+                render: (s: 'active' | 'draft' | 'archived') => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill>,
+              },
+              {
+                title: '字段构成', width: 220,
+                render: (_, m) => (
+                  <Space size={4}>
+                    <FieldChip label="直" v={m.directFieldCount} color="#2563eb" />
+                    <FieldChip label="字" v={m.dictFieldCount} color="#0891b2" />
+                    <FieldChip label="表" v={m.exprFieldCount} color="#7c3aed" />
+                    <FieldChip label="LLM" v={m.llmFieldCount} color="#dc2626" />
+                  </Space>
+                ),
+              },
+              {
+                title: '字段命中率', dataIndex: 'coverage', width: 200,
+                render: (v) => (
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    <div style={{ flex: 1, height: 4, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden' }}>
+                      <div style={{
+                        width: `${v * 100}%`, height: '100%',
+                        background: v > 0.9 ? '#2563eb' : v > 0.7 ? '#d97706' : '#dc2626',
+                      }} />
+                    </div>
+                    <span style={{ fontFamily: MONO, fontSize: 11, fontWeight: 600, minWidth: 36, textAlign: 'right' }}>
+                      {(v * 100).toFixed(0)}%
+                    </span>
+                  </div>
+                ),
+              },
+              {
+                title: '测试通过', dataIndex: 'testPassRate', width: 90,
+                render: (v) => v != null ? <span style={{ fontFamily: MONO, color: v > 0.95 ? '#16a34a' : v > 0.85 ? '#d97706' : '#dc2626' }}>{(v * 100).toFixed(0)}%</span> : <span style={{ color: '#cbd5e1' }}>—</span>,
+              },
+              {
+                title: '今日运行', dataIndex: 'todayRunCount', width: 100, align: 'right' as const,
+                render: (v) => <span style={{ fontFamily: MONO, fontSize: 11 }}>{(v ?? 0).toLocaleString('zh-CN')}</span>,
+              },
+              {
+                title: '负责人', dataIndex: 'ownerName', width: 80,
+              },
+              {
+                title: '更新', dataIndex: 'lastModifiedAt', width: 120,
+                render: (v) => <span style={{ fontFamily: MONO, fontSize: 11, color: '#94a3b8' }}>{fmtDateTime(v)}</span>,
+              },
+              {
+                title: '', width: 130, align: 'right' as const,
+                render: (_, m: MappingRuleItem) => (
+                  <Space size={2} onClick={(e) => e.stopPropagation()}>
+                    <Button size="small" type="text" icon={<EditOutlined />} onClick={() => navigate(`/admin/mappings/${m.id}/edit`)} />
+                    <Button size="small" type="text" icon={<ThunderboltOutlined />} title="测试运行" />
+                  </Space>
+                ),
+              },
+            ]}
+          />
+        </Surface>
+      ))}
+
+      {grouped.length === 0 && (
+        <Surface padding={40} style={{ textAlign: 'center' }}>
+          <div style={{ color: '#a1a1aa', fontSize: 13 }}>无匹配的 Mapping</div>
+        </Surface>
+      )}
     </div>
+  );
+}
+
+function FieldChip({ label, v, color }: { label: string; v: number; color: string }) {
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 3,
+      padding: '1px 6px', borderRadius: 3,
+      background: `${color}11`, border: `1px solid ${color}22`,
+      fontSize: 10, color, fontFamily: MONO, fontWeight: 600,
+    }}>
+      {label} {v}
+    </span>
   );
 }

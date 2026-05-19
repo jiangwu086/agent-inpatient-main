@@ -3,7 +3,9 @@ export * from './patients';
 export * from './prescriptions';
 export * from './cohorts';
 export * from './agents';
-export * from './connectors';
+// 旧 connectors.ts 提供 dataQualitySummary；新数据接入 mock 覆盖更详细的 connectors / dictionaryEntries
+export { dataQualitySummary } from './connectors';
+export * from './admin-data-access';
 export * from './audit';
 export * from './dashboard';
 export * from './workbench';
@@ -12,3 +14,11 @@ export * from './agent-groups';
 export * from './prompts';
 export { skills as skillsLibrary } from './skills';
 export * from './knowledge';
+export * from './admin-system';
+export * from './admin-audit';
+export {
+  users as adminUsers,
+  roles as adminRoles,
+  permissions as adminPermissions,
+  departments as adminDepartments,
+} from './admin-org';

@@ -1,189 +1,392 @@
-import { Table, Space, Button, Radio, Input } from 'antd';
-import { ArrowLeftOutlined, PlayCircleOutlined, SaveOutlined, CodeOutlined } from '@ant-design/icons';
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { StatusPill, Surface, KeyValue, Section } from '@/components/ui';
+// Mapping 编辑器 (/admin/mappings/new | /admin/mappings/:id/edit)
+import { useMemo, useState } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
+import { Button, Space, Input, Select, Radio, message } from 'antd';
+import {
+  ArrowLeftOutlined, SaveOutlined, ThunderboltOutlined, PlusOutlined,
+  CheckCircleOutlined,
+} from '@ant-design/icons';
+import { useHideChromeOnMount } from '@/stores/ui';
+import { mappingRules, connectorsFull } from '@/mock';
+import { Surface, StatusPill } from '@/components/ui';
+import type { MappingRuleItem, MappingFieldRule, MappingRuleType } from '@/types';
 
-const sourceFields = [
-  { name: 'PAT_ID',       type: 'VARCHAR',   sample: 'P000123',    mapped: true,  target: 'patient_id' },
-  { name: 'PAT_NAME',     type: 'VARCHAR',   sample: '王某某',      mapped: true,  target: 'name' },
-  { name: 'SEX_CD',       type: 'CHAR(1)',   sample: '1',          mapped: true,  target: 'gender' },
-  { name: 'BIRTH_DATE',   type: 'DATE',      sample: '1958-03-21', mapped: true,  target: 'birth_date' },
-  { name: 'IDCARD_NO',    type: 'VARCHAR',   sample: '110****X',   mapped: true,  target: 'id_card_hash' },
-  { name: 'DEPT_CODE',    type: 'VARCHAR',   sample: 'CARDIO',     mapped: true,  target: 'department' },
-  { name: 'ADMIT_DATE',   type: 'TIMESTAMP', sample: '2026-05-15', mapped: true,  target: 'admit_date' },
-  { name: 'ALLERGY_TEXT', type: 'CLOB',      sample: '青霉素，磺胺...', mapped: true, target: 'allergies' },
-  { name: 'HEIGHT',       type: 'NUMERIC',   sample: '172',        mapped: false, target: null },
-  { name: 'WEIGHT',       type: 'NUMERIC',   sample: '75',         mapped: false, target: null },
-];
+const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
-const targetFields = [
-  { name: 'patient_id', type: 'string',   required: true,  coverage: 1.0 },
-  { name: 'name',       type: 'string',   required: true,  coverage: 1.0 },
-  { name: 'gender',     type: 'enum',     required: true,  coverage: 0.98 },
-  { name: 'birth_date', type: 'date',     required: true,  coverage: 1.0 },
-  { name: 'age',        type: 'int',      required: false, coverage: 1.0, computed: true },
-  { name: 'department', type: 'ref',      required: true,  coverage: 1.0 },
-  { name: 'admit_date', type: 'datetime', required: false, coverage: 1.0 },
-  { name: 'allergies',  type: 'array',    required: false, coverage: 0.42 },
-  { name: 'height_cm',  type: 'decimal',  required: false, coverage: 0.0 },
-  { name: 'weight_kg',  type: 'decimal',  required: false, coverage: 0.0 },
-];
+const typeMeta: Record<MappingRuleType, { label: string; color: string; desc: string }> = {
+  direct:      { label: '直连',     color: '#2563eb', desc: '原样拷贝，仅做类型适配' },
+  value_map:   { label: '值映射',   color: '#0891b2', desc: '枚举值翻译，1→male, 2→female' },
+  dictionary:  { label: '字典查找', color: '#0891b2', desc: '通过字典对齐到标准编码（药品/ICD/LOINC）' },
+  expression:  { label: '表达式',   color: '#7c3aed', desc: 'DSL 表达式：sha256/concat/dateAdd 等' },
+  llm_extract: { label: 'LLM 抽取', color: '#dc2626', desc: '从非结构化文本中抽取，用 prompt 控制' },
+  constant:    { label: '常量',     color: '#71717a', desc: '固定值' },
+};
 
 export default function MappingEditor() {
+  useHideChromeOnMount();
+  const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [selected, setSelected] = useState('SEX_CD');
-  const [viewMode, setViewMode] = useState<'visual' | 'yaml'>('visual');
+  const isNew = !id;
+
+  const initial: MappingRuleItem = useMemo(() => {
+    if (isNew) return mappingRules[0]; // placeholder for new
+    return mappingRules.find((m) => String(m.id) === id) ?? mappingRules[0];
+  }, [id, isNew]);
+
+  const [fields, setFields] = useState<MappingFieldRule[]>(initial.fields ?? []);
+  const [selectedId, setSelectedId] = useState<string | null>(fields[0]?.id ?? null);
+  const [sampleInput, setSampleInput] = useState<string>(initial.sampleInput ?? '{\n  "PAT_ID": "P00012345"\n}');
+  const [sampleOutput, setSampleOutput] = useState<string>(initial.sampleOutput ?? '{}');
+
+  const selected = fields.find((f) => f.id === selectedId);
+
+  const updateSelected = (patch: Partial<MappingFieldRule>) => {
+    if (!selected) return;
+    setFields((prev) => prev.map((f) => f.id === selected.id ? { ...f, ...patch } : f));
+  };
+
+  const addField = () => {
+    const newF: MappingFieldRule = {
+      id: `f-${Date.now()}`,
+      sourceField: 'NEW_FIELD', sourceType: 'VARCHAR',
+      sample: '',
+      targetField: 'patient.new_field', targetType: 'string',
+      type: 'direct', coverage: 0,
+    };
+    setFields((prev) => [...prev, newF]);
+    setSelectedId(newF.id);
+  };
 
   return (
-    <div>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <Space>
-          <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/admin/mappings')}>返回</Button>
-          <div>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb' }}>
-              Mapping 编辑器
+    <div style={{ margin: -24, height: '100vh', display: 'flex', flexDirection: 'column', background: '#ffffff' }}>
+      {/* Banner */}
+      <div style={{ flexShrink: 0, padding: '10px 20px 12px', background: '#ffffff', boxShadow: '0 1px 0 rgba(15,23,42,0.04)' }}>
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 16 }}>
+          <Space size={12} style={{ minWidth: 0 }}>
+            <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate(isNew ? '/admin/mappings' : `/admin/mappings/${id}`)} />
+            <div>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 2 }}>
+                Mapping {isNew ? '新建' : '编辑'}
+              </div>
+              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 8 }}>
+                {isNew ? '新建 Mapping' : (
+                  <>
+                    <code style={{ fontFamily: MONO, fontSize: 14, color: '#0f172a' }}>{initial.code}</code>
+                    <span style={{ fontFamily: MONO, fontSize: 12, color: '#94a3b8', fontWeight: 400 }}>v{initial.version + 1}</span>
+                  </>
+                )}
+                <StatusPill tone="warning" dot>编辑中（draft）</StatusPill>
+              </h2>
+              {!isNew && <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>
+                {initial.connectorName} · 目标资源 {initial.resourceLabel} · 字段 {fields.length}
+              </div>}
             </div>
-            <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: '#0f172a' }}>
-              协和-HIS-主库 / Patient 映射 <span style={{ fontFamily: "'JetBrains Mono'", color: '#94a3b8', fontWeight: 400, marginLeft: 6 }}>v12</span>
-            </h2>
-          </div>
-          <StatusPill tone="warning" dot>draft</StatusPill>
-        </Space>
-        <Space>
-          <Radio.Group value={viewMode} onChange={(e) => setViewMode(e.target.value)} buttonStyle="solid" size="small">
-            <Radio.Button value="visual">可视化</Radio.Button>
-            <Radio.Button value="yaml"><CodeOutlined /> YAML</Radio.Button>
-          </Radio.Group>
-          <Button icon={<PlayCircleOutlined />}>测试</Button>
-          <Button type="primary" icon={<SaveOutlined />}>保存</Button>
-        </Space>
+          </Space>
+          <Space size={6}>
+            <Button size="small" icon={<ThunderboltOutlined />}
+              onClick={() => { setSampleOutput(initial.sampleOutput ?? sampleOutput); message.success('实时预览已刷新'); }}
+            >预览</Button>
+            <Button size="small">保存草稿</Button>
+            <Button size="small" type="primary" icon={<SaveOutlined />}
+              onClick={() => { message.success(isNew ? 'Mapping 已创建（mock）' : 'Mapping 已保存（mock）'); navigate(isNew ? '/admin/mappings' : `/admin/mappings/${id}`); }}>
+              发布 v{(initial.version ?? 0) + 1}
+            </Button>
+          </Space>
+        </div>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 60px 1fr', gap: 12, alignItems: 'stretch' }}>
-        <Surface padding={0}>
-          <div style={{ padding: '12px 16px', borderBottom: '1px solid #e2e8f0' }}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4 }}>
-              源数据 · HIS
+      {/* 3-pane */}
+      <div style={{ flex: 1, overflow: 'hidden', display: 'grid', gridTemplateColumns: '320px 1fr 380px', gap: 1, background: '#e5e7eb' }}>
+        {/* 左：源字段 */}
+        <div style={{ background: '#ffffff', overflowY: 'auto' }}>
+          <div style={{ padding: '10px 12px', borderBottom: '1px solid rgba(9,9,11,0.04)', position: 'sticky', top: 0, background: '#ffffff', zIndex: 1 }}>
+            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 8 }}>
+              源字段 ({fields.length})
             </div>
-            <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#64748b' }}>V_PATIENT_INFO</div>
+            <Button size="small" type="dashed" icon={<PlusOutlined />} block onClick={addField}>添加字段</Button>
           </div>
-          <Table
-            size="small" pagination={false} dataSource={sourceFields} rowKey="name"
-            style={{ margin: 0 }}
-            onRow={(r) => ({
-              onClick: () => setSelected(r.name),
-              style: { cursor: 'pointer', background: selected === r.name ? '#eff6ff' : '' },
-            })}
-            columns={[
-              { title: '字段', dataIndex: 'name', render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v}</code> },
-              { title: '类型', dataIndex: 'type', width: 80, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#94a3b8' }}>{v}</span> },
-              { title: '样例', dataIndex: 'sample', ellipsis: true, render: (v) => <span style={{ fontSize: 12 }}>{v}</span> },
-              {
-                title: '', dataIndex: 'mapped', width: 110, align: 'right' as const,
-                render: (m: boolean, r: any) => m
-                  ? <StatusPill tone="success">→ {r.target}</StatusPill>
-                  : <StatusPill tone="warning">未映射</StatusPill>,
-              },
-            ]}
-          />
-        </Surface>
-
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 28, color: '#2563eb' }}>→</div>
-
-        <Surface padding={0}>
-          <div style={{ padding: '12px 16px', borderBottom: '1px solid #e2e8f0' }}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4 }}>
-              标准模型 · Patient
+          {fields.map((f) => (
+            <div
+              key={f.id}
+              onClick={() => setSelectedId(f.id)}
+              style={{
+                padding: '8px 12px', borderBottom: '1px solid rgba(9,9,11,0.03)', cursor: 'pointer',
+                background: selectedId === f.id ? '#eff6ff' : 'transparent',
+                borderLeft: selectedId === f.id ? '3px solid #2563eb' : '3px solid transparent',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <code style={{ fontFamily: MONO, fontSize: 12, fontWeight: 500, color: '#0f172a' }}>{f.sourceField}</code>
+                <span style={{
+                  padding: '0 4px', borderRadius: 2, fontSize: 9, fontFamily: MONO, fontWeight: 600,
+                  background: `${typeMeta[f.type].color}11`, color: typeMeta[f.type].color,
+                }}>{typeMeta[f.type].label}</span>
+              </div>
+              <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2, fontFamily: MONO }}>{f.sourceType}</div>
+              <div style={{ fontSize: 11, color: '#475569', marginTop: 3 }}>
+                <span style={{ color: '#2563eb', marginRight: 4 }}>→</span>
+                <code style={{ fontFamily: MONO }}>{f.targetField}</code>
+              </div>
             </div>
-            <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#64748b' }}>FHIR R4 · WS445 核心集</div>
-          </div>
-          <Table
-            size="small" pagination={false} dataSource={targetFields} rowKey="name"
-            columns={[
-              {
-                title: '字段', dataIndex: 'name',
-                render: (v, r: any) => (
-                  <Space size={4}>
-                    <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v}</code>
-                    {r.computed && <StatusPill tone="accent">computed</StatusPill>}
-                  </Space>
-                ),
-              },
-              { title: '类型', dataIndex: 'type', width: 80, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#94a3b8' }}>{v}</span> },
-              { title: '必填', dataIndex: 'required', width: 50, render: (v) => v ? <StatusPill tone="danger">必</StatusPill> : <span style={{ color: '#cbd5e1' }}>—</span> },
-              {
-                title: '命中率', dataIndex: 'coverage', width: 130,
-                render: (v) => (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <div style={{ flex: 1, height: 4, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden' }}>
-                      <div style={{
-                        width: `${v * 100}%`, height: '100%',
-                        background: v === 0 ? '#b91c1c' : v < 0.5 ? '#b45309' : '#2563eb',
-                        transition: 'width 400ms',
-                      }} />
-                    </div>
-                    <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#0f172a', minWidth: 32, textAlign: 'right' }}>
-                      {(v * 100).toFixed(0)}%
-                    </span>
-                  </div>
-                ),
-              },
-            ]}
-          />
-        </Surface>
-      </div>
-
-      <Surface style={{ marginTop: 16 }}>
-        <div style={{ marginBottom: 16, display: 'flex', alignItems: 'center', gap: 10 }}>
-          <span style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb' }}>
-            选中字段
-          </span>
-          <code style={{ background: '#fef3c7', padding: '2px 8px', borderRadius: 3, fontFamily: "'JetBrains Mono'", fontSize: 13 }}>{selected}</code>
-          <span style={{ color: '#2563eb' }}>→</span>
-          <code style={{ background: '#dcfce7', padding: '2px 8px', borderRadius: 3, fontFamily: "'JetBrains Mono'", fontSize: 13 }}>gender</code>
+          ))}
+          {fields.length === 0 && (
+            <div style={{ padding: 30, textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>
+              暂无字段，点击「添加字段」
+            </div>
+          )}
         </div>
 
-        <Section title="转换方式">
-          <Radio.Group value="value_map" style={{ display: 'flex', gap: 16 }}>
-            <Radio value="direct">直连</Radio>
-            <Radio value="value_map">值映射</Radio>
-            <Radio value="expression">表达式</Radio>
-            <Radio value="dictionary">字典引用</Radio>
-            <Radio value="llm_extract">LLM 抽取</Radio>
-          </Radio.Group>
-        </Section>
+        {/* 中：规则编辑 */}
+        <div style={{ background: '#f8fafc', overflowY: 'auto', padding: 16 }}>
+          {!selected ? (
+            <div style={{ padding: 40, textAlign: 'center', color: '#a1a1aa', fontSize: 13 }}>
+              请在左侧选择一个字段
+            </div>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <Surface padding={14}>
+                <SectionHeader title="源字段 ↔ 目标字段" />
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 30px 1fr', gap: 8, alignItems: 'center' }}>
+                  <div>
+                    <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 4 }}>源字段</div>
+                    <Input value={selected.sourceField} onChange={(e) => updateSelected({ sourceField: e.target.value })} style={{ fontFamily: MONO }} />
+                    <Input value={selected.sourceType} onChange={(e) => updateSelected({ sourceType: e.target.value })} style={{ fontFamily: MONO, marginTop: 6 }} placeholder="VARCHAR / CLOB / ..." />
+                    <Input value={selected.sample ?? ''} onChange={(e) => updateSelected({ sample: e.target.value })} style={{ marginTop: 6 }} placeholder="样例值（用于实时预览）" />
+                  </div>
+                  <div style={{ textAlign: 'center', color: '#2563eb', fontSize: 18 }}>→</div>
+                  <div>
+                    <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 4 }}>目标字段</div>
+                    <Input value={selected.targetField} onChange={(e) => updateSelected({ targetField: e.target.value })} style={{ fontFamily: MONO }} />
+                    <Input value={selected.targetType} onChange={(e) => updateSelected({ targetType: e.target.value })} style={{ fontFamily: MONO, marginTop: 6 }} placeholder="string / int / enum / array / object" />
+                    <div style={{ marginTop: 6, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <input type="checkbox" checked={!!selected.required} onChange={(e) => updateSelected({ required: e.target.checked })} />
+                      <span style={{ fontSize: 12, color: '#475569' }}>必填字段</span>
+                    </div>
+                  </div>
+                </div>
+              </Surface>
 
-        <Section title="值映射规则">
-          <div style={{ background: '#fafaf9', padding: 14, borderRadius: 6, border: '1px solid #f1f5f9' }}>
-            <Space direction="vertical" size={6}>
-              {[
-                { from: '1', to: 'male' },
-                { from: '2', to: 'female' },
-              ].map((r) => (
-                <Space key={r.from}>
-                  <Input value={r.from} style={{ width: 80, fontFamily: "'JetBrains Mono'" }} readOnly />
-                  <span style={{ color: '#2563eb' }}>→</span>
-                  <Input value={r.to} style={{ width: 120, fontFamily: "'JetBrains Mono'" }} readOnly />
-                </Space>
-              ))}
-              <Space>
-                <StatusPill tone="neutral">其他</StatusPill>
-                <span style={{ color: '#2563eb' }}>→</span>
-                <Input value="unknown" style={{ width: 120, fontFamily: "'JetBrains Mono'" }} readOnly />
-              </Space>
-              <Button size="small" type="link" style={{ padding: 0 }}>+ 添加规则</Button>
-            </Space>
-          </div>
-        </Section>
+              <Surface padding={14}>
+                <SectionHeader title="映射类型" subtitle="选择不同类型，下方会显示对应的配置表单" />
+                <Radio.Group value={selected.type} onChange={(e) => updateSelected({ type: e.target.value })} style={{ width: '100%' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 8 }}>
+                    {(Object.keys(typeMeta) as MappingRuleType[]).map((t) => {
+                      const meta = typeMeta[t];
+                      const isActive = selected.type === t;
+                      return (
+                        <label key={t} style={{
+                          padding: '8px 10px', borderRadius: 6, cursor: 'pointer',
+                          border: isActive ? `1.5px solid ${meta.color}` : '1px solid rgba(9,9,11,0.08)',
+                          background: isActive ? `${meta.color}08` : '#ffffff',
+                          display: 'block',
+                        }}>
+                          <input type="radio" value={t} checked={isActive} onChange={() => updateSelected({ type: t })} style={{ display: 'none' }} />
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                            <span style={{ width: 6, height: 6, borderRadius: '50%', background: meta.color }} />
+                            <span style={{ fontWeight: 600, fontSize: 12, color: isActive ? meta.color : '#0f172a' }}>{meta.label}</span>
+                          </div>
+                          <div style={{ fontSize: 10, color: '#71717a', marginTop: 4, lineHeight: 1.5 }}>{meta.desc}</div>
+                        </label>
+                      );
+                    })}
+                  </div>
+                </Radio.Group>
+              </Surface>
 
-        <Section title="选项">
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, maxWidth: 480 }}>
-            <KeyValue label="默认值" mono>unknown</KeyValue>
-            <KeyValue label="必填">是</KeyValue>
+              <Surface padding={14}>
+                <SectionHeader title={`${typeMeta[selected.type].label} · 转换配置`} />
+                {selected.type === 'direct' && (
+                  <div style={{ fontSize: 12, color: '#71717a' }}>
+                    直连：原值拷贝到目标字段，仅做类型适配。无额外配置。
+                  </div>
+                )}
+                {selected.type === 'value_map' && (
+                  <div>
+                    <div style={{ fontSize: 11, color: '#71717a', marginBottom: 6 }}>枚举值映射 JSON：</div>
+                    <Input.TextArea
+                      rows={5}
+                      value={selected.transformation ?? '{"1":"male","2":"female","9":"unknown"}'}
+                      onChange={(e) => updateSelected({ transformation: e.target.value })}
+                      style={{ fontFamily: MONO, fontSize: 11 }}
+                    />
+                    <div style={{ marginTop: 8 }}>
+                      <span style={{ fontSize: 11, color: '#71717a' }}>默认值：</span>
+                      <Input
+                        value={selected.defaultValue ?? ''}
+                        onChange={(e) => updateSelected({ defaultValue: e.target.value })}
+                        style={{ width: 180, fontFamily: MONO, marginLeft: 8 }}
+                        placeholder="unknown"
+                      />
+                    </div>
+                  </div>
+                )}
+                {selected.type === 'dictionary' && (
+                  <div>
+                    <div style={{ fontSize: 11, color: '#71717a', marginBottom: 6 }}>字典编码（dictCode）：</div>
+                    <Select
+                      value={selected.transformation ?? ''}
+                      onChange={(v) => updateSelected({ transformation: v })}
+                      style={{ width: '100%' }}
+                      options={[
+                        { value: 'drug_xy_to_atc', label: 'drug_xy_to_atc · 院内药品 → ATC' },
+                        { value: 'dept_standard_xy', label: 'dept_standard_xy · 院内科室 → 国家标准' },
+                        { value: 'ethnicity_gb3304', label: 'ethnicity_gb3304 · 民族 GB3304' },
+                        { value: 'insurance_type_xy', label: 'insurance_type_xy · 医保类型' },
+                        { value: 'icd10_xy_standard', label: 'icd10_xy_standard · ICD-10 对齐' },
+                        { value: 'loinc_xy_standard', label: 'loinc_xy_standard · LOINC 对齐' },
+                      ]}
+                    />
+                    <div style={{ marginTop: 8, fontSize: 11, color: '#71717a' }}>
+                      未找到对齐时使用：
+                      <Radio.Group
+                        size="small"
+                        value="passthrough"
+                        style={{ marginLeft: 8 }}
+                      >
+                        <Radio value="passthrough">保留原值</Radio>
+                        <Radio value="default">用默认值</Radio>
+                        <Radio value="fail">失败</Radio>
+                      </Radio.Group>
+                    </div>
+                  </div>
+                )}
+                {selected.type === 'expression' && (
+                  <div>
+                    <div style={{ fontSize: 11, color: '#71717a', marginBottom: 6 }}>DSL 表达式（支持 sha256 / md5 / concat / dateAdd / parseInt 等）：</div>
+                    <Input.TextArea
+                      rows={4}
+                      value={selected.transformation ?? 'sha256(value)'}
+                      onChange={(e) => updateSelected({ transformation: e.target.value })}
+                      style={{ fontFamily: MONO, fontSize: 12 }}
+                    />
+                    <div style={{ marginTop: 8, fontSize: 11, color: '#94a3b8' }}>
+                      可用变量：<code style={{ fontFamily: MONO, color: '#2563eb' }}>value</code>（源值）、<code style={{ fontFamily: MONO, color: '#2563eb' }}>$record</code>（整条原始记录）、<code style={{ fontFamily: MONO, color: '#2563eb' }}>$now</code>
+                    </div>
+                  </div>
+                )}
+                {selected.type === 'llm_extract' && (
+                  <div>
+                    <div style={{ fontSize: 11, color: '#71717a', marginBottom: 6 }}>LLM 抽取 Prompt（引用 prompt 配置版本）：</div>
+                    <Input.TextArea
+                      rows={4}
+                      value={selected.transformation ?? 'prompt: extract_allergies_v3'}
+                      onChange={(e) => updateSelected({ transformation: e.target.value })}
+                      style={{ fontFamily: MONO, fontSize: 12 }}
+                    />
+                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginTop: 8 }}>
+                      <div>
+                        <div style={{ fontSize: 11, color: '#71717a' }}>模型</div>
+                        <Select size="small" defaultValue="qwen2.5-7b" style={{ width: '100%' }} options={[
+                          { value: 'qwen2.5-7b', label: 'Qwen2.5-7B' },
+                          { value: 'qwen2.5-14b', label: 'Qwen2.5-14B' },
+                        ]} />
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 11, color: '#71717a' }}>超时</div>
+                        <Input size="small" defaultValue="30s" style={{ fontFamily: MONO }} />
+                      </div>
+                      <div>
+                        <div style={{ fontSize: 11, color: '#71717a' }}>置信度阈值</div>
+                        <Input size="small" defaultValue="0.7" style={{ fontFamily: MONO }} />
+                      </div>
+                    </div>
+                  </div>
+                )}
+                {selected.type === 'constant' && (
+                  <div>
+                    <div style={{ fontSize: 11, color: '#71717a', marginBottom: 6 }}>固定值：</div>
+                    <Input value={selected.defaultValue ?? ''} onChange={(e) => updateSelected({ defaultValue: e.target.value })} style={{ fontFamily: MONO }} />
+                  </div>
+                )}
+              </Surface>
+
+              <Surface padding={14}>
+                <SectionHeader title="备注" />
+                <Input.TextArea rows={2} value={selected.note ?? ''} onChange={(e) => updateSelected({ note: e.target.value })} placeholder="为这个字段映射写一点说明..." />
+              </Surface>
+            </div>
+          )}
+        </div>
+
+        {/* 右：实时预览 */}
+        <div style={{ background: '#ffffff', overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
+          <div style={{ padding: '10px 12px', borderBottom: '1px solid rgba(9,9,11,0.04)', position: 'sticky', top: 0, background: '#ffffff', zIndex: 1 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>
+                实时预览
+              </div>
+              <span style={{ fontSize: 11, color: '#16a34a', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                <CheckCircleOutlined /> schema OK
+              </span>
+            </div>
+            <div style={{ fontSize: 11, color: '#94a3b8' }}>
+              修改左侧字段时，输出会按当前 mapping 重新计算
+            </div>
           </div>
-        </Section>
-      </Surface>
+
+          <div style={{ padding: 12 }}>
+            <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 6 }}>
+              输入 · 源记录
+            </div>
+            <textarea
+              value={sampleInput}
+              onChange={(e) => setSampleInput(e.target.value)}
+              style={{
+                width: '100%', minHeight: 140, padding: 10,
+                background: '#0f172a', color: '#e2e8f0', border: 'none', borderRadius: 6,
+                fontFamily: MONO, fontSize: 11, lineHeight: 1.55, resize: 'vertical', outline: 'none',
+              }}
+            />
+
+            <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.06em', textTransform: 'uppercase', margin: '12px 0 6px' }}>
+              输出 · CDR 资源
+            </div>
+            <pre style={{
+              width: '100%', minHeight: 200, margin: 0, padding: 10,
+              background: '#0f172a', color: '#e2e8f0', borderRadius: 6,
+              fontFamily: MONO, fontSize: 11, lineHeight: 1.55,
+              overflow: 'auto', whiteSpace: 'pre-wrap', wordBreak: 'break-word',
+            }}>{sampleOutput}</pre>
+
+            <Button block size="small" style={{ marginTop: 10 }} icon={<ThunderboltOutlined />}
+              onClick={() => { message.success('已重新计算（mock）'); }}>
+              重新计算
+            </Button>
+          </div>
+
+          <div style={{ padding: 12, borderTop: '1px solid rgba(9,9,11,0.04)' }}>
+            <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 8 }}>
+              基础信息
+            </div>
+            <KV k="目标 connector" v={connectorsFull.find((c) => c.id === initial.connectorId)?.name ?? '—'} />
+            <KV k="目标资源" v={initial.resourceLabel} />
+            <KV k="资源类型" v={initial.resourceType} mono />
+            <KV k="当前版本" v={`v${initial.version}`} mono />
+            <KV k="字段数" v={String(fields.length)} mono />
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SectionHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <h3 style={{ margin: 0, fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>{title}</h3>
+      {subtitle && <div style={{ marginTop: 2, color: '#3f3f46', fontSize: 12 }}>{subtitle}</div>}
+    </div>
+  );
+}
+
+function KV({ k, v, mono }: { k: string; v: string; mono?: boolean }) {
+  return (
+    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', padding: '5px 0', borderBottom: '1px solid rgba(9,9,11,0.04)', gap: 12 }}>
+      <span style={{ fontSize: 11, color: '#71717a' }}>{k}</span>
+      <span style={{
+        fontSize: 12, color: '#09090b', fontWeight: 500, textAlign: 'right', wordBreak: 'break-all',
+        ...(mono ? { fontFamily: MONO } : {}),
+      }}>{v}</span>
     </div>
   );
 }

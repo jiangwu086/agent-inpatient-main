@@ -1,10 +1,12 @@
-import { Space, Button, Tooltip, Table } from 'antd';
+import { Space, Button, Table, Input, Tooltip } from 'antd';
 import {
   PlusOutlined, SettingOutlined, FileSearchOutlined,
   PauseOutlined, ReloadOutlined, DatabaseOutlined, GlobalOutlined,
-  ApiOutlined, FileOutlined, WarningOutlined,
+  ApiOutlined, FileOutlined, WarningOutlined, SearchOutlined,
 } from '@ant-design/icons';
-import { connectors } from '@/mock';
+import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { connectorsFull } from '@/mock';
 import { StatusPill, Surface, PageTitle, Metric, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
 import type { ConnectorItem } from '@/types';
@@ -16,138 +18,243 @@ const statusConf = {
 };
 
 const sourceTypeIcons = {
-  db_pull:           { icon: <DatabaseOutlined />, label: 'PostgreSQL DB Pull' },
-  hl7_mllp:          { icon: <ApiOutlined />,      label: 'HL7 v2 MLLP 监听' },
-  fhir_subscription: { icon: <ApiOutlined />,      label: 'FHIR Subscription' },
-  webhook:           { icon: <GlobalOutlined />,   label: 'REST Webhook' },
-  file_watch:        { icon: <FileOutlined />,     label: 'File Watch' },
+  db_pull:           { icon: <DatabaseOutlined />, label: 'DB Pull',           short: 'DB' },
+  hl7_mllp:          { icon: <ApiOutlined />,      label: 'HL7 v2 MLLP',       short: 'HL7' },
+  fhir_subscription: { icon: <ApiOutlined />,      label: 'FHIR Subscription', short: 'FHIR' },
+  webhook:           { icon: <GlobalOutlined />,   label: 'REST Webhook',      short: 'WHK' },
+  file_watch:        { icon: <FileOutlined />,     label: 'File Watch',        short: 'FILE' },
 };
 
+const fmtDateTime = (s?: string) => s ? new Date(s).toLocaleString('zh-CN', {
+  month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
+}) : '—';
+
 export default function ConnectorList() {
+  const navigate = useNavigate();
   const [view, setView] = useViewMode('connectors', 'cards');
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState<'all' | 'active' | 'paused' | 'error'>('all');
+
+  const filtered = useMemo(() => connectorsFull.filter((c) => {
+    if (filter !== 'all' && c.status !== filter) return false;
+    if (search && !(`${c.name}${c.code}${c.endpoint}${c.vendor ?? ''}`.toLowerCase().includes(search.toLowerCase()))) return false;
+    return true;
+  }), [search, filter]);
+
+  const stats = useMemo(() => ({
+    total: connectorsFull.length,
+    active: connectorsFull.filter((c) => c.status === 'active').length,
+    paused: connectorsFull.filter((c) => c.status === 'paused').length,
+    error: connectorsFull.filter((c) => c.status === 'error').length,
+    todayEvents: connectorsFull.reduce((s, c) => s + c.todayEvents, 0),
+  }), []);
+
   return (
     <div>
       <PageTitle
         eyebrow="数据接入"
         title="Connector"
-        description="管理院内 HIS / LIS / PACS / 药库 等数据源接入器，监控同步状态与错误"
+        description="管理院内 HIS / LIS / PACS / 药库 / EMR 等数据源连接器，监控同步状态与错误"
         action={
           <Space>
             <ViewToggle value={view} onChange={setView} />
-            <Button type="primary" icon={<PlusOutlined />}>新建 Connector</Button>
+            <Button type="primary" icon={<PlusOutlined />}
+              onClick={() => navigate('/admin/connectors/new')}>新建 Connector</Button>
           </Space>
         }
       />
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
-        <Surface><Metric label="总数据源" value={connectors.length} /></Surface>
-        <Surface><Metric label="运行中" value={connectors.filter((c) => c.status === 'active').length} accent="success" /></Surface>
-        <Surface><Metric label="异常" value={connectors.filter((c) => c.status === 'error').length} accent="danger" /></Surface>
-        <Surface><Metric label="今日事件量" value={connectors.reduce((s, c) => s + c.todayEvents, 0).toLocaleString()} accent="info" sublabel="条" /></Surface>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12, marginBottom: 16 }}>
+        <Surface padding={14}><Metric label="数据源总数" value={stats.total} /></Surface>
+        <Surface padding={14}><Metric label="运行中" value={stats.active} accent="success" /></Surface>
+        <Surface padding={14}><Metric label="已暂停" value={stats.paused} accent="warning" /></Surface>
+        <Surface padding={14}><Metric label="异常" value={stats.error} accent="danger" /></Surface>
+        <Surface padding={14}><Metric label="今日事件量" value={stats.todayEvents.toLocaleString('zh-CN')} accent="info" sublabel="条" /></Surface>
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+        <Input
+          size="small" placeholder="搜索 name / code / endpoint / vendor"
+          prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+          style={{ width: 320 }} value={search} onChange={(e) => setSearch(e.target.value)}
+          allowClear
+        />
+        <Space.Compact size="small">
+          {(['all', 'active', 'paused', 'error'] as const).map((k) => (
+            <Button
+              key={k}
+              type={filter === k ? 'primary' : 'default'}
+              onClick={() => setFilter(k)}
+            >{k === 'all' ? '全部' : statusConf[k].label}</Button>
+          ))}
+        </Space.Compact>
+        <span style={{ fontSize: 11, color: '#94a3b8', marginLeft: 'auto', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
+          {filtered.length} / {stats.total}
+        </span>
       </div>
 
       {view === 'list' && (
         <Surface padding={0}>
-          <Table dataSource={connectors} rowKey="id" size="middle" pagination={false}
+          <Table
+            dataSource={filtered} rowKey="id" size="middle"
+            pagination={false}
+            onRow={(r) => ({ onClick: () => navigate(`/admin/connectors/${r.id}`), style: { cursor: 'pointer' } })}
             columns={[
-              { title: '名称', render: (_, c: ConnectorItem) => <Space>{sourceTypeIcons[c.sourceType].icon}<strong>{c.name}</strong></Space> },
-              { title: '类型', dataIndex: 'sourceType', width: 180, render: (v) => <StatusPill tone="accent">{sourceTypeIcons[v as keyof typeof sourceTypeIcons].label}</StatusPill> },
-              { title: 'Endpoint', dataIndex: 'endpoint', render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{v}</code> },
-              { title: '最后同步', dataIndex: 'lastSyncAt', width: 160, render: (v, c: ConnectorItem) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: c.status === 'error' ? '#dc2626' : '#71717a' }}>{new Date(v).toLocaleString('zh-CN')}</span> },
-              { title: '今日事件', dataIndex: 'todayEvents', width: 100, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 500 }}>{v.toLocaleString()}</span> },
-              { title: '成功率', dataIndex: 'successRate', width: 90, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", color: v > 0.95 ? '#16a34a' : v > 0 ? '#d97706' : '#dc2626' }}>{(v * 100).toFixed(1)}%</span> },
-              { title: '状态', dataIndex: 'status', width: 100, render: (s: any) => <StatusPill tone={statusConf[s as keyof typeof statusConf].tone} dot>{statusConf[s as keyof typeof statusConf].label}</StatusPill> },
-              { title: '', width: 140, align: 'right' as const, render: (_, c: ConnectorItem) => (
-                <Space size={2}>
-                  <Button type="text" size="small" icon={<SettingOutlined />} title="配置" />
-                  <Button type="text" size="small" icon={<FileSearchOutlined />} title="Mapping" />
-                  <Button type="text" size="small" icon={c.status === 'active' ? <PauseOutlined /> : <ReloadOutlined />} />
-                </Space>
-              )},
+              {
+                title: '名称', render: (_, c: ConnectorItem) => (
+                  <Space>
+                    <span style={{
+                      width: 26, height: 26, borderRadius: 5,
+                      background: '#eff6ff', color: '#2563eb',
+                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: 13,
+                    }}>{sourceTypeIcons[c.sourceType].icon}</span>
+                    <div style={{ lineHeight: 1.25 }}>
+                      <div style={{ fontWeight: 600, color: '#0f172a' }}>{c.name}</div>
+                      <code style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 10, color: '#94a3b8' }}>{c.code}</code>
+                    </div>
+                  </Space>
+                ),
+              },
+              {
+                title: '类型', dataIndex: 'sourceType', width: 120,
+                render: (v) => <StatusPill tone="accent">{sourceTypeIcons[v as keyof typeof sourceTypeIcons].short}</StatusPill>,
+              },
+              {
+                title: '厂商', dataIndex: 'vendor', width: 160,
+                render: (v) => v ? <span style={{ fontSize: 12, color: '#475569' }}>{v}</span> : <span style={{ color: '#cbd5e1' }}>—</span>,
+              },
+              {
+                title: 'Endpoint', dataIndex: 'endpoint', ellipsis: true,
+                render: (v) => <code style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, color: '#71717a' }}>{v}</code>,
+              },
+              {
+                title: '最后同步', dataIndex: 'lastSyncAt', width: 130,
+                render: (v, c: ConnectorItem) => <span style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, color: c.status === 'error' ? '#dc2626' : '#71717a' }}>{fmtDateTime(v)}</span>,
+              },
+              {
+                title: '今日', dataIndex: 'todayEvents', width: 90, align: 'right' as const,
+                render: (v) => <span style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontWeight: 500 }}>{v.toLocaleString('zh-CN')}</span>,
+              },
+              {
+                title: '成功率', dataIndex: 'successRate', width: 80, align: 'right' as const,
+                render: (v) => <span style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', color: v > 0.95 ? '#16a34a' : v > 0 ? '#d97706' : '#dc2626' }}>{(v * 100).toFixed(1)}%</span>,
+              },
+              {
+                title: '状态', dataIndex: 'status', width: 90,
+                render: (s: 'active' | 'paused' | 'error') => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill>,
+              },
+              {
+                title: '', width: 140, align: 'right' as const,
+                render: (_, c: ConnectorItem) => (
+                  <Space size={2} onClick={(e) => e.stopPropagation()}>
+                    <Tooltip title="编辑">
+                      <Button type="text" size="small" icon={<SettingOutlined />}
+                        onClick={() => navigate(`/admin/connectors/${c.id}/edit`)} />
+                    </Tooltip>
+                    <Tooltip title="查看 Mapping">
+                      <Button type="text" size="small" icon={<FileSearchOutlined />}
+                        onClick={() => navigate(`/admin/mappings?connectorId=${c.id}`)} />
+                    </Tooltip>
+                    <Tooltip title={c.status === 'active' ? '暂停' : '启动/重连'}>
+                      <Button type="text" size="small" icon={c.status === 'active' ? <PauseOutlined /> : <ReloadOutlined />} />
+                    </Tooltip>
+                  </Space>
+                ),
+              },
             ]}
           />
         </Surface>
       )}
 
-      {view === 'cards' && <div style={{ display: 'grid', gap: 12 }}>
-        {connectors.map((c: ConnectorItem) => (
-          <Surface key={c.id} hoverable>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 16, alignItems: 'flex-start' }}>
-              <div>
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                  <div style={{
-                    width: 36, height: 36, borderRadius: 6,
-                    background: '#eff6ff', color: '#2563eb',
-                    display: 'flex', alignItems: 'center', justifyContent: 'center',
-                    fontSize: 18,
-                  }}>{sourceTypeIcons[c.sourceType].icon}</div>
-                  <div>
-                    <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#0f172a' }}>{c.name}</h3>
-                    <div style={{ fontSize: 11, color: '#94a3b8', marginTop: 2 }}>{sourceTypeIcons[c.sourceType].label}</div>
-                  </div>
-                  <StatusPill tone={statusConf[c.status].tone} dot>{statusConf[c.status].label}</StatusPill>
-                </div>
+      {view === 'cards' && (
+        <div style={{ display: 'grid', gap: 10 }}>
+          {filtered.map((c) => <ConnectorCard key={c.id} c={c} />)}
+        </div>
+      )}
+    </div>
+  );
+}
 
-                <div style={{
-                  fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#475569',
-                  background: '#fafaf9', padding: '6px 10px', borderRadius: 4, display: 'inline-block',
-                  border: '1px solid #f1f5f9',
-                }}>{c.endpoint}</div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 24, marginTop: 14 }}>
-                  <div>
-                    <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase' }}>最后同步</div>
-                    <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 13, fontWeight: 500, color: c.status === 'error' ? '#b91c1c' : '#0f172a', marginTop: 4 }}>
-                      {new Date(c.lastSyncAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' })}
-                    </div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase' }}>今日事件</div>
-                    <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 17, fontWeight: 600, color: '#0f172a', marginTop: 2 }}>
-                      {c.todayEvents.toLocaleString()}
-                    </div>
-                  </div>
-                  <div>
-                    <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase' }}>成功率</div>
-                    <div style={{
-                      fontFamily: "'JetBrains Mono'", fontSize: 17, fontWeight: 600, marginTop: 2,
-                      color: c.successRate > 0.95 ? '#15803d' : c.successRate > 0 ? '#b45309' : '#b91c1c',
-                    }}>
-                      {(c.successRate * 100).toFixed(1)}%
-                    </div>
-                  </div>
-                </div>
-
-                {c.errorMessage && (
-                  <div style={{
-                    marginTop: 14, padding: '10px 12px', background: '#fef2f2',
-                    borderLeft: '3px solid #b91c1c', borderRadius: '0 4px 4px 0',
-                    fontSize: 12, color: '#7f1d1d', display: 'flex', gap: 8, alignItems: 'center',
-                  }}>
-                    <WarningOutlined style={{ fontSize: 13, color: '#b91c1c' }} />
-                    <span>{c.errorMessage}</span>
-                  </div>
-                )}
+function ConnectorCard({ c }: { c: ConnectorItem }) {
+  const navigate = useNavigate();
+  return (
+    <Surface hoverable onClick={() => navigate(`/admin/connectors/${c.id}`)}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 16, alignItems: 'flex-start' }}>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+            <div style={{
+              width: 34, height: 34, borderRadius: 7,
+              background: '#eff6ff', color: '#2563eb',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16,
+            }}>{sourceTypeIcons[c.sourceType].icon}</div>
+            <div style={{ minWidth: 0 }}>
+              <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#0f172a' }}>{c.name}</h3>
+                <code style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, color: '#64748b' }}>{c.code}</code>
+                <StatusPill tone={statusConf[c.status].tone} dot>{statusConf[c.status].label}</StatusPill>
+                <StatusPill tone="accent">{sourceTypeIcons[c.sourceType].label}</StatusPill>
               </div>
-
-              <Space direction="vertical" align="end">
-                <Space>
-                  <Button size="small" icon={<SettingOutlined />}>配置</Button>
-                  <Button size="small" icon={<FileSearchOutlined />}>Mapping</Button>
-                </Space>
-                <Space>
-                  <Tooltip title="查看同步日志">
-                    <Button size="small" type="text">日志</Button>
-                  </Tooltip>
-                  <Button size="small" icon={c.status === 'active' ? <PauseOutlined /> : <ReloadOutlined />}>
-                    {c.status === 'active' ? '暂停' : c.status === 'error' ? '重连' : '启动'}
-                  </Button>
-                </Space>
-              </Space>
+              <div style={{ marginTop: 3, fontSize: 11, color: '#94a3b8' }}>
+                {c.vendor ?? '—'}{c.vendorVersion ? ` · ${c.vendorVersion}` : ''} · {c.ownerName ?? '—'}
+              </div>
             </div>
-          </Surface>
-        ))}
-      </div>}
+          </div>
+
+          <div style={{
+            fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, color: '#475569',
+            background: '#fafaf9', padding: '4px 8px', borderRadius: 4, display: 'inline-block',
+            border: '1px solid #f1f5f9', marginBottom: 10,
+          }}>{c.endpoint}</div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 20 }}>
+            <KpiSmall label="最后同步" value={fmtDateTime(c.lastSyncAt)}
+              color={c.status === 'error' ? '#dc2626' : '#0f172a'} />
+            <KpiSmall label="今日事件" value={c.todayEvents.toLocaleString('zh-CN')} color="#0f172a" />
+            <KpiSmall label="成功率" value={`${(c.successRate * 100).toFixed(1)}%`}
+              color={c.successRate > 0.95 ? '#16a34a' : c.successRate > 0 ? '#d97706' : '#dc2626'} />
+            <KpiSmall label="资源类型" value={`${(c.resourceTypes ?? []).length} 类`} color="#0f172a"
+              detail={(c.resourceTypes ?? []).join(' · ')} />
+          </div>
+
+          {c.errorMessage && (
+            <div style={{
+              marginTop: 10, padding: '7px 10px', background: '#fef2f2',
+              borderLeft: '3px solid #dc2626', borderRadius: '0 4px 4px 0',
+              fontSize: 11, color: '#7f1d1d', display: 'flex', gap: 6, alignItems: 'center',
+            }}>
+              <WarningOutlined style={{ fontSize: 12 }} />
+              <span>{c.errorMessage}</span>
+            </div>
+          )}
+        </div>
+
+        <Space direction="vertical" align="end" size={4} onClick={(e) => e.stopPropagation()}>
+          <Space size={4}>
+            <Button size="small" icon={<SettingOutlined />}
+              onClick={() => navigate(`/admin/connectors/${c.id}/edit`)}>编辑</Button>
+            <Button size="small" icon={<FileSearchOutlined />}>Mapping</Button>
+          </Space>
+          <Space size={4}>
+            <Button size="small" type="text">日志</Button>
+            <Button size="small" icon={c.status === 'active' ? <PauseOutlined /> : <ReloadOutlined />}>
+              {c.status === 'active' ? '暂停' : c.status === 'error' ? '重连' : '启动'}
+            </Button>
+          </Space>
+        </Space>
+      </div>
+    </Surface>
+  );
+}
+
+function KpiSmall({ label, value, color, detail }: { label: string; value: string; color: string; detail?: string }) {
+  return (
+    <div>
+      <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{label}</div>
+      <div style={{
+        fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+        fontSize: 13, fontWeight: 600, color, marginTop: 2, fontVariantNumeric: 'tabular-nums',
+      }}>{value}</div>
+      {detail && <div style={{ marginTop: 2, fontSize: 10, color: '#cbd5e1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{detail}</div>}
     </div>
   );
 }

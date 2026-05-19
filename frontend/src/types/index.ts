@@ -489,6 +489,109 @@ export interface ConnectorItem {
   todayEvents: number;
   successRate: number;
   errorMessage?: string;
+
+  // 扩展配置（详情页用）
+  vendor?: string;                     // 厂商：东软 / 卫宁 / 嘉和 等
+  vendorVersion?: string;              // 厂商版本
+  ownerName?: string;
+  createdAt?: string;
+  description?: string;
+  resourceTypes?: string[];            // 该 connector 承接的资源类型
+  syncMode?: 'realtime' | 'incremental' | 'batch';
+  syncIntervalSec?: number;
+  retryPolicy?: { maxRetries: number; backoffMs: number };
+
+  // 按 sourceType 的具体配置
+  dbConfig?: { host: string; port: number; database: string; schema: string; username: string; sslMode: 'disable' | 'require' | 'verify-ca' };
+  dbPullSql?: string;
+  hl7Config?: { listenHost: string; listenPort: number; encoding: 'UTF-8' | 'GB18030'; ackMode: 'AL' | 'AE' | 'NE' };
+  fhirConfig?: { baseUrl: string; authType: 'none' | 'basic' | 'oauth2' | 'apikey'; subscriptionId?: string; resources: string[] };
+  webhookConfig?: { path: string; secret: string; signatureHeader: string };
+  fileConfig?: { watchDir: string; pattern: string; pollIntervalSec: number; archiveDir?: string };
+
+  // 同步监控（mock）
+  syncTrend7d?: { date: string; ok: number; fail: number }[];
+  recentEvents?: { ts: string; type: 'ok' | 'warn' | 'error'; resource?: string; message: string }[];
+  errorLogs?: { id: string; ts: string; level: 'error' | 'warn'; code: string; message: string; trace?: string }[];
+  linkedMappingIds?: number[];
+}
+
+export type MappingRuleType = 'direct' | 'value_map' | 'dictionary' | 'expression' | 'llm_extract' | 'constant';
+
+export interface MappingFieldRule {
+  id: string;
+  sourceField: string;          // 源字段路径 e.g. "PAT.PAT_NAME"
+  sourceType: string;           // VARCHAR / CHAR(1) / DATETIME
+  sample?: string;              // 样例值
+  targetField: string;          // 目标字段 e.g. "patient.name"
+  targetType: string;           // string / enum / int / array
+  required?: boolean;
+  type: MappingRuleType;
+  transformation?: string;      // 表达式 / value_map JSON / dict code / LLM prompt
+  defaultValue?: string;
+  coverage?: number;            // 命中率
+  note?: string;
+}
+
+export interface MappingRuleItem {
+  id: number;
+  code: string;                  // patient_xy_his
+  connectorId: number;
+  connectorName: string;
+  resourceType: string;          // patient / encounter / medication_request ...
+  resourceLabel: string;
+  version: number;
+  status: 'draft' | 'active' | 'archived';
+  coverage: number;              // 字段命中率
+  fieldCount: number;
+  llmFieldCount: number;
+  dictFieldCount: number;
+  exprFieldCount: number;
+  directFieldCount: number;
+  ownerName: string;
+  lastModifiedAt: string;
+  createdAt: string;
+  description?: string;
+  testPassRate?: number;
+  todayRunCount?: number;
+  fields?: MappingFieldRule[];                       // 详细字段映射
+  versionHistory?: MappingVersionItem[];
+  sampleInput?: string;                              // 测试输入 JSON
+  sampleOutput?: string;                             // 测试输出 JSON
+}
+
+export interface MappingVersionItem {
+  version: number;
+  changelog: string;
+  createdAt: string;
+  createdBy: string;
+  status: 'draft' | 'active' | 'archived';
+  fieldDiff?: { added: number; modified: number; removed: number };
+}
+
+export interface ImportTaskItem {
+  id: number;
+  name: string;
+  source: string;
+  connectorId?: number;
+  resourceTypes: string[];        // patient / encounter / medication_request
+  rangeFrom: string;              // ISO yyyy-mm
+  rangeTo: string;
+  status: 'pending' | 'running' | 'paused' | 'completed' | 'failed';
+  total: number;
+  done: number;
+  failed: number;
+  startedAt?: string;
+  finishedAt?: string;
+  eta?: string;
+  rateRowsPerSec?: number;        // 当前速率
+  creatorName: string;
+  description?: string;
+
+  // 详情用
+  rate7d?: { date: string; rate: number }[];
+  events?: { ts: string; level: 'info' | 'warn' | 'error'; message: string }[];
+  errorSamples?: { row: number; field?: string; reason: string; raw?: string }[];
 }
 
 export interface DictionaryEntry {
@@ -512,6 +615,86 @@ export interface AuditLogEntry {
   patientName?: string;
   result: 'success' | 'failure';
   detail?: string;
+}
+
+export type AuditActionCategory =
+  | 'review'
+  | 'agent_execution'
+  | 'skill_invocation'
+  | 'data_event'
+  | 'config_change'
+  | 'patient_view'
+  | 'cohort_run'
+  | 'dictionary'
+  | 'auth'
+  | 'export'
+  | 'admin';
+
+export interface AuditLogEntryExtended extends AuditLogEntry {
+  category: AuditActionCategory;
+  highRisk?: boolean;
+  ip?: string;
+  userAgent?: string;
+  sessionId?: string;
+  traceId?: string;
+  requestBody?: string;
+  responseBody?: string;
+  diff?: { field: string; before: string; after: string }[];
+  errorCode?: string;
+  errorMessage?: string;
+  durationMs?: number;
+}
+
+export type AgentExecutionStatus = 'success' | 'partial' | 'failed' | 'timeout' | 'running';
+export type AgentExecutionTrigger = 'manual' | 'event' | 'cron' | 'api' | 'cohort';
+
+export interface AgentExecutionItem {
+  id: string;
+  agentId: number;
+  agentName: string;
+  agentVersion: string;
+  trigger: AgentExecutionTrigger;
+  triggerDetail?: string;
+  triggeredBy: string;
+  patientName?: string;
+  patientMrn?: string;
+  startedAt: string;
+  durationMs: number;
+  status: AgentExecutionStatus;
+  tokensIn: number;
+  tokensOut: number;
+  stepCount: number;
+  errorMessage?: string;
+  errorCode?: string;
+}
+
+export type AgentExecutionStepType = 'agent' | 'skill' | 'llm' | 'rag' | 'branch';
+export type AgentExecutionStepStatus = 'success' | 'failed' | 'skipped' | 'timeout';
+
+export interface AgentExecutionStep {
+  id: string;
+  index: number;
+  type: AgentExecutionStepType;
+  name: string;
+  startedAt: string;
+  durationMs: number;
+  status: AgentExecutionStepStatus;
+  tokensIn?: number;
+  tokensOut?: number;
+  model?: string;
+  input?: string;
+  output?: string;
+  errorMessage?: string;
+  notes?: string;
+}
+
+export interface AgentExecutionDetail extends AgentExecutionItem {
+  finishedAt: string;
+  inputJson: string;
+  outputJson: string;
+  steps: AgentExecutionStep[];
+  errorStack?: string;
+  contextLog?: { id: string; ts: string; action: string }[];
 }
 
 export interface DashboardSummary {
@@ -641,4 +824,360 @@ export interface ReportItem {
   // 阅读 / 下载次数
   viewCount?: number;
   downloadCount?: number;
+}
+
+/* ─── 管理后台 / 组织 RBAC ─── */
+
+export type UserStatus = 'active' | 'disabled' | 'locked' | 'pending';
+
+export interface UserActivity {
+  ts: string;
+  action: string;
+  resource?: string;
+  result: 'success' | 'failure';
+  ip?: string;
+  detail?: string;
+}
+
+export interface UserSession {
+  id: string;
+  ip: string;
+  location?: string;
+  userAgent: string;
+  device: string;
+  loggedInAt: string;
+  lastActiveAt: string;
+  isCurrent?: boolean;
+  active: boolean;
+}
+
+export interface UserLoginRecord {
+  ts: string;
+  ip: string;
+  device: string;
+  result: 'success' | 'failure';
+  reason?: string;
+}
+
+export interface UserItem {
+  id: number;
+  staffNo: string;             // 工号 RX-001 / IT-001
+  username: string;            // 登录名
+  displayName: string;
+  title?: string;              // 职称
+  gender?: 'male' | 'female';
+  phone?: string;
+  email?: string;
+  status: UserStatus;
+  primaryDeptId: number;
+  primaryDeptName: string;
+  extraDeptIds?: number[];
+  extraDeptNames?: string[];
+  roleIds: string[];
+  roleNames: string[];
+  permissions?: string[];
+  joinedAt: string;
+  lastLoginAt?: string;
+  lastLoginIp?: string;
+  mustChangePassword?: boolean;
+  mfaEnabled?: boolean;
+  activities?: UserActivity[];
+  sessions?: UserSession[];
+  loginHistory?: UserLoginRecord[];
+  remark?: string;
+}
+
+export type PermissionCategory = 'data' | 'agent' | 'config' | 'admin' | 'audit';
+
+export interface Permission {
+  code: string;
+  name: string;
+  description?: string;
+  category: PermissionCategory;
+  group: string;
+  risk?: 'low' | 'medium' | 'high';
+}
+
+export interface RoleChange {
+  ts: string;
+  by: string;
+  action: '创建' | '权限变更' | '改名' | '状态变更';
+  detail: string;
+}
+
+export interface RoleItem {
+  id: string;
+  code: string;
+  name: string;
+  description?: string;
+  isSystem: boolean;
+  status: 'active' | 'disabled';
+  permissions: string[];
+  userCount: number;
+  createdBy: string;
+  createdAt: string;
+  lastModifiedAt?: string;
+  changeLog?: RoleChange[];
+}
+
+export type DeptKind = 'hospital' | 'admin' | 'clinical' | 'medical_tech' | 'ward' | 'unit';
+
+export interface DeptBusinessStat {
+  date: string;
+  prescriptions: number;
+  orders: number;
+  rounds: number;
+  consults: number;
+}
+
+export interface DepartmentItem {
+  id: number;
+  code: string;
+  name: string;
+  parentId: number | null;
+  path: string;
+  kind: DeptKind;
+  level: number;
+  hisCode?: string;
+  managerName?: string;
+  pharmacistInChargeName?: string;
+  phone?: string;
+  location?: string;
+  bedCount?: number;
+  staffCount?: number;
+  pharmacistCount?: number;
+  physicianCount?: number;
+  status: 'active' | 'closed';
+  agentIds?: number[];
+  agentNames?: string[];
+  weeklyStats?: DeptBusinessStat[];
+  createdAt: string;
+  lastModifiedAt?: string;
+}
+
+// ─── 管理后台 / 系统设置 ─────────────────────────────
+export interface SystemSettings {
+  llm: {
+    provider: 'vLLM' | 'MindIE' | 'OpenAI 兼容';
+    baseUrl: string;
+    apiKey: string;
+    defaultModel: string;
+    fallbackModel?: string;
+    requestTimeoutMs: number;
+    rateLimitRpm: number;
+    rateLimitTpm: number;
+    maxRetries: number;
+    retryBackoffMs: number;
+    streamEnabled: boolean;
+    healthCheckedAt: string;
+    healthStatus: 'healthy' | 'degraded' | 'down';
+  };
+  embedding: {
+    provider: string;
+    model: string;
+    dim: number;
+    endpoint: string;
+    batchSize: number;
+    cacheEnabled: boolean;
+    candidateModels: {
+      code: string; dim: number; sizeGb: number; active: boolean; source: string;
+    }[];
+  };
+  smtp: {
+    host: string; port: number; starttls: boolean;
+    username: string; password: string;
+    sender: string; poolSize: number; enabled: boolean;
+    lastTestAt?: string;
+    lastTestStatus?: 'success' | 'failed';
+  };
+  sms: {
+    provider: string;
+    webhookUrl: string;
+    authHeader: string;
+    rateLimitPerMin: number;
+    enabled: boolean;
+    templates: { code: string; name: string; channel: string; target: string }[];
+  };
+  password: {
+    minLength: number;
+    requireUpper: boolean; requireLower: boolean;
+    requireDigit: boolean; requireSymbol: boolean;
+    historyCount: number;
+    expireDays: number;
+    lockAfterFails: number;
+    lockDurationMin: number;
+    mfaEnabled: boolean;
+    mfaMethod: string;
+    sso: { code: string; name: string; enabled: boolean; domain: string; boundUsers: number }[];
+  };
+  security: {
+    auditRetentionDays: number;
+    auditAppendOnly: boolean;
+    fieldEncryption: string[];
+    dataMaskingForExport: boolean;
+    tlsVersion: string;
+    ipWhitelistEnabled: boolean;
+    ipWhitelist: string[];
+    sessionTimeoutMin: number;
+    sensitiveOpDualReview: boolean;
+  };
+  backup: {
+    enabled: boolean;
+    schedule: string;
+    scheduleHuman: string;
+    retentionDays: number;
+    storageTarget: string;
+    encryptAtRest: boolean;
+    incremental: boolean;
+    lastBackupAt?: string;
+    lastBackupStatus?: 'success' | 'warning' | 'failed';
+    lastBackupSizeMb?: number;
+    lastBackupDurationSec?: number;
+    nextBackupAt?: string;
+    history: {
+      ts: string; sizeMb: number; durationSec: number;
+      status: 'success' | 'warning' | 'failed';
+    }[];
+  };
+  system: {
+    productName: string;
+    productCode: string;
+    version: string;
+    buildHash: string;
+    buildAt: string;
+    deployMode: string;
+    chipPlatform: string;
+    cluster: {
+      host: string; ip: string; role: string;
+      status: 'healthy' | 'degraded' | 'down';
+      uptimeDays: number;
+    }[];
+    license: {
+      organization: string;
+      licenseNo: string;
+      issuedAt: string;
+      expiresAt: string;
+      maxUsers: number;
+      currentUsers: number;
+      modules: string[];
+    };
+  };
+}
+
+export interface AvailableLLM {
+  code: string;
+  name: string;
+  provider: string;
+  endpoint: string;
+  contextLen: number;
+  gpuCount?: number;
+  gpuType?: string;
+  avgLatencyMs: number;
+  tps: number;
+  qps7d: number;
+  status: 'active' | 'standby' | 'inactive';
+  isDefault: boolean;
+  healthCheckedAt: string;
+  note?: string;
+}
+
+// ─── 监控 ─────────────────────────────────────────
+export interface TimeSeriesPoint {
+  t: number;     // epoch ms
+  v: number;
+}
+
+export interface MetricSeries {
+  current: number;
+  threshold: number;
+  unit: string;
+  series: TimeSeriesPoint[];
+}
+
+export interface MonitorAlert {
+  id: string;
+  ts: string;
+  level: 'info' | 'warning' | 'critical';
+  component: string;
+  message: string;
+  status: 'active' | 'acked' | 'resolved';
+  ackedBy?: string;
+  resolvedAt?: string;
+}
+
+export interface MonitoringData {
+  generatedAt: string;
+  kpi: {
+    overallStatus: 'healthy' | 'warning' | 'critical';
+    activeAlerts: number;
+    onlineUsers: number;
+    agentQps: number;
+  };
+  system: {
+    cpu: MetricSeries;
+    memory: MetricSeries;
+    disk: MetricSeries;
+    netIn: MetricSeries;
+    netOut: MetricSeries;
+  };
+  businessApp: {
+    instances: number;
+    jvmHeapMb: MetricSeries;
+    gcPerMin: MetricSeries;
+    httpQps: MetricSeries;
+    errorRate: MetricSeries;
+    p95LatencyMs: MetricSeries;
+    threadPools: { name: string; active: number; max: number; queue: number }[];
+  };
+  aiEngine: {
+    instances: number;
+    qps: MetricSeries;
+    avgLatencyMs: MetricSeries;
+    pydanticFailRate: MetricSeries;
+    vllmQueueLen: MetricSeries;
+    tokenRate: MetricSeries;
+    gpuUsage: {
+      id: string; host: string; model: string;
+      utilization: number; memUsedGb: number; memTotalGb: number; temp: number;
+    }[];
+  };
+  database: {
+    host: string;
+    pgVersion: string;
+    connections: MetricSeries;
+    tps: MetricSeries;
+    pgVectorQps: MetricSeries;
+    dbSizeGb: number;
+    walSizeGb: number;
+    cacheHitRatio: number;
+    slowQueriesTop5: {
+      query: string; avgMs: number; calls: number; callsPerMin: number;
+    }[];
+  };
+  redis: {
+    host: string;
+    version: string;
+    hitRate: MetricSeries;
+    memUsageGb: MetricSeries;
+    memTotalGb: number;
+    connections: number;
+    opsPerSec: number;
+    keysTotal: number;
+    evictedKeys24h: number;
+    expiredKeys24h: number;
+  };
+  alerts: MonitorAlert[];
+}
+
+export interface ConnectorSyncRate {
+  code: string;
+  name: string;
+  sourceType: string;
+  host: string;
+  eventsPerHour: number;
+  last24hEvents: number;
+  last7dEvents: number;
+  status: 'active' | 'paused' | 'error';
+  lagSec: number;
+  series: TimeSeriesPoint[];
 }

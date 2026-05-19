@@ -35,15 +35,23 @@ import ReportDetail from '@/pages/ReportDetail';
 import RunNew from '@/pages/RunNew';
 
 import ConnectorList from '@/pages/admin/ConnectorList';
+import ConnectorDetail from '@/pages/admin/ConnectorDetail';
+import ConnectorEditor from '@/pages/admin/ConnectorEditor';
 import MappingList from '@/pages/admin/MappingList';
+import MappingDetail from '@/pages/admin/MappingDetail';
 import MappingEditor from '@/pages/admin/MappingEditor';
 import DictionaryList from '@/pages/admin/DictionaryList';
 import DataQuality from '@/pages/admin/DataQuality';
 import DataImport from '@/pages/admin/DataImport';
 import AuditLog from '@/pages/admin/AuditLog';
 import AgentExecutions from '@/pages/admin/AgentExecutions';
+import AgentExecutionDetail from '@/pages/admin/AgentExecutionDetail';
 import Users from '@/pages/admin/Users';
+import UserDetail from '@/pages/admin/UserDetail';
+import UserEditor from '@/pages/admin/UserEditor';
 import Roles from '@/pages/admin/Roles';
+import RoleDetail from '@/pages/admin/RoleDetail';
+import RoleEditor from '@/pages/admin/RoleEditor';
 import Departments from '@/pages/admin/Departments';
 import Settings from '@/pages/admin/Settings';
 import Monitoring from '@/pages/admin/Monitoring';
@@ -103,17 +111,29 @@ const router = createBrowserRouter([
       { path: '/discharge-education',     element: <DischargeEducation /> },
 
       // 管理后台
-      { path: '/admin/connectors',       element: <ConnectorList /> },
-      { path: '/admin/mappings',         element: <MappingList /> },
-      { path: '/admin/mappings/:id',     element: <MappingEditor /> },
-      { path: '/admin/dictionaries',     element: <DictionaryList /> },
+      { path: '/admin/connectors',          element: <ConnectorList /> },
+      { path: '/admin/connectors/new',      element: <ConnectorEditor /> },
+      { path: '/admin/connectors/:id',      element: <ConnectorDetail /> },
+      { path: '/admin/connectors/:id/edit', element: <ConnectorEditor /> },
+      { path: '/admin/mappings',            element: <MappingList /> },
+      { path: '/admin/mappings/new',        element: <MappingEditor /> },
+      { path: '/admin/mappings/:id',        element: <MappingDetail /> },
+      { path: '/admin/mappings/:id/edit',   element: <MappingEditor /> },
+      { path: '/admin/dictionaries',        element: <DictionaryList /> },
       { path: '/admin/data-quality',     element: <DataQuality /> },
       { path: '/admin/data-import',      element: <DataImport /> },
       { path: '/admin/users',            element: <Users /> },
+      { path: '/admin/users/new',        element: <UserEditor /> },
+      { path: '/admin/users/:id',        element: <UserDetail /> },
+      { path: '/admin/users/:id/edit',   element: <UserEditor /> },
       { path: '/admin/roles',            element: <Roles /> },
+      { path: '/admin/roles/new',        element: <RoleEditor /> },
+      { path: '/admin/roles/:id',        element: <RoleDetail /> },
+      { path: '/admin/roles/:id/edit',   element: <RoleEditor /> },
       { path: '/admin/depts',            element: <Departments /> },
       { path: '/admin/audit-logs',       element: <AuditLog /> },
-      { path: '/admin/agent-executions', element: <AgentExecutions /> },
+      { path: '/admin/agent-executions',     element: <AgentExecutions /> },
+      { path: '/admin/agent-executions/:id', element: <AgentExecutionDetail /> },
       { path: '/admin/settings',         element: <Settings /> },
       { path: '/admin/monitoring',       element: <Monitoring /> },
 
