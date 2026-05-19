@@ -316,16 +316,8 @@ export default function Dashboard() {
             <div style={{ padding: 60, textAlign: 'center', color: '#a1a1aa' }}>选择任务查看详情</div>
           ) : (
             <>
-              {/* 单据标题条 - 跟随 chromeHidden 收起 */}
-              <div style={{
-                padding: chromeHidden ? '0 16px' : '12px 16px',
-                height: chromeHidden ? 0 : undefined,
-                overflow: 'hidden',
-                flexShrink: 0,
-                background: 'transparent',
-                display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8,
-                transition: 'height 220ms, padding 220ms',
-              }}>
+              {/* 单据标题条 已删除（顶部仅保留全局 AppHeader） */}
+              <div style={{ display: 'none' }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                   <span style={{ fontSize: 14, fontWeight: 600, color: '#09090b', letterSpacing: '-0.005em' }}>
                     住院医嘱审查单
@@ -732,11 +724,12 @@ function SectionNav({ scrollRef, activeId }: { scrollRef: React.RefObject<HTMLDi
       width: 78,
       maxHeight: 'calc(100% - 28px)',
       padding: '6px 0', overflowY: 'auto',
-      background: 'rgba(255,255,255,0.85)',
-      backdropFilter: 'saturate(180%) blur(8px)',
-      WebkitBackdropFilter: 'saturate(180%) blur(8px)',
+      background: 'rgba(255,255,255,0.45)',
+      backdropFilter: 'saturate(180%) blur(14px)',
+      WebkitBackdropFilter: 'saturate(180%) blur(14px)',
       borderRadius: 12,
-      boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 8px 24px -12px rgba(15,23,42,0.15)',
+      border: '1px solid rgba(255,255,255,0.5)',
+      boxShadow: '0 1px 2px rgba(15,23,42,0.04), 0 8px 24px -12px rgba(15,23,42,0.10)',
       pointerEvents: 'auto',
       zIndex: 5,
     }}>
