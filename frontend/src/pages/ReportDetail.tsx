@@ -1,301 +1,736 @@
-import { Space, Button, Table, Avatar, Tag } from 'antd';
+import { Space, Button, Dropdown, message } from 'antd';
 import {
   ArrowLeftOutlined, PrinterOutlined, DownloadOutlined, ShareAltOutlined,
-  EditOutlined,
+  MoreOutlined, EditOutlined, CheckOutlined, CloseOutlined, SendOutlined,
+  InboxOutlined, FileTextOutlined, BookOutlined,
+  DatabaseOutlined, RobotOutlined, EyeOutlined,
 } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
-import { reports } from '@/mock';
-import { Surface, StatusPill, RiskBadge, KeyValue, Section, HR } from '@/components/ui';
+import { reports, currentHospital } from '@/mock';
+import { Surface, StatusPill } from '@/components/ui';
+import type { ReportItem, ReportSectionContent, ReportAuditEvent } from '@/types';
 
-const moduleScores = [
-  { module: '用药安全性', score: 85, status: '良好', tone: 'success' as const, risks: 1, suggestions: 2 },
-  { module: '治疗有效性', score: 92, status: '优秀', tone: 'success' as const, risks: 0, suggestions: 1 },
-  { module: '经济性',     score: 78, status: '一般', tone: 'warning' as const, risks: 0, suggestions: 3 },
-  { module: '依从性',     score: 80, status: '良好', tone: 'success' as const, risks: 1, suggestions: 1 },
-  { module: '相互作用',   score: 65, status: '关注', tone: 'warning' as const, risks: 2, suggestions: 4 },
-];
+// ---------- type / status conf ----------
 
-const findings = [
-  {
-    severity: 'high' as const,
-    title: '万古霉素剂量过高',
-    body: '患者 eGFR 28 ml/min (CKD4)，当前医嘱万古霉素 1g q12h iv 剂量偏高。',
-    evidence: { source: '《抗微生物指南》2024 版', page: 142, quote: '严重肾功能不全患者需调整剂量为 q24h 给药' },
-    suggestion: '调整为 1g q24h iv，第 3 剂前测谷浓度（目标 15-20 μg/mL）',
-  },
-  {
-    severity: 'medium' as const,
-    title: '阿托伐他汀 + 红霉素相互作用',
-    body: 'CYP3A4 抑制相互作用，可能增加他汀类血药浓度致横纹肌溶解风险。',
-    evidence: { source: '《临床药物相互作用手册》', quote: '强效 CYP3A4 抑制剂与他汀类联用应慎重' },
-    suggestion: '替换为克拉霉素或减量阿托伐他汀至 10mg qn',
-  },
-];
+const typeConf: Record<ReportItem['type'], { label: string; tone: any }> = {
+  prescription_review_summary: { label: '审方汇总', tone: 'info'    },
+  drug_evaluation:             { label: '药品评价', tone: 'accent'  },
+  adr_signal:                  { label: 'ADR 信号', tone: 'danger'  },
+  chronic_disease_followup:    { label: '慢病随访', tone: 'info'    },
+  mtm_plan:                    { label: 'MTM',     tone: 'success' },
+  discharge_education:         { label: '出院教育', tone: 'neutral' },
+  special_review:              { label: '专项点评', tone: 'warning' },
+  pharmacy_consultation:       { label: '药学会诊', tone: 'accent'  },
+};
+
+const statusConf: Record<ReportItem['status'], { label: string; tone: any; color: string }> = {
+  draft:          { label: '草稿',   tone: 'neutral', color: '#71717a' },
+  pending_review: { label: '待审核', tone: 'warning', color: '#d97706' },
+  published:      { label: '已发布', tone: 'success', color: '#16a34a' },
+  archived:       { label: '已归档', tone: 'neutral', color: '#71717a' },
+};
+
+const refIconMap: Record<string, { icon: any; color: string }> = {
+  '指南':    { icon: BookOutlined,     color: '#2563eb' },
+  '文献':    { icon: FileTextOutlined, color: '#0369a1' },
+  'AI 模型': { icon: RobotOutlined,    color: '#7c3aed' },
+  '数据源':  { icon: DatabaseOutlined, color: '#16a34a' },
+};
+
+// ---------- helpers ----------
+
+function fmtDate(s?: string) {
+  if (!s) return '—';
+  return new Date(s).toLocaleString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
+function fmtDateCN(s?: string) {
+  if (!s) return '';
+  return new Date(s).toLocaleDateString('zh-CN', { year: 'numeric', month: 'long', day: 'numeric' });
+}
+
+function cnNum(n: number) {
+  return ['一','二','三','四','五','六','七','八','九','十','十一','十二'][n - 1] ?? String(n);
+}
+
+function escapeHtml(s: string) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+// ---------- main ----------
 
 export default function ReportDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const report = reports.find((r) => r.id === Number(id)) ?? reports[0];
 
+  const sections = report.sections ?? [];
+  const tc = typeConf[report.type];
+  const sc = statusConf[report.status];
+  const target = report.patientName ? `患者 ${report.patientName}` : report.cohortName ? `群组 ${report.cohortName}` : '—';
+
+  const handleDownload = () => {
+    const html = buildWordHtml(report);
+    const filename = `${report.reportNo}_${report.title}.doc`;
+    const blob = new Blob(['﻿' + html], { type: 'application/msword;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    a.click();
+    URL.revokeObjectURL(url);
+    message.success('已下载 .doc 文件');
+  };
+
+  const handlePrint = () => window.print();
+  const handleShare = () => {
+    const url = window.location.href;
+    if (navigator.clipboard) {
+      navigator.clipboard.writeText(url);
+      message.success('报告链接已复制到剪贴板');
+    } else {
+      message.info(url);
+    }
+  };
+
   return (
-    <div style={{ maxWidth: 980, margin: '0 auto' }}>
-      {/* 顶部工具栏 */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-        <Space size={12}>
-          <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/reports')}>返回报告中心</Button>
-          <StatusPill tone="success" dot>已发布</StatusPill>
-        </Space>
-        <Space>
-          <Button icon={<PrinterOutlined />}>打印</Button>
-          <Button icon={<DownloadOutlined />}>下载 PDF</Button>
-          <Button icon={<ShareAltOutlined />}>分享</Button>
-          <Button type="primary" icon={<EditOutlined />}>编辑</Button>
+    <div style={{
+      display: 'flex', flexDirection: 'column',
+      height: 'calc(100vh - 56px)', margin: '-24px',
+    }}>
+      {/* ============ Top Banner ============ */}
+      <div style={{
+        flexShrink: 0, height: 52,
+        background: '#ffffff', borderBottom: '1px solid rgba(9,9,11,0.08)',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        padding: '0 16px', gap: 16,
+      }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+          <Button type="text" size="small" icon={<ArrowLeftOutlined />} onClick={() => navigate('/reports')}>返回</Button>
+          <div style={{ width: 1, height: 18, background: 'rgba(9,9,11,0.08)' }} />
+          <FileTextOutlined style={{ fontSize: 14, color: '#71717a' }} />
+          <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#2563eb', fontWeight: 600 }}>
+            {report.reportNo}
+          </code>
+          <div style={{ minWidth: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
+            <span style={{
+              fontSize: 13, fontWeight: 600, color: '#09090b',
+              overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 520,
+            }}>{report.title}</span>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11, color: '#71717a' }}>
+            <span style={{ fontFamily: "'JetBrains Mono'" }}>v{report.version.toFixed(1)}</span>
+            <span style={{ color: '#d4d4d8' }}>·</span>
+            <StatusPill tone={sc.tone} dot>{sc.label}</StatusPill>
+            <span style={{ color: '#d4d4d8' }}>·</span>
+            <StatusPill tone={tc.tone}>{tc.label}</StatusPill>
+            <span style={{ color: '#d4d4d8' }}>·</span>
+            <span>关联 {target}</span>
+          </div>
+        </div>
+        <Space size={6}>
+          <Button size="small" icon={<PrinterOutlined />} onClick={handlePrint}>打印</Button>
+          <Button size="small" icon={<DownloadOutlined />} onClick={handleDownload}>下载 .doc</Button>
+          <Button size="small" icon={<ShareAltOutlined />} onClick={handleShare}>分享</Button>
+          <Dropdown menu={{ items: [
+            { key: 'history', label: '查看版本历史' },
+            { key: 'audit',   label: '审计日志' },
+            { type: 'divider' },
+            { key: 'archive', label: '归档报告', disabled: report.status !== 'published' },
+          ] }}>
+            <Button size="small" icon={<MoreOutlined />} />
+          </Dropdown>
         </Space>
       </div>
 
-      {/* 报告主体 - 模拟 A4 */}
-      <Surface padding={48} style={{ minHeight: '75vh', boxShadow: '0 8px 32px rgba(15, 23, 42, 0.06)' }}>
-        {/* Header */}
-        <div style={{ textAlign: 'center', marginBottom: 8 }}>
-          <div style={{
-            fontSize: 11, fontWeight: 600, letterSpacing: '0.2em', textTransform: 'uppercase',
-            color: '#2563eb', marginBottom: 10,
-          }}>
-            药学评估报告
-          </div>
-          <h1 style={{
-            margin: 0, fontSize: 28, fontWeight: 600, letterSpacing: '-0.025em',
-            color: '#0f172a', lineHeight: 1.25,
-          }}>{report.title}</h1>
-          <div style={{ marginTop: 8, fontSize: 12, color: '#64748b' }}>
-            由智能体 <strong style={{ color: '#0f172a' }}>{report.agentName}</strong> 生成 ·{' '}
-            {new Date(report.createdAt).toLocaleString('zh-CN')}
-          </div>
-        </div>
-
-        <HR />
-
-        {/* §1 项目基本信息 */}
-        <div style={{ marginBottom: 28 }}>
-          <SectionHeading no="01" title="项目基本信息" />
-          <div style={{
-            background: '#fafaf9', padding: '20px 24px', borderRadius: 8,
-            border: '1px solid #e2e8f0', marginTop: 16,
-          }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 32px' }}>
-              <KeyValue label="报告编号" mono>RPT-{report.id}</KeyValue>
-              <KeyValue label="生成时间" mono>{new Date(report.createdAt).toLocaleString('zh-CN')}</KeyValue>
-              <KeyValue label="智能体">{report.agentName}</KeyValue>
-              <KeyValue label="版本" mono>v3.2</KeyValue>
-              {report.patientName && <KeyValue label="患者">{report.patientName}</KeyValue>}
-              {report.cohortName && <KeyValue label="群组">{report.cohortName}</KeyValue>}
-              <KeyValue label="创建人">{report.creatorName}</KeyValue>
-              <KeyValue label="科室">{report.deptName}</KeyValue>
-              <KeyValue label="发布状态">已发布</KeyValue>
-              <KeyValue label="发布时间" mono>{report.publishedAt ? new Date(report.publishedAt).toLocaleString('zh-CN') : '—'}</KeyValue>
-            </div>
-          </div>
-        </div>
-
-        {/* §2 总体评估 */}
-        <div style={{ marginBottom: 28 }}>
-          <SectionHeading no="02" title="总体评估" />
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16, marginTop: 16 }}>
-            <MetricBig label="综合得分" value="80" tone="info" sublabel="良好" />
-            <MetricBig label="风险项" value="4" tone="warning" sublabel="需关注" />
-            <MetricBig label="优化建议" value="11" tone="success" sublabel="已提供" />
-          </div>
-        </div>
-
-        {/* §3 模块评估 */}
-        <div style={{ marginBottom: 28 }}>
-          <SectionHeading no="03" title="模块评估" />
-          <Table
-            size="middle" pagination={false} dataSource={moduleScores} rowKey="module"
-            style={{ marginTop: 16, border: '1px solid #e2e8f0', borderRadius: 8, overflow: 'hidden' }}
-            columns={[
-              { title: '评估模块', dataIndex: 'module', render: (v) => <strong style={{ fontSize: 13 }}>{v}</strong> },
-              {
-                title: '得分', dataIndex: 'score', width: 220,
-                render: (v, r: any) => (
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                    <div style={{
-                      flex: 1, height: 6, background: '#f1f5f9', borderRadius: 3, position: 'relative', overflow: 'hidden',
-                    }}>
-                      <div style={{
-                        position: 'absolute', inset: 0, width: `${v}%`,
-                        background: r.tone === 'warning' ? '#f59e0b' : '#2563eb',
-                        transition: 'width 600ms cubic-bezier(0.2,0.8,0.2,1)',
-                      }} />
-                    </div>
-                    <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, fontWeight: 600, color: '#0f172a', minWidth: 40, textAlign: 'right' }}>{v}/100</span>
-                  </div>
-                ),
-              },
-              { title: '状态', dataIndex: 'status', width: 90, render: (v, r: any) => <StatusPill tone={r.tone}>{v}</StatusPill> },
-              { title: '风险', dataIndex: 'risks', width: 80, render: (v) => v > 0 ? <StatusPill tone="danger">{v}</StatusPill> : <span style={{ color: '#94a3b8' }}>—</span> },
-              { title: '建议', dataIndex: 'suggestions', width: 80, render: (v) => v > 0 ? <StatusPill tone="neutral">{v}</StatusPill> : <span style={{ color: '#94a3b8' }}>—</span> },
-            ]}
-          />
-        </div>
-
-        {/* §4 详细评估 - 关键发现 */}
-        <div style={{ marginBottom: 28 }}>
-          <SectionHeading no="04" title="关键发现" />
-          {findings.map((f, i) => (
-            <div key={i} style={{
-              marginTop: 16,
-              border: '1px solid #e2e8f0',
-              borderLeft: `3px solid ${f.severity === 'high' ? '#b91c1c' : '#b45309'}`,
-              borderRadius: 6, padding: '16px 20px', background: '#fff',
-            }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
-                <span style={{
-                  fontFamily: "'JetBrains Mono'", fontSize: 11, fontWeight: 600,
-                  color: '#94a3b8', letterSpacing: '0.05em',
-                }}>FINDING · {String(i + 1).padStart(2, '0')}</span>
-                <RiskBadge level={f.severity} />
-                <h4 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#0f172a' }}>{f.title}</h4>
-              </div>
-              <p style={{ margin: '0 0 12px', color: '#475569', fontSize: 13, lineHeight: 1.7 }}>{f.body}</p>
-              <div style={{
-                background: '#f8fafc', borderLeft: '2px solid #2563eb', padding: '10px 14px',
-                fontSize: 12, color: '#475569', marginBottom: 12, borderRadius: '0 4px 4px 0',
-              }}>
-                <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 4 }}>
-                  EVIDENCE
-                </div>
-                <strong style={{ color: '#0f172a' }}>{f.evidence.source}</strong>
-                {(f.evidence as any).page && <span style={{ fontFamily: "'JetBrains Mono'", color: '#64748b' }}> · p.{(f.evidence as any).page}</span>}
-                <div style={{ marginTop: 4, fontStyle: 'italic' }}>"{f.evidence.quote}"</div>
-              </div>
-              <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
-                <StatusPill tone="success">建议</StatusPill>
-                <span style={{ fontSize: 13, color: '#0f172a', lineHeight: 1.7 }}>{f.suggestion}</span>
-              </div>
-            </div>
-          ))}
-        </div>
-
-        {/* §5 优化建议汇总 */}
-        <div style={{ marginBottom: 28 }}>
-          <SectionHeading no="05" title="优化建议" />
-          <div style={{ marginTop: 16 }}>
-            {[
-              { cat: '安全性', items: ['立即调整万古霉素为 1g q24h iv', '替换红霉素为克拉霉素或减量阿托伐他汀'] },
-              { cat: '经济性', items: ['阿托伐他汀替换为基药通用名厂家产品（年节约 ¥600）', '提前出院教育减少住院日'] },
-              { cat: '依从性', items: ['出院教育采用图文形式', '第 7 天电话随访 + 第 30 天复诊提醒', '建议家属参与教育'] },
-            ].map((g) => (
-              <div key={g.cat} style={{ marginBottom: 18 }}>
-                <div style={{
-                  fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase',
-                  color: '#2563eb', marginBottom: 8,
-                }}>{g.cat}</div>
-                <ul style={{ margin: 0, paddingLeft: 0, listStyle: 'none' }}>
-                  {g.items.map((item, i) => (
-                    <li key={i} style={{
-                      display: 'flex', gap: 10, padding: '8px 0', borderBottom: '1px dashed #f1f5f9',
-                      fontSize: 13, color: '#0f172a', lineHeight: 1.6,
-                    }}>
-                      <span style={{
-                        fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#94a3b8',
-                        minWidth: 28, paddingTop: 2,
-                      }}>{String(i + 1).padStart(2, '0')}</span>
-                      <span>{item}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        {/* §6 结论 */}
-        <div style={{ marginBottom: 28 }}>
-          <SectionHeading no="06" title="结论" />
-          <div style={{
-            marginTop: 16, padding: '20px 24px', background: '#0f172a', color: '#cbd5e1',
-            borderRadius: 8, lineHeight: 1.75,
-          }}>
-            <div style={{
-              fontSize: 11, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase',
-              color: '#93c5fd', marginBottom: 8,
-            }}>
-              CONCLUSION
-            </div>
-            <p style={{ margin: 0, fontSize: 14 }}>
-              患者目前治疗方案 <strong style={{ color: '#fff' }}>基本合理</strong>，但需关注 2 处用药安全风险（万古霉素剂量、阿托伐他汀相互作用）。
-              建议立即调整万古霉素为 1g q24h iv 并启动 TDM 监测；考虑替换红霉素为克拉霉素。
-              出院后需重点随访患者肾功能恢复情况和抗血小板用药依从性。
-            </p>
-          </div>
-        </div>
-
-        <HR />
-
-        {/* 签字区 */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 32, marginTop: 28 }}>
-          {[
-            { role: '报告生成', name: report.creatorName },
-            { role: '审核药师', name: '王主任药师' },
-            { role: '签发日期', name: new Date(report.publishedAt ?? report.createdAt).toLocaleDateString('zh-CN') },
-          ].map((s) => (
-            <div key={s.role}>
-              <div style={{
-                fontSize: 10, fontWeight: 600, letterSpacing: '0.1em', textTransform: 'uppercase',
-                color: '#94a3b8', marginBottom: 8,
-              }}>{s.role}</div>
-              <div style={{ fontSize: 14, color: '#0f172a', fontWeight: 500, paddingBottom: 8, borderBottom: '1px solid #0f172a' }}>
-                {s.name}
-              </div>
-            </div>
-          ))}
-        </div>
-
+      {/* ============ Body: 双栏 ============ */}
+      <div style={{ flex: 1, display: 'flex', minHeight: 0 }}>
+        {/* 左主区 */}
         <div style={{
-          marginTop: 32, padding: '12px 16px', background: '#fafaf9', borderRadius: 6,
-          fontSize: 11, color: '#94a3b8', lineHeight: 1.7,
+          flex: 1, overflowY: 'auto', background: '#e5e7eb', padding: 24,
         }}>
-          本报告由 院内 AI 系统 - 智能体 <strong>{report.agentName}</strong> 自动生成，并经药师人工审核。报告内容仅供临床参考，最终诊疗决策由主治医师/药师负责。
-          报告编号 <code style={{ fontFamily: "'JetBrains Mono'", color: '#475569' }}>RPT-{report.id}</code>，可通过审计日志追溯生成过程。
+          {/* 封面 */}
+          <PaperPage pageNo={1} report={report}>
+            <CoverPage report={report} target={target} />
+          </PaperPage>
+
+          {/* 目录 */}
+          <PaperPage pageNo={2} report={report}>
+            <TocPage sections={sections} />
+          </PaperPage>
+
+          {/* 正文 */}
+          <PaperPage pageNo={3} report={report}>
+            <BodyPage sections={sections} report={report} />
+          </PaperPage>
+        </div>
+
+        {/* 右栏 */}
+        <div style={{
+          width: 320, flexShrink: 0,
+          background: '#fafaf9', borderLeft: '1px solid rgba(9,9,11,0.08)',
+          overflowY: 'auto', padding: 16,
+        }}>
+          <RightRail report={report} navigate={navigate} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// Right Rail
+// ============================================================
+
+function RightRail({ report, navigate }: { report: ReportItem; navigate: ReturnType<typeof useNavigate> }) {
+  const sc = statusConf[report.status];
+  const tc = typeConf[report.type];
+
+  return (
+    <Space direction="vertical" size={12} style={{ width: '100%' }}>
+      {/* —— 报告状态 —— */}
+      <Surface padding={14}>
+        <SubHead>报告状态</SubHead>
+        <div style={{
+          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+          padding: '12px 14px', borderRadius: 6,
+          background: sc.tone === 'success' ? '#f0fdf4' : sc.tone === 'warning' ? '#fffbeb' : '#fafaf9',
+          border: `1px solid ${sc.tone === 'success' ? 'rgba(22,163,74,0.18)' : sc.tone === 'warning' ? 'rgba(217,119,6,0.18)' : 'rgba(9,9,11,0.08)'}`,
+        }}>
+          <div>
+            <div style={{
+              fontSize: 17, fontWeight: 600, color: sc.color,
+              letterSpacing: '-0.01em',
+            }}>{sc.label}</div>
+            <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>
+              {report.status === 'published' && report.publishedAt && `于 ${fmtDate(report.publishedAt)} 发布`}
+              {report.status === 'pending_review' && '已提交，等待审核'}
+              {report.status === 'draft' && '尚未提交审核'}
+              {report.status === 'archived' && '已归档保存'}
+            </div>
+          </div>
+          <div style={{ textAlign: 'right' }}>
+            <div style={{ fontSize: 10, color: '#a1a1aa', letterSpacing: '0.06em', textTransform: 'uppercase' }}>v{report.version.toFixed(1)}</div>
+          </div>
+        </div>
+        <div style={{
+          marginTop: 10, display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8,
+        }}>
+          <MiniStat icon={<EyeOutlined />} label="阅读" value={report.viewCount ?? 0} />
+          <MiniStat icon={<DownloadOutlined />} label="下载" value={report.downloadCount ?? 0} />
         </div>
       </Surface>
-    </div>
+
+      {/* —— 审核流程时间轴 —— */}
+      <Surface padding={14}>
+        <SubHead>审核流程</SubHead>
+        <AuditTimeline events={report.audit ?? []} />
+      </Surface>
+
+      {/* —— 元信息 —— */}
+      <Surface padding={14}>
+        <SubHead>元信息</SubHead>
+        <MetaRow label="类型" value={<StatusPill tone={tc.tone}>{tc.label}</StatusPill>} />
+        <MetaRow label="来源智能体" value={<span style={{ color: '#09090b' }}>{report.agentName}</span>} />
+        <MetaRow label="关联" value={
+          report.patientName
+            ? <a onClick={() => navigate(`/patients/${report.patientId ?? ''}`)} style={{ color: '#2563eb' }}>患者 {report.patientName}</a>
+            : report.cohortName
+              ? <a onClick={() => navigate(`/cohorts/${report.cohortId ?? ''}`)} style={{ color: '#2563eb' }}>群组 {report.cohortName}</a>
+              : <span style={{ color: '#a1a1aa' }}>—</span>
+        } />
+        <MetaRow label="创建人" value={<span style={{ color: '#09090b' }}>{report.creatorName}</span>} />
+        <MetaRow label="创建科室" value={<span style={{ color: '#09090b' }}>{report.deptName}</span>} />
+        <MetaRow label="创建时间" value={<span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#3f3f46' }}>{fmtDate(report.createdAt)}</span>} />
+        {report.reviewerName && (
+          <MetaRow label="审核人" value={<span style={{ color: '#09090b' }}>{report.reviewerName}</span>} />
+        )}
+        {report.publishedBy && (
+          <MetaRow label="发布人" value={<span style={{ color: '#09090b' }}>{report.publishedBy}</span>} />
+        )}
+        <MetaRow label="报告编号" value={<code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb' }}>{report.reportNo}</code>} last />
+      </Surface>
+
+      {/* —— 引用证据 —— */}
+      {(report.references && report.references.length > 0) && (
+        <Surface padding={14}>
+          <SubHead>引用证据</SubHead>
+          <Space direction="vertical" size={6} style={{ width: '100%' }}>
+            {report.references.map((ref, i) => {
+              const iconCfg = refIconMap[ref.type] ?? { icon: FileTextOutlined, color: '#71717a' };
+              const Icon = iconCfg.icon;
+              return (
+                <div key={i} style={{
+                  display: 'flex', gap: 10, padding: '8px 10px',
+                  background: '#ffffff', borderRadius: 6,
+                  border: '1px solid rgba(9,9,11,0.04)',
+                }}>
+                  <div style={{
+                    width: 24, height: 24, borderRadius: 4,
+                    background: iconCfg.color + '14',
+                    color: iconCfg.color, flexShrink: 0,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  }}>
+                    <Icon style={{ fontSize: 12 }} />
+                  </div>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 2 }}>
+                      <StatusPill tone={ref.type === 'AI 模型' ? 'accent' : ref.type === '指南' ? 'info' : ref.type === '数据源' ? 'success' : 'neutral'}>
+                        {ref.type}
+                      </StatusPill>
+                    </div>
+                    <div style={{ fontSize: 12, color: '#09090b', fontWeight: 500, lineHeight: 1.4 }}>{ref.name}</div>
+                    {ref.detail && <div style={{ fontSize: 10, color: '#71717a', marginTop: 2, fontFamily: ref.detail.includes('-') ? "'JetBrains Mono'" : undefined }}>{ref.detail}</div>}
+                  </div>
+                </div>
+              );
+            })}
+          </Space>
+        </Surface>
+      )}
+
+      {/* —— 操作按钮组 —— */}
+      <Surface padding={14}>
+        <SubHead>操作</SubHead>
+        <ActionGroup report={report} />
+      </Surface>
+    </Space>
   );
 }
 
-function SectionHeading({ no, title }: { no: string; title: string }) {
-  return (
-    <div style={{ display: 'flex', alignItems: 'baseline', gap: 12 }}>
-      <span style={{
-        fontFamily: "'JetBrains Mono'", fontSize: 11, fontWeight: 600, color: '#2563eb',
-        letterSpacing: '0.1em',
-      }}>§ {no}</span>
-      <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: '#0f172a', letterSpacing: '-0.01em' }}>{title}</h3>
-      <div style={{ flex: 1, height: 1, background: '#e2e8f0', alignSelf: 'center', marginLeft: 6 }} />
-    </div>
-  );
-}
-
-function MetricBig({ label, value, tone, sublabel }: {
-  label: string; value: string; tone: 'success' | 'warning' | 'danger' | 'info';
-  sublabel: string;
-}) {
-  const colors = { success: '#15803d', warning: '#b45309', danger: '#b91c1c', info: '#0369a1' };
+function SubHead({ children }: { children: React.ReactNode }) {
   return (
     <div style={{
-      padding: '20px 24px', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8,
-      borderTop: `3px solid ${colors[tone]}`,
+      fontSize: 10, fontWeight: 600, letterSpacing: '0.08em',
+      textTransform: 'uppercase', color: '#71717a', marginBottom: 10,
+      display: 'flex', alignItems: 'center', gap: 6,
     }}>
-      <div style={{
-        fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase',
-        color: '#64748b', marginBottom: 12,
-      }}>{label}</div>
-      <div style={{
-        fontFamily: "'JetBrains Mono'", fontSize: 40, fontWeight: 600, lineHeight: 1,
-        letterSpacing: '-0.03em', color: colors[tone], fontVariantNumeric: 'tabular-nums',
-      }}>{value}</div>
-      <div style={{ marginTop: 10, fontSize: 12, color: '#64748b' }}>{sublabel}</div>
+      <span style={{ width: 2, height: 10, background: '#2563eb', borderRadius: 1 }} />
+      {children}
     </div>
   );
 }
+
+function MiniStat({ icon, label, value }: { icon: React.ReactNode; label: string; value: number }) {
+  return (
+    <div style={{
+      padding: '8px 10px', background: '#ffffff', borderRadius: 6,
+      border: '1px solid rgba(9,9,11,0.04)',
+    }}>
+      <div style={{ fontSize: 10, color: '#a1a1aa', display: 'flex', alignItems: 'center', gap: 4 }}>
+        {icon}
+        {label}
+      </div>
+      <div style={{
+        marginTop: 2, fontFamily: "'JetBrains Mono'",
+        fontSize: 16, fontWeight: 600, color: '#09090b',
+      }}>{value}</div>
+    </div>
+  );
+}
+
+function MetaRow({ label, value, last }: { label: string; value: React.ReactNode; last?: boolean }) {
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      padding: '6px 0', borderBottom: last ? 'none' : '1px solid rgba(9,9,11,0.04)',
+      fontSize: 12, gap: 8,
+    }}>
+      <span style={{ fontSize: 11, color: '#71717a', flexShrink: 0 }}>{label}</span>
+      <span style={{ textAlign: 'right', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{value}</span>
+    </div>
+  );
+}
+
+// ============================================================
+// Audit Timeline
+// ============================================================
+
+function AuditTimeline({ events }: { events: ReportAuditEvent[] }) {
+  if (events.length === 0) {
+    return <div style={{ fontSize: 12, color: '#a1a1aa', padding: '8px 0' }}>暂无审核记录</div>;
+  }
+
+  const actionColor: Record<ReportAuditEvent['action'], string> = {
+    '创建':     '#71717a',
+    '提交审核': '#2563eb',
+    '审核通过': '#2563eb',
+    '退回':     '#dc2626',
+    '发布':     '#16a34a',
+    '归档':     '#71717a',
+  };
+
+  return (
+    <div style={{ position: 'relative' }}>
+      {events.map((e, i) => {
+        const isLast = i === events.length - 1;
+        const color = actionColor[e.action];
+        return (
+          <div key={i} style={{ display: 'flex', gap: 10, position: 'relative' }}>
+            <div style={{ position: 'relative', width: 14, flexShrink: 0 }}>
+              <div style={{
+                width: 10, height: 10, borderRadius: '50%',
+                background: color, border: `2px solid ${color === '#71717a' ? '#fafaf9' : color + '22'}`,
+                marginTop: 4, position: 'relative', zIndex: 1,
+              }} />
+              {!isLast && (
+                <div style={{
+                  position: 'absolute', left: 4, top: 14, bottom: -8, width: 2,
+                  background: 'rgba(9,9,11,0.08)',
+                }} />
+              )}
+            </div>
+            <div style={{ flex: 1, paddingBottom: isLast ? 0 : 14, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6 }}>
+                <span style={{ fontSize: 12, fontWeight: 600, color: '#09090b' }}>{e.action}</span>
+                <span style={{ fontSize: 10, color: '#a1a1aa', fontFamily: "'JetBrains Mono'" }}>{fmtDate(e.at)}</span>
+              </div>
+              <div style={{ fontSize: 11, color: '#71717a', marginTop: 1 }}>{e.by}</div>
+              {e.comment && (
+                <div style={{
+                  marginTop: 4, padding: '6px 8px', background: '#ffffff',
+                  borderLeft: `2px solid ${color}`, borderRadius: '0 4px 4px 0',
+                  fontSize: 11, color: '#3f3f46', lineHeight: 1.55,
+                }}>{e.comment}</div>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+// ============================================================
+// Action Group
+// ============================================================
+
+function ActionGroup({ report }: { report: ReportItem }) {
+  const onAction = (action: string) => message.info(`${action}：演示中未接后端`);
+
+  if (report.status === 'draft') {
+    return (
+      <Space direction="vertical" size={6} style={{ width: '100%' }}>
+        <Button type="primary" icon={<EditOutlined />} block onClick={() => onAction('继续编辑')}>继续编辑</Button>
+        <Button icon={<SendOutlined />} block onClick={() => onAction('提交审核')}>提交审核</Button>
+        <Button danger icon={<CloseOutlined />} block onClick={() => onAction('删除草稿')}>删除草稿</Button>
+      </Space>
+    );
+  }
+  if (report.status === 'pending_review') {
+    return (
+      <Space direction="vertical" size={6} style={{ width: '100%' }}>
+        <Button type="primary" icon={<CheckOutlined />} block onClick={() => onAction('审核通过')}>审核通过</Button>
+        <Button icon={<CloseOutlined />} block onClick={() => onAction('退回修改')}>退回修改</Button>
+        <Button icon={<EditOutlined />} block onClick={() => onAction('编辑')}>编辑报告</Button>
+      </Space>
+    );
+  }
+  if (report.status === 'published') {
+    return (
+      <Space direction="vertical" size={6} style={{ width: '100%' }}>
+        <Button type="primary" icon={<SendOutlined />} block onClick={() => onAction('分发')}>推送相关人员</Button>
+        <Button icon={<EditOutlined />} block onClick={() => onAction('创建新版本')}>创建新版本</Button>
+        <Button icon={<InboxOutlined />} block onClick={() => onAction('归档')}>归档报告</Button>
+      </Space>
+    );
+  }
+  return (
+    <Space direction="vertical" size={6} style={{ width: '100%' }}>
+      <Button icon={<EditOutlined />} block onClick={() => onAction('恢复编辑')}>恢复编辑</Button>
+    </Space>
+  );
+}
+
+// ============================================================
+// Paper Page
+// ============================================================
+
+function PaperPage({ pageNo, report, children }: {
+  pageNo: number;
+  report: ReportItem;
+  children: React.ReactNode;
+}) {
+  return (
+    <div style={{
+      width: '100%', maxWidth: 720, margin: '0 auto 24px',
+      background: '#ffffff',
+      boxShadow: '0 2px 12px rgba(15, 23, 42, 0.12)',
+      padding: '56px 64px', minHeight: 920,
+      fontFamily: '"SimSun", "宋体", "Songti SC", "STSong", serif',
+      color: '#000000', fontSize: '12pt', lineHeight: 1.75,
+      position: 'relative', display: 'flex', flexDirection: 'column',
+    }}>
+      {/* 页眉 */}
+      <div style={{
+        paddingBottom: 6, marginBottom: 24, borderBottom: '1px solid #000000',
+        display: 'flex', justifyContent: 'space-between', fontSize: '9pt',
+      }}>
+        <span>{currentHospital.name}</span>
+        <span>报告编号　{report.reportNo}</span>
+      </div>
+      <div style={{ flex: 1 }}>{children}</div>
+      {/* 页脚 */}
+      <div style={{
+        marginTop: 28, paddingTop: 6, borderTop: '1px solid #000000',
+        display: 'flex', justifyContent: 'space-between', fontSize: '9pt',
+      }}>
+        <span>本报告由 AI 自动生成，经药师人工审核，仅供临床参考</span>
+        <span>— {pageNo} —</span>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// Cover Page
+// ============================================================
+
+function CoverPage({ report, target }: { report: ReportItem; target: string }) {
+  const tc = typeConf[report.type];
+  return (
+    <div style={{
+      display: 'flex', flexDirection: 'column',
+      height: '100%', justifyContent: 'space-between',
+    }}>
+      <div>
+        <h1 style={{
+          margin: '120px 0 0',
+          fontFamily: '"SimHei", "黑体", sans-serif',
+          fontSize: '22pt', fontWeight: 700,
+          textAlign: 'center', letterSpacing: '6px', lineHeight: 1.5,
+        }}>{report.title}</h1>
+        <div style={{
+          textAlign: 'center', fontSize: '13pt', marginTop: 16, color: '#000000',
+        }}>
+          （{tc.label}　·　{report.agentName}）
+        </div>
+
+        <table style={{
+          width: '70%', margin: '80px auto 0',
+          borderCollapse: 'collapse', fontSize: '12pt',
+        }}>
+          <tbody>
+            <tr>
+              <td style={tdLabel}>报告编号</td>
+              <td style={tdVal}>{report.reportNo}</td>
+              <td style={tdLabel}>版本</td>
+              <td style={tdVal}>v{report.version.toFixed(1)}</td>
+            </tr>
+            <tr>
+              <td style={tdLabel}>关联对象</td>
+              <td style={tdVal} colSpan={3}>{target}</td>
+            </tr>
+            <tr>
+              <td style={tdLabel}>来源智能体</td>
+              <td style={tdVal} colSpan={3}>{report.agentName}</td>
+            </tr>
+            <tr>
+              <td style={tdLabel}>创建人</td>
+              <td style={tdVal}>{report.creatorName}</td>
+              <td style={tdLabel}>创建科室</td>
+              <td style={tdVal}>{report.deptName}</td>
+            </tr>
+            <tr>
+              <td style={tdLabel}>创建日期</td>
+              <td style={tdVal} colSpan={3}>{fmtDateCN(report.createdAt)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style={{ textAlign: 'center', fontSize: '12pt' }}>
+        <div style={{ marginBottom: 6 }}>{currentHospital.name}</div>
+        <div>{fmtDateCN(report.publishedAt ?? report.createdAt)}</div>
+      </div>
+    </div>
+  );
+}
+
+// ============================================================
+// TOC Page
+// ============================================================
+
+function TocPage({ sections }: { sections: ReportSectionContent[] }) {
+  return (
+    <>
+      <h2 style={{
+        margin: '0 0 32px',
+        fontFamily: '"SimHei", "黑体", sans-serif',
+        fontSize: '20pt', fontWeight: 700,
+        textAlign: 'center', letterSpacing: '12px',
+      }}>目　　录</h2>
+      {sections.length === 0 ? (
+        <div style={{ textAlign: 'center', color: '#999' }}>（暂无正文章节）</div>
+      ) : sections.map((s, i) => (
+        <div key={i} style={{
+          display: 'flex', alignItems: 'baseline',
+          padding: '6px 0', fontSize: '13pt',
+        }}>
+          <span>{cnNum(i + 1)}、{s.title}</span>
+          <span style={{
+            flex: 1, margin: '0 6px',
+            borderBottom: '1px dotted #000000',
+            transform: 'translateY(-3px)',
+          }} />
+          <span style={{ fontFamily: "'JetBrains Mono'" }}>{i + 3}</span>
+        </div>
+      ))}
+    </>
+  );
+}
+
+// ============================================================
+// Body Page
+// ============================================================
+
+function BodyPage({ sections, report }: { sections: ReportSectionContent[]; report: ReportItem }) {
+  return (
+    <>
+      {sections.length === 0 ? (
+        <div style={{ textAlign: 'center', color: '#999', padding: '120px 0' }}>（暂无正文内容）</div>
+      ) : sections.map((s, i) => (
+        <div key={i} style={{ marginBottom: 20 }}>
+          <h2 style={{
+            margin: '0 0 10px',
+            fontFamily: '"SimHei", "黑体", sans-serif',
+            fontSize: '14pt', fontWeight: 700, color: '#000000',
+          }}>{cnNum(i + 1)}、{s.title}</h2>
+          {s.paragraphs.map((p, j) => (
+            p.type === 'list' ? (
+              <ol key={j} style={{ margin: '6px 0', paddingLeft: '2em' }}>
+                {p.items.map((item, k) => (
+                  <li key={k} style={{ marginBottom: 4 }}>{item}</li>
+                ))}
+              </ol>
+            ) : (
+              <p key={j} style={pStyle}>{p.text}</p>
+            )
+          ))}
+        </div>
+      ))}
+      <div style={{ marginTop: 60, textAlign: 'right', fontSize: '12pt' }}>
+        <div>{currentHospital.name}</div>
+        <div style={{ marginTop: 6 }}>{fmtDateCN(report.publishedAt ?? report.createdAt)}</div>
+      </div>
+    </>
+  );
+}
+
+const pStyle: React.CSSProperties = {
+  margin: '6px 0',
+  textIndent: '2em',
+  textAlign: 'justify',
+};
+const tdLabel: React.CSSProperties = {
+  border: '1px solid #000000',
+  padding: '6px 10px',
+  background: '#f4f4f5',
+  width: '20%',
+  fontWeight: 700,
+};
+const tdVal: React.CSSProperties = {
+  border: '1px solid #000000',
+  padding: '6px 10px',
+};
+
+// ============================================================
+// Word HTML 生成
+// ============================================================
+
+function buildWordHtml(report: ReportItem): string {
+  const sections = report.sections ?? [];
+  const dateCN = fmtDateCN(report.publishedAt ?? report.createdAt);
+  const target = report.patientName ? `患者 ${report.patientName}` : report.cohortName ? `群组 ${report.cohortName}` : '—';
+  const tc = typeConf[report.type];
+
+  const tocItems = sections.map((s, i) => `
+    <p class="toc-item">
+      <span>${cnNum(i + 1)}、${escapeHtml(s.title)}</span>
+      <span class="toc-leader"></span>
+      <span>${i + 3}</span>
+    </p>`).join('');
+
+  const body = sections.map((s, i) => {
+    const ps = s.paragraphs.map((p) => {
+      if (p.type === 'list') {
+        return '<ol>' + p.items.map((it) => `<li>${escapeHtml(it)}</li>`).join('') + '</ol>';
+      }
+      return `<p>${escapeHtml(p.text)}</p>`;
+    }).join('');
+    return `<h2 class="MsoHeading1">${cnNum(i + 1)}、${escapeHtml(s.title)}</h2>${ps}`;
+  }).join('');
+
+  const pageBreak = `<br clear=all style='mso-special-character:line-break;page-break-before:always' />`;
+
+  return `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+<meta charset="UTF-8">
+<title>${escapeHtml(report.title)}</title>
+<style>
+  @page { size: A4; margin: 2.54cm 2cm; }
+  body { font-family: "SimSun", "宋体", serif; font-size: 12pt; line-height: 1.75; color: #000; }
+  h1 { font-family: "SimHei", "黑体", sans-serif; font-size: 22pt; font-weight: bold; text-align: center; letter-spacing: 6pt; margin: 0 0 16pt; }
+  h2.MsoHeading1 { font-family: "SimHei", "黑体", sans-serif; font-size: 14pt; font-weight: bold; margin: 18pt 0 10pt; }
+  p  { margin: 6pt 0; text-indent: 2em; text-align: justify; }
+  ol { margin: 6pt 0 6pt 2em; }
+  li { margin-bottom: 4pt; }
+  table { width: 70%; border-collapse: collapse; margin: 80pt auto 0; }
+  td { border: 1px solid #000; padding: 6pt 10pt; font-size: 12pt; }
+  .tdLabel { background: #f4f4f5; width: 22%; font-weight: bold; }
+  .subtitle { text-align: center; font-size: 13pt; margin: 0 0 18pt; }
+  .toc-title { font-family: "SimHei", sans-serif; font-size: 20pt; font-weight: bold; text-align: center; letter-spacing: 12pt; margin: 0 0 32pt; }
+  .toc-item { display: flex; text-indent: 0; margin: 6pt 0; font-size: 13pt; }
+  .toc-leader { flex: 1; border-bottom: 1px dotted #000; margin: 0 6pt; transform: translateY(-3pt); }
+  .sign { margin-top: 30pt; text-align: right; }
+  .cover-title { margin-top: 120pt; }
+  .cover-sign  { text-align: center; font-size: 12pt; }
+</style>
+</head>
+<body>
+
+<!-- 第 1 页：封面 -->
+<h1 class="cover-title">${escapeHtml(report.title)}</h1>
+<p class="subtitle">（${escapeHtml(tc.label)} · ${escapeHtml(report.agentName)}）</p>
+<table>
+  <tr>
+    <td class="tdLabel">报告编号</td><td>${escapeHtml(report.reportNo)}</td>
+    <td class="tdLabel">版本</td><td>v${report.version.toFixed(1)}</td>
+  </tr>
+  <tr>
+    <td class="tdLabel">关联对象</td><td colspan="3">${escapeHtml(target)}</td>
+  </tr>
+  <tr>
+    <td class="tdLabel">来源智能体</td><td colspan="3">${escapeHtml(report.agentName)}</td>
+  </tr>
+  <tr>
+    <td class="tdLabel">创建人</td><td>${escapeHtml(report.creatorName)}</td>
+    <td class="tdLabel">创建科室</td><td>${escapeHtml(report.deptName)}</td>
+  </tr>
+  <tr>
+    <td class="tdLabel">创建日期</td><td colspan="3">${escapeHtml(fmtDateCN(report.createdAt))}</td>
+  </tr>
+</table>
+<p class="cover-sign" style="margin-top:200pt;">${escapeHtml(currentHospital.name)}</p>
+<p class="cover-sign" style="margin-top:6pt;">${escapeHtml(dateCN)}</p>
+
+${pageBreak}
+
+<!-- 第 2 页：目录 -->
+<p class="toc-title">目　　录</p>
+${tocItems}
+
+${pageBreak}
+
+<!-- 第 3 页：正文 -->
+${body}
+
+<p class="sign">${escapeHtml(currentHospital.name)}</p>
+<p class="sign">${escapeHtml(dateCN)}</p>
+
+</body>
+</html>`;
+}
+

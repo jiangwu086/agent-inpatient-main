@@ -1,5 +1,9 @@
-import { Space, Button, Select, Input, DatePicker, Table } from 'antd';
-import { ExportOutlined, FileTextOutlined, PlusOutlined, SearchOutlined, DownloadOutlined } from '@ant-design/icons';
+import { Space, Button, Select, Input, DatePicker, Table, Modal, message, Tooltip } from 'antd';
+import {
+  ExportOutlined, FileTextOutlined, PlusOutlined, SearchOutlined,
+  DownloadOutlined, EditOutlined, DeleteOutlined, EyeOutlined,
+  CheckOutlined, ShareAltOutlined, FileSearchOutlined,
+} from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { reports } from '@/mock';
@@ -9,15 +13,15 @@ import type { ReportItem } from '@/types';
 
 const { RangePicker } = DatePicker;
 
-const typeConf: Record<ReportItem['type'], { label: string; tone: any; color: string }> = {
-  prescription_review_summary: { label: '审方汇总', tone: 'info',    color: '#2563eb' },
-  drug_evaluation:             { label: '药品评价', tone: 'accent',  color: '#2563eb' },
-  adr_signal:                  { label: 'ADR 信号', tone: 'danger',  color: '#dc2626' },
-  chronic_disease_followup:    { label: '慢病随访', tone: 'info',    color: '#2563eb' },
-  mtm_plan:                    { label: 'MTM',     tone: 'success', color: '#16a34a' },
-  discharge_education:         { label: '出院教育', tone: 'neutral', color: '#71717a' },
-  special_review:              { label: '专项点评', tone: 'warning', color: '#d97706' },
-  pharmacy_consultation:       { label: '药学会诊', tone: 'accent',  color: '#2563eb' },
+const typeConf: Record<ReportItem['type'], { label: string; tone: any; color: string; desc: string }> = {
+  prescription_review_summary: { label: '审方汇总', tone: 'info',    color: '#2563eb', desc: '医嘱审方批次汇总报告' },
+  drug_evaluation:             { label: '药品评价', tone: 'accent',  color: '#2563eb', desc: '新药引进 / 药品综合评价' },
+  adr_signal:                  { label: 'ADR 信号', tone: 'danger',  color: '#dc2626', desc: '不良反应风险信号挖掘' },
+  chronic_disease_followup:    { label: '慢病随访', tone: 'info',    color: '#2563eb', desc: '慢病患者周期随访汇总' },
+  mtm_plan:                    { label: 'MTM',     tone: 'success', color: '#16a34a', desc: '药物治疗管理计划' },
+  discharge_education:         { label: '出院教育', tone: 'neutral', color: '#71717a', desc: '出院用药宣教材料' },
+  special_review:              { label: '专项点评', tone: 'warning', color: '#d97706', desc: '抗菌药 / 麻精药专项点评' },
+  pharmacy_consultation:       { label: '药学会诊', tone: 'accent',  color: '#2563eb', desc: '单患者多学科药学会诊' },
 };
 
 const statusConf: Record<ReportItem['status'], { label: string; tone: any }> = {
@@ -31,78 +35,215 @@ function fmt(s: string) {
   return new Date(s).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
-function ReportCard({ r, navigate }: { r: ReportItem; navigate: any }) {
+// ----- Action Buttons -----
+
+function ActionButtons({
+  r, navigate, size = 'small', onAction,
+}: {
+  r: ReportItem;
+  navigate: ReturnType<typeof useNavigate>;
+  size?: 'small' | 'middle';
+  onAction: (msg: string) => void;
+}) {
+  const open = (e: React.MouseEvent) => { e.stopPropagation(); navigate(`/reports/${r.id}`); };
+  const stop = (fn: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); fn(); };
+
+  if (r.status === 'draft') {
+    return (
+      <Space size={4}>
+        <Button size={size} type="primary" ghost icon={<EditOutlined />} onClick={stop(() => onAction('继续编辑'))}>继续编辑</Button>
+        <Tooltip title="删除"><Button size={size} danger ghost icon={<DeleteOutlined />} onClick={stop(() => onAction('删除草稿'))} /></Tooltip>
+      </Space>
+    );
+  }
+  if (r.status === 'pending_review') {
+    return (
+      <Space size={4}>
+        <Button size={size} type="primary" ghost icon={<CheckOutlined />} onClick={open}>审核</Button>
+        <Button size={size} icon={<EyeOutlined />} onClick={open}>查看</Button>
+      </Space>
+    );
+  }
+  if (r.status === 'published') {
+    return (
+      <Space size={4}>
+        <Button size={size} type="primary" ghost icon={<EyeOutlined />} onClick={open}>查看</Button>
+        <Tooltip title="下载 .doc"><Button size={size} icon={<DownloadOutlined />} onClick={stop(() => onAction('下载 .doc'))} /></Tooltip>
+        <Tooltip title="分享"><Button size={size} icon={<ShareAltOutlined />} onClick={stop(() => onAction('分享'))} /></Tooltip>
+      </Space>
+    );
+  }
+  return (
+    <Space size={4}>
+      <Button size={size} icon={<EyeOutlined />} onClick={open}>查看</Button>
+    </Space>
+  );
+}
+
+// ----- Card -----
+
+function ReportCard({ r, navigate, onAction }: {
+  r: ReportItem;
+  navigate: ReturnType<typeof useNavigate>;
+  onAction: (msg: string) => void;
+}) {
   const tc = typeConf[r.type];
+  const sc = statusConf[r.status];
   return (
     <Surface hoverable onClick={() => navigate(`/reports/${r.id}`)} padding={14}>
-      <div style={{ display: 'flex', gap: 12, marginBottom: 10 }}>
+      {/* Top: 类型徽章 + 状态徽章 + 编号 */}
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 8, gap: 8,
+      }}>
+        <Space size={4}>
+          <StatusPill tone={tc.tone}>{tc.label}</StatusPill>
+          <StatusPill tone={sc.tone} dot>{sc.label}</StatusPill>
+        </Space>
+        <code style={{
+          fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb', fontWeight: 600,
+        }}>{r.reportNo}</code>
+      </div>
+
+      {/* 主标题 */}
+      <div style={{ display: 'flex', gap: 10, marginBottom: 8 }}>
         <div style={{
-          width: 36, height: 36, borderRadius: 6,
+          width: 32, height: 32, borderRadius: 6,
           background: '#fafaf9', color: tc.color,
           border: '1px solid rgba(9,9,11,0.06)',
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           flexShrink: 0,
         }}>
-          <FileTextOutlined style={{ fontSize: 15 }} />
+          <FileTextOutlined style={{ fontSize: 14 }} />
         </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
-            <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>RPT-{r.id}</code>
-          </div>
-          <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#09090b', letterSpacing: '-0.01em', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-            {r.title}
-          </h3>
-        </div>
+        <h3 style={{
+          margin: 0, fontSize: 14, fontWeight: 600, color: '#09090b',
+          letterSpacing: '-0.01em', lineHeight: 1.4,
+          display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+          flex: 1, minWidth: 0,
+        }}>
+          {r.title}
+        </h3>
       </div>
 
-      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 10 }}>
-        <StatusPill tone={tc.tone}>{tc.label}</StatusPill>
-        <StatusPill tone={statusConf[r.status].tone} dot>{statusConf[r.status].label}</StatusPill>
-        <StatusPill tone="neutral">{r.agentName}</StatusPill>
-      </div>
-
+      {/* 摘要 2 行 */}
       {r.summary && (
         <p style={{
-          margin: '0 0 12px', fontSize: 12, color: '#3f3f46', lineHeight: 1.6,
-          display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden',
+          margin: '0 0 10px', fontSize: 12, color: '#52525b', lineHeight: 1.55,
+          display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden',
         }}>{r.summary}</p>
       )}
 
+      {/* 中间 mini 元信息卡 */}
       <div style={{
-        padding: 10, background: '#fafaf9', borderRadius: 6, marginBottom: 12,
-        display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#71717a',
+        padding: 10, background: '#fafaf9', borderRadius: 6, marginBottom: 10,
+        display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px 12px',
       }}>
-        {r.patientName && (
-          <div>
-            <div style={{ fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#a1a1aa', marginBottom: 2 }}>患者</div>
-            <div style={{ color: '#09090b', fontWeight: 500 }}>{r.patientName}</div>
-          </div>
-        )}
-        {r.cohortName && (
-          <div>
-            <div style={{ fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#a1a1aa', marginBottom: 2 }}>群组</div>
-            <div style={{ color: '#09090b', fontWeight: 500 }}>{r.cohortName}</div>
-          </div>
-        )}
-        <div>
-          <div style={{ fontSize: 10, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#a1a1aa', marginBottom: 2 }}>创建</div>
-          <div style={{ color: '#09090b', fontWeight: 500 }}>{r.creatorName}</div>
-        </div>
+        <MiniMeta label="关联" value={r.patientName ?? r.cohortName ?? '—'} />
+        <MiniMeta label="智能体" value={r.agentName} />
+        <MiniMeta label="创建人" value={`${r.creatorName} · ${r.deptName}`} />
+        <MiniMeta label="时间" value={fmt(r.publishedAt ?? r.createdAt)} mono />
       </div>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid rgba(9,9,11,0.04)' }}>
-        <Space size={8} style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>
-          <span>{r.deptName}</span>
-          <span style={{ color: '#d4d4d8' }}>·</span>
-          <span>{fmt(r.publishedAt ?? r.createdAt)}</span>
+      {/* 底部：版本号 / 阅读量 / 操作按钮 */}
+      <div style={{
+        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+        paddingTop: 10, borderTop: '1px solid rgba(9,9,11,0.04)', gap: 8,
+      }}>
+        <Space size={8} style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>
+          <span>v{r.version.toFixed(1)}</span>
+          {r.viewCount !== undefined && (
+            <>
+              <span style={{ color: '#e4e4e7' }}>·</span>
+              <Tooltip title="阅读次数"><span><EyeOutlined style={{ marginRight: 3 }} />{r.viewCount}</span></Tooltip>
+            </>
+          )}
+          {r.downloadCount !== undefined && r.downloadCount > 0 && (
+            <>
+              <span style={{ color: '#e4e4e7' }}>·</span>
+              <Tooltip title="下载次数"><span><DownloadOutlined style={{ marginRight: 3 }} />{r.downloadCount}</span></Tooltip>
+            </>
+          )}
         </Space>
-        <Space size={4}>
-          <Button type="text" size="small" icon={<DownloadOutlined />} title="下载 PDF" />
-        </Space>
+        <ActionButtons r={r} navigate={navigate} onAction={onAction} />
       </div>
     </Surface>
   );
 }
+
+function MiniMeta({ label, value, mono }: { label: string; value: string; mono?: boolean }) {
+  return (
+    <div style={{ minWidth: 0 }}>
+      <div style={{
+        fontSize: 10, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#a1a1aa',
+      }}>{label}</div>
+      <div style={{
+        fontSize: 11, color: '#09090b', fontWeight: 500, marginTop: 1,
+        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap',
+        ...(mono ? { fontFamily: "'JetBrains Mono'", fontVariantNumeric: 'tabular-nums' } : {}),
+      }}>{value}</div>
+    </div>
+  );
+}
+
+// ----- 新建报告 Modal -----
+
+function NewReportModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const navigate = useNavigate();
+  const entries = Object.entries(typeConf) as [ReportItem['type'], typeof typeConf[ReportItem['type']]][];
+
+  return (
+    <Modal
+      open={open} onCancel={onClose} footer={null}
+      title="新建报告 · 选择模板"
+      width={720}
+    >
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 10, marginTop: 8 }}>
+        {entries.map(([key, cfg]) => (
+          <div
+            key={key}
+            onClick={() => {
+              message.info(`已选择模板：${cfg.label}（/reports/new?type=${key} 路由暂未实现）`);
+              onClose();
+              navigate(`/reports/new?type=${key}`);
+            }}
+            style={{
+              padding: 12, borderRadius: 8, cursor: 'pointer',
+              background: '#fafaf9', border: '1px solid rgba(9,9,11,0.06)',
+              transition: 'all 120ms',
+              display: 'flex', gap: 12, alignItems: 'flex-start',
+            }}
+            onMouseEnter={(e) => {
+              e.currentTarget.style.borderColor = cfg.color;
+              e.currentTarget.style.background = '#ffffff';
+            }}
+            onMouseLeave={(e) => {
+              e.currentTarget.style.borderColor = 'rgba(9,9,11,0.06)';
+              e.currentTarget.style.background = '#fafaf9';
+            }}
+          >
+            <div style={{
+              width: 32, height: 32, borderRadius: 6, flexShrink: 0,
+              background: cfg.color + '14', color: cfg.color,
+              display: 'flex', alignItems: 'center', justifyContent: 'center',
+            }}>
+              <FileTextOutlined style={{ fontSize: 14 }} />
+            </div>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
+                <span style={{ fontSize: 13, fontWeight: 600, color: '#09090b' }}>{cfg.label}</span>
+                <StatusPill tone={cfg.tone}>{cfg.label}</StatusPill>
+              </div>
+              <div style={{ fontSize: 11, color: '#71717a', lineHeight: 1.5 }}>{cfg.desc}</div>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
+// ----- Main -----
 
 export default function ReportList() {
   const navigate = useNavigate();
@@ -110,6 +251,9 @@ export default function ReportList() {
   const [status, setStatus] = useState<string[]>([]);
   const [types, setTypes] = useState<string[]>([]);
   const [search, setSearch] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+
+  const onAction = (msg: string) => message.info(`${msg}：演示中未接后端`);
 
   const filtered = reports.filter((r) => {
     if (status.length > 0 && !status.includes(r.status)) return false;
@@ -118,7 +262,8 @@ export default function ReportList() {
       const s = search.toLowerCase();
       if (!r.title.toLowerCase().includes(s)
         && !(r.patientName ?? '').toLowerCase().includes(s)
-        && !(r.cohortName ?? '').toLowerCase().includes(s)) return false;
+        && !(r.cohortName ?? '').toLowerCase().includes(s)
+        && !r.reportNo.toLowerCase().includes(s)) return false;
     }
     return true;
   });
@@ -127,7 +272,7 @@ export default function ReportList() {
 
   return (
     <div>
-      {/* Toolbar - 一行：筛选 + 搜索 + 视图 + 操作按钮 */}
+      {/* Toolbar */}
       <div style={{
         display: 'flex', justifyContent: 'space-between', alignItems: 'center',
         marginBottom: 10, gap: 12, flexWrap: 'wrap',
@@ -151,14 +296,19 @@ export default function ReportList() {
           <RangePicker placeholder={['开始', '结束']} />
         </Space>
         <Space size={8}>
-          <Input prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 12 }} />} placeholder="搜索标题 / 患者 / 群组" value={search} onChange={(e) => setSearch(e.target.value)} style={{ width: 240 }} allowClear />
+          <Input
+            prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 12 }} />}
+            placeholder="搜索 编号 / 标题 / 患者 / 群组"
+            value={search} onChange={(e) => setSearch(e.target.value)}
+            style={{ width: 260 }} allowClear
+          />
           <ViewToggle value={view} onChange={setView} />
           <Button icon={<ExportOutlined />}>批量导出</Button>
-          <Button type="primary" icon={<PlusOutlined />}>新建报告</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>新建报告</Button>
         </Space>
       </div>
 
-      {/* 表格左上角统计行 */}
+      {/* 统计行 */}
       <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
         共 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{reports.length}</strong> 份
         <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
@@ -173,28 +323,88 @@ export default function ReportList() {
 
       {view === 'cards' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-          {filtered.map((r) => <ReportCard key={r.id} r={r} navigate={navigate} />)}
+          {filtered.map((r) => <ReportCard key={r.id} r={r} navigate={navigate} onAction={onAction} />)}
         </div>
       )}
 
       {view === 'list' && (
         <Surface padding={0}>
-          <Table dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+          <Table
+            dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
             onRow={(r) => ({ onClick: () => navigate(`/reports/${r.id}`), style: { cursor: 'pointer' } })}
             columns={[
-              { title: '编号', dataIndex: 'id', width: 100, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb' }}>RPT-{v}</code> },
-              { title: '标题', render: (_, r: ReportItem) => <div><div style={{ fontWeight: 500 }}>{r.title}</div>{r.summary && <div style={{ fontSize: 11, color: '#71717a', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 500 }}>{r.summary}</div>}</div> },
-              { title: '类型', dataIndex: 'type', width: 100, render: (t: ReportItem['type']) => <StatusPill tone={typeConf[t].tone}>{typeConf[t].label}</StatusPill> },
+              {
+                title: '编号', dataIndex: 'reportNo', width: 130,
+                render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb', fontWeight: 600 }}>{v}</code>,
+              },
+              {
+                title: '标题', render: (_, r: ReportItem) => (
+                  <div>
+                    <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}>
+                      {r.title}
+                      <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>v{r.version.toFixed(1)}</span>
+                    </div>
+                    {r.summary && (
+                      <div style={{
+                        fontSize: 11, color: '#71717a', marginTop: 2,
+                        overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 480,
+                      }}>{r.summary}</div>
+                    )}
+                  </div>
+                ),
+              },
+              {
+                title: '类型', dataIndex: 'type', width: 100,
+                render: (t: ReportItem['type']) => <StatusPill tone={typeConf[t].tone}>{typeConf[t].label}</StatusPill>,
+              },
               { title: '智能体', dataIndex: 'agentName', width: 140 },
-              { title: '目标', width: 150, render: (_, r: ReportItem) => r.patientName ? <StatusPill tone="neutral">{r.patientName}</StatusPill> : r.cohortName ? <StatusPill tone="info">{r.cohortName}</StatusPill> : <span style={{ color: '#cbd5e1' }}>—</span> },
+              {
+                title: '目标', width: 150,
+                render: (_, r: ReportItem) =>
+                  r.patientName ? <StatusPill tone="neutral">{r.patientName}</StatusPill>
+                    : r.cohortName ? <StatusPill tone="info">{r.cohortName}</StatusPill>
+                    : <span style={{ color: '#cbd5e1' }}>—</span>,
+              },
               { title: '创建人', dataIndex: 'creatorName', width: 80 },
-              { title: '状态', dataIndex: 'status', width: 90, render: (s: ReportItem['status']) => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill> },
-              { title: '时间', width: 110, render: (_, r: ReportItem) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmt(r.publishedAt ?? r.createdAt)}</span> },
-              { title: '操作', width: 60, align: 'right' as const, render: (_, r) => <a onClick={(e) => { e.stopPropagation(); navigate(`/reports/${r.id}`); }} style={{ color: '#2563eb' }}>查看</a> },
+              {
+                title: '状态', dataIndex: 'status', width: 90,
+                render: (s: ReportItem['status']) => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill>,
+              },
+              {
+                title: '阅读', width: 70,
+                render: (_, r: ReportItem) => (
+                  <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>
+                    <EyeOutlined style={{ marginRight: 4 }} />{r.viewCount ?? 0}
+                  </span>
+                ),
+              },
+              {
+                title: '时间', width: 110,
+                render: (_, r: ReportItem) => (
+                  <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>
+                    {fmt(r.publishedAt ?? r.createdAt)}
+                  </span>
+                ),
+              },
+              {
+                title: '操作', width: 220, align: 'right' as const,
+                render: (_, r) => <ActionButtons r={r} navigate={navigate} onAction={onAction} />,
+              },
             ]}
           />
         </Surface>
       )}
+
+      {filtered.length === 0 && (
+        <Surface padding={48}>
+          <div style={{ textAlign: 'center', color: '#a1a1aa' }}>
+            <FileSearchOutlined style={{ fontSize: 32, marginBottom: 12 }} />
+            <div style={{ fontSize: 13 }}>没有符合条件的报告</div>
+          </div>
+        </Surface>
+      )}
+
+      <NewReportModal open={createOpen} onClose={() => setCreateOpen(false)} />
     </div>
   );
 }

@@ -416,17 +416,57 @@ export interface PatientAgentRun {
 }
 
 // 报告
+export type ReportType =
+  | 'prescription_review_summary'
+  | 'drug_evaluation'
+  | 'adr_signal'
+  | 'chronic_disease_followup'
+  | 'mtm_plan'
+  | 'discharge_education'
+  | 'special_review'
+  | 'pharmacy_consultation';
+
+export type ReportStatus = 'draft' | 'pending_review' | 'published' | 'archived';
+
+export interface ReportSectionContent {
+  title: string;
+  paragraphs: ({ type: 'text'; text: string } | { type: 'list'; items: string[] })[];
+}
+
+export interface ReportAuditEvent {
+  action: '创建' | '提交审核' | '审核通过' | '退回' | '发布' | '归档';
+  by: string;
+  at: string;
+  comment?: string;
+}
+
 export interface ReportItem {
   id: number;
+  reportNo: string;                  // 报告编号 RPT-YYYY-NNNN
+  version: number;                   // 版本号 1.0 / 1.1
   title: string;
-  type: 'prescription_review_summary' | 'drug_evaluation' | 'adr_signal' | 'chronic_disease_followup' | 'mtm_plan' | 'discharge_education' | 'special_review' | 'pharmacy_consultation';
-  agentName: string;
-  patientName?: string;
-  cohortName?: string;
+  type: ReportType;
+  agentName: string;                 // 来源智能体
+  patientName?: string;              // 关联患者（二选一）
+  patientId?: number;
+  cohortName?: string;               // 关联群组（二选一）
+  cohortId?: number;
   creatorName: string;
+  reviewerName?: string;             // 审核人
+  reviewedAt?: string;
+  publishedBy?: string;              // 发布人
   deptName: string;
-  status: 'draft' | 'pending_review' | 'published' | 'archived';
+  status: ReportStatus;
   createdAt: string;
   publishedAt?: string;
   summary?: string;
+  // 报告正文
+  sections?: ReportSectionContent[];
+  // 审核流程
+  audit?: ReportAuditEvent[];
+  // 数据来源（参考文献 / AI 模型 / 引用证据）
+  references?: { type: '指南' | '文献' | 'AI 模型' | '数据源'; name: string; detail?: string }[];
+  // 阅读 / 下载次数
+  viewCount?: number;
+  downloadCount?: number;
 }
