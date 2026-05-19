@@ -193,7 +193,7 @@ export default function ReportList() {
               { title: '创建人', dataIndex: 'creatorName', width: 80 },
               { title: '状态', dataIndex: 'status', width: 90, render: (s: ReportItem['status']) => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill> },
               { title: '时间', width: 110, render: (_, r: ReportItem) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmt(r.publishedAt ?? r.createdAt)}</span> },
-              { title: '', width: 50, align: 'right' as const, render: () => <Button type="text" size="small" icon={<DownloadOutlined />} /> },
+              { title: '操作', width: 60, align: 'right' as const, render: (_, r) => <a onClick={(e) => { e.stopPropagation(); navigate(`/reports/${r.id}`); }} style={{ color: '#0f766e' }}>查看</a> },
             ]}
           />
         </Surface>

@@ -156,7 +156,7 @@ export default function AdverseEvents() {
               { title: '上报人', dataIndex: 'reporter', width: 80 },
               { title: '状态', dataIndex: 'status', width: 110, render: (s: any) => <StatusPill tone={statusConf[s as keyof typeof statusConf].tone}>{statusConf[s as keyof typeof statusConf].label}</StatusPill> },
               { title: '上报时间', dataIndex: 'reportedAt', width: 130, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmt(v)}</span> },
-              { title: '', width: 70, align: 'right' as const, render: () => <Button size="small" type="link" icon={<ArrowRightOutlined />}>详情</Button> },
+              { title: '操作', width: 60, align: 'right' as const, render: () => <a style={{ color: '#0f766e' }}>查看</a> },
             ]}
           />
         </Surface>

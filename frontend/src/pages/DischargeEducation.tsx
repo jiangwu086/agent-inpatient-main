@@ -152,12 +152,8 @@ export default function DischargeEducation() {
               { title: '带药', dataIndex: 'drugCount', width: 70, render: (v) => <StatusPill tone="info"><span style={{ fontFamily: "'JetBrains Mono'" }}>{v}</span></StatusPill> },
               { title: '语言级', dataIndex: 'languageLevel', width: 110, render: (v: any) => <StatusPill tone="neutral">{langLabel[v as keyof typeof langLabel].split('（')[0]}</StatusPill> },
               { title: '状态', dataIndex: 'status', width: 130, render: (s: any) => <StatusPill tone={statusConf[s as keyof typeof statusConf].tone} dot>{statusConf[s as keyof typeof statusConf].label}</StatusPill> },
-              { title: '', width: 180, align: 'right' as const, render: (_, i: EducationItem) => (
-                <Space size={4}>
-                  {i.status === 'pending' && <Button size="small" type="primary" icon={<ThunderboltOutlined />}>生成</Button>}
-                  {i.status === 'generated' && <Button size="small" type="primary" icon={<SendOutlined />}>推送</Button>}
-                  <Button size="small" icon={<ArrowRightOutlined />}>查看</Button>
-                </Space>
+              { title: '操作', width: 60, align: 'right' as const, render: () => (
+                <a style={{ color: '#0f766e' }}>查看</a>
               )},
             ]}
           />

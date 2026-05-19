@@ -163,12 +163,8 @@ export default function AgentList() {
               { title: '7d 调用', dataIndex: 'invocations7d', width: 90, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v.toLocaleString()}</span> },
               { title: '采纳率', dataIndex: 'acceptanceRate', width: 90, render: (v) => v ? <span style={{ fontFamily: "'JetBrains Mono'", color: '#16a34a' }}>{Math.round(v * 100)}%</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
               { title: '耗时', dataIndex: 'avgDurationMs', width: 80, render: (v) => v ? <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{(v / 1000).toFixed(1)}s</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
-              { title: '', width: 140, align: 'right' as const, render: (_, a: AgentItem) => (
-                <Space size={2}>
-                  <Button type="text" size="small" icon={<PlayCircleOutlined />} onClick={(e) => { e.stopPropagation(); navigate(`/runs/new?agent=${a.id}`); }} title="批量执行" />
-                  <Button type="text" size="small" icon={<HistoryOutlined />} onClick={(e) => { e.stopPropagation(); navigate(`/agents/${a.id}/executions`); }} title="执行历史" />
-                  <Button type="text" size="small" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); navigate(`/agents/${a.id}`); }} title="编辑" />
-                </Space>
+              { title: '操作', width: 60, align: 'right' as const, render: (_, a: AgentItem) => (
+                <a onClick={(e) => { e.stopPropagation(); navigate(`/agents/${a.id}`); }} style={{ color: '#0f766e' }}>查看</a>
               )},
             ]}
           />

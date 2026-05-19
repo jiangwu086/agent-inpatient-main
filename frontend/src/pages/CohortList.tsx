@@ -111,12 +111,8 @@ function CohortTable({ data }: { data: Cohort[] }) {
           { title: '负责人', dataIndex: 'ownerName', width: 90 },
           { title: '订阅', dataIndex: 'subscriberCount', width: 70, render: (v) => v ? <span style={{ fontFamily: "'JetBrains Mono'" }}>{v}</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
           { title: '最近执行', dataIndex: 'lastRefreshedAt', width: 140, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{new Date(v).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span> },
-          { title: '', width: 200, align: 'right' as const, render: (_, c: Cohort) => (
-            <Space size={2}>
-              <Button type="text" size="small" icon={<PlayCircleOutlined />} onClick={(e) => { e.stopPropagation(); navigate(`/runs/new?cohort=${c.id}`); }} title="执行" />
-              <Button type="text" size="small" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); navigate(`/cohorts/${c.id}`); }} title="编辑" />
-              <Button type="text" size="small" icon={<BellOutlined />} title="订阅" />
-            </Space>
+          { title: '操作', width: 60, align: 'right' as const, render: (_, c: Cohort) => (
+            <a onClick={(e) => { e.stopPropagation(); navigate(`/cohorts/${c.id}`); }} style={{ color: '#0f766e' }}>查看</a>
           )},
         ]}
       />

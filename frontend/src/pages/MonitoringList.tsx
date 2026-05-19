@@ -153,8 +153,8 @@ export default function MonitoringList() {
               { title: '群组', dataIndex: 'cohortName', render: (v) => <span style={{ fontSize: 12, color: '#475569' }}>{v}</span> },
               { title: '分配', dataIndex: 'assignedAt', width: 100, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{v}</span> },
               { title: 'SLA', dataIndex: 'sla', width: 80, render: (v) => <StatusPill tone="neutral">{v}</StatusPill> },
-              { title: '', width: 130, align: 'right' as const, render: () => (
-                <Space size={4}><Button type="text" size="small" icon={<EyeInvisibleOutlined />} /><Button size="small" type="primary" icon={<ArrowRightOutlined />}>处理</Button></Space>
+              { title: '操作', width: 60, align: 'right' as const, render: (_, t: MonitoringTask) => (
+                <a onClick={(e) => { e.stopPropagation(); navigate(`/patients/${t.patient.id}`); }} style={{ color: '#0f766e' }}>查看</a>
               )},
             ]}
           />

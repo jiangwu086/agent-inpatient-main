@@ -229,26 +229,35 @@ export default function PatientList() {
             rowSelection={{ selectedRowKeys: selected, onChange: (keys) => setSelected(keys as number[]) }}
             onRow={(p) => ({ onClick: () => navigate(`/patients/${p.id}`), style: { cursor: 'pointer' } })}
             columns={[
-              { title: '床位', dataIndex: 'bedNo', width: 80, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 500 }}>{v}</span> },
-              { title: '患者', width: 180, render: (_, p: Patient) => (
-                <Space>
-                  <Avatar size={26} style={{ background: p.gender === 'male' ? 'linear-gradient(135deg, #0f766e, #14b8a6)' : 'linear-gradient(135deg, #be185d, #ec4899)', fontSize: 11, fontWeight: 600 }}>{p.name.charAt(0)}</Avatar>
-                  <div><div style={{ fontWeight: 500 }}>{p.name}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>MRN {p.mrn}</div></div>
+              { title: '床位', dataIndex: 'bedNo', width: 70, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 500 }}>{v}</span> },
+              { title: '患者', width: 130, render: (_, p: Patient) => (
+                <Space size={6}>
+                  <Avatar size={24} style={{ background: p.gender === 'male' ? 'linear-gradient(135deg, #0f766e, #14b8a6)' : 'linear-gradient(135deg, #be185d, #ec4899)', fontSize: 10, fontWeight: 600 }}>{p.name.charAt(0)}</Avatar>
+                  <div>
+                    <div style={{ fontWeight: 500, fontSize: 13 }}>{p.name}</div>
+                    <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>{p.age} · {p.gender === 'male' ? '男' : '女'}</div>
+                  </div>
                 </Space>
               )},
-              { title: '年龄', dataIndex: 'age', width: 60, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'" }}>{v}</span> },
-              { title: '性别', dataIndex: 'gender', width: 60, render: (g) => g === 'male' ? '男' : '女' },
-              { title: '入院 / 天数', width: 130, render: (_, p: Patient) => (
-                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>
+              { title: '住院号', dataIndex: 'mrn', width: 110, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#475569' }}>{v}</code> },
+              { title: '科室', dataIndex: 'deptName', width: 130, ellipsis: true, render: (v) => <span style={{ fontSize: 12 }}>{v}</span> },
+              { title: '主治医生', dataIndex: 'attendingPhysician', width: 90, render: (v) => v ?? <span style={{ color: '#cbd5e1' }}>—</span> },
+              { title: '主要诊断', dataIndex: 'primaryDiagnosis', ellipsis: true, render: (v) => <span style={{ fontSize: 12, color: '#3f3f46' }}>{v}</span> },
+              { title: '入院 / 天数', width: 110, render: (_, p: Patient) => (
+                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11 }}>
                   <span>{p.admittedAt.substring(5, 10)}</span>
                   <span style={{ color: '#d4d4d8' }}> · </span>
                   <span style={{ color: p.lengthOfStayDays >= 7 ? '#d97706' : '#71717a' }}>D{p.lengthOfStayDays}</span>
                 </span>
               )},
-              { title: '主要诊断', dataIndex: 'primaryDiagnosis', ellipsis: true },
-              { title: '科室', dataIndex: 'deptName', width: 120, render: (v) => <StatusPill tone="neutral">{v}</StatusPill> },
-              { title: '风险', dataIndex: 'riskLevel', width: 90, render: (l: any) => <RiskBadge level={l} /> },
-              { title: 'AI 预警', dataIndex: 'aiAlerts', width: 90, render: (n) => n > 0 ? <StatusPill tone="warning" dot>{n}</StatusPill> : <span style={{ color: '#cbd5e1' }}>—</span> },
+              { title: '风险', dataIndex: 'riskLevel', width: 80, render: (l: any) => <RiskBadge level={l} /> },
+              { title: 'AI 预警', dataIndex: 'aiAlerts', width: 80, render: (n) => n > 0 ? <StatusPill tone="warning" dot>{n}</StatusPill> : <span style={{ color: '#cbd5e1' }}>—</span> },
+              {
+                title: '操作', width: 60, align: 'right' as const,
+                render: (_, p: Patient) => (
+                  <a onClick={(e) => { e.stopPropagation(); navigate(`/patients/${p.id}`); }} style={{ color: '#0f766e' }}>查看</a>
+                ),
+              },
             ]}
           />
         </Surface>

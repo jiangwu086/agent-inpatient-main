@@ -316,13 +316,31 @@ export default function Dashboard() {
             <Table dataSource={tasksForTab} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
               onRow={(t) => ({ onClick: () => t.link && navigate(t.link), style: { cursor: t.link ? 'pointer' : 'default' } })}
               columns={[
-                { title: '类型', dataIndex: 'type', width: 100, render: (t) => <StatusPill tone={typeConf[t as TaskType]?.tone} dot>{typeConf[t as TaskType]?.label ?? t}</StatusPill> },
-                { title: '风险', dataIndex: 'riskLevel', width: 80, render: (r: any) => r ? <RiskBadge level={r} /> : <span style={{ color: '#cbd5e1' }}>—</span> },
-                { title: '任务', render: (_, t: any) => <div><div style={{ fontWeight: 500 }}>{t.title}</div><div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>{t.description}</div></div> },
-                { title: '患者', width: 140, render: (_, t: any) => t.patientName ? <span style={{ fontSize: 12 }}>{t.patientName} {t.bedNo && <span style={{ fontFamily: "'JetBrains Mono'", color: '#71717a' }}>· {t.bedNo}</span>}</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
-                { title: '创建', dataIndex: 'createdAt', width: 110, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmt(v)}</span> },
+                { title: '类型', dataIndex: 'type', width: 90, render: (t) => <StatusPill tone={typeConf[t as TaskType]?.tone} dot>{typeConf[t as TaskType]?.label ?? t}</StatusPill> },
+                { title: '风险', dataIndex: 'riskLevel', width: 70, render: (r: any) => r ? <RiskBadge level={r} /> : <span style={{ color: '#cbd5e1' }}>—</span> },
                 {
-                  title: 'SLA', width: 100, render: (_, t: any) => {
+                  title: '任务 / 描述', width: 280, ellipsis: true,
+                  render: (_, t: any) => (
+                    <div>
+                      <div style={{ fontWeight: 500, fontSize: 13, overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.title}</div>
+                      <div style={{ fontSize: 11, color: '#71717a', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis' }}>{t.description}</div>
+                    </div>
+                  ),
+                },
+                {
+                  title: '患者', width: 130,
+                  render: (_, t: any) => t.patientName ? (
+                    <div>
+                      <div style={{ fontWeight: 500, fontSize: 12 }}>{t.patientName}</div>
+                      {t.bedNo && <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>床 {t.bedNo} · MRN {t.patientMrn}</div>}
+                    </div>
+                  ) : <span style={{ color: '#cbd5e1' }}>—</span>,
+                },
+                { title: '科室', dataIndex: 'deptName', width: 130, ellipsis: true, render: (v) => v ? <span style={{ fontSize: 12 }}>{v}</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
+                { title: '诊断', dataIndex: 'primaryDiagnosis', width: 140, ellipsis: true, render: (v) => v ? <span style={{ fontSize: 12, color: '#3f3f46' }}>{v}</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
+                { title: '主治', dataIndex: 'attendingPhysician', width: 70, render: (v) => v ?? <span style={{ color: '#cbd5e1' }}>—</span> },
+                {
+                  title: 'SLA', width: 90, render: (_, t: any) => {
                     if (!t.slaDueAt) return <span style={{ color: '#cbd5e1' }}>—</span>;
                     const mins = Math.floor((new Date(t.slaDueAt).getTime() - Date.now()) / 60000);
                     const overdue = mins <= 0;
@@ -330,22 +348,28 @@ export default function Dashboard() {
                     return <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: overdue ? '#dc2626' : urgentT ? '#d97706' : '#71717a' }}>{overdue ? '超时' : `${Math.floor(mins / 60)}h${mins % 60}m`}</span>;
                   },
                 },
-                { title: '', width: 110, align: 'right' as const, render: () => (
-                  <div style={{ display: 'flex', gap: 4, justifyContent: 'flex-end' }}>
-                    <Button type="text" size="small" icon={<EyeInvisibleOutlined />} title="忽略" />
-                    <Button size="small" type="primary" icon={<ArrowRightOutlined />}>处理</Button>
-                  </div>
-                )},
+                {
+                  title: '操作', width: 60, align: 'right' as const,
+                  render: (_, t: any) => (
+                    <a onClick={(e) => { e.stopPropagation(); if (t.link) navigate(t.link); }} style={{ color: '#0f766e' }}>查看</a>
+                  ),
+                },
               ]}
             />
           )}
 
-          {tasksForTab.length === 0 && (
+          {tasksForTab.length === 0 && view === 'cards' && (
             <div style={{ padding: '60px 20px', textAlign: 'center' }}>
-              <CheckCircleFilled style={{ fontSize: 32, color: '#16a34a', marginBottom: 12 }} />
-              <div style={{ fontSize: 14, fontWeight: 500, color: '#09090b', marginBottom: 6 }}>
-                {tab === 'today' ? '今日任务全部完成' : '当前筛选无任务'}
+              <CheckCircleFilled style={{ fontSize: 28, color: '#d4d4d8', marginBottom: 10 }} />
+              <div style={{ fontSize: 13, color: '#71717a' }}>
+                {tab === 'today' ? '今日暂无待办' : '暂无数据'}
               </div>
+            </div>
+          )}
+
+          {/* _legacy hidden - was prompt panel, simplified */}
+          {false && tasksForTab.length === 0 && (
+            <div style={{ padding: '60px 20px', textAlign: 'center' }}>
               {tab === 'today' && (
                 <div style={{ fontSize: 13, color: '#71717a', marginBottom: 20 }}>
                   没有紧急任务了，你可以：

@@ -31,6 +31,7 @@ export interface Patient {
   admittedAt: string;          // ISO
   lengthOfStayDays: number;
   primaryDiagnosis: string;
+  attendingPhysician?: string;  // 主治医生
   riskLevel: RiskLevel;
   aiAlerts: number;
   tags: string[];
@@ -198,6 +199,10 @@ export interface TodoTask {
   riskLevel?: RiskLevel;
   patientName?: string;
   bedNo?: string;
+  patientMrn?: string;
+  deptName?: string;
+  primaryDiagnosis?: string;
+  attendingPhysician?: string;
   createdAt: string;
   slaDueAt?: string;
   status?: 'pending' | 'in_progress' | 'completed' | 'dismissed';
