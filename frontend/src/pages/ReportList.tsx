@@ -1,9 +1,10 @@
-import { Space, Button, Select, Input, DatePicker } from 'antd';
+import { Space, Button, Select, Input, DatePicker, Table } from 'antd';
 import { ExportOutlined, FileTextOutlined, PlusOutlined, SearchOutlined, DownloadOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { reports } from '@/mock';
-import { StatusPill, Surface, PageTitle } from '@/components/ui';
+import { StatusPill, Surface, PageTitle, ViewToggle } from '@/components/ui';
+import { useViewMode } from '@/hooks/useViewMode';
 import type { ReportItem } from '@/types';
 
 const { RangePicker } = DatePicker;
@@ -105,6 +106,7 @@ function ReportCard({ r, navigate }: { r: ReportItem; navigate: any }) {
 
 export default function ReportList() {
   const navigate = useNavigate();
+  const [view, setView] = useViewMode('reports', 'cards');
   const [filter, setFilter] = useState<'all' | 'published' | 'pending_review' | 'draft'>('all');
 
   const filtered = filter === 'all' ? reports : reports.filter((r) => r.status === filter);
@@ -166,12 +168,36 @@ export default function ReportList() {
             options={[{ value: 'all', label: '所有智能体' }, { value: 'pharmacy_consultation', label: '药学会诊' }]} />
           <RangePicker placeholder={['开始', '结束']} size="small" />
         </Space>
-        <Input size="small" prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 12 }} />} placeholder="搜索标题 / 患者 / 群组" style={{ width: 240 }} />
+        <Space size={8}>
+          <Input size="small" prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 12 }} />} placeholder="搜索标题 / 患者 / 群组" style={{ width: 240 }} />
+          <ViewToggle value={view} onChange={setView} />
+        </Space>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-        {filtered.map((r) => <ReportCard key={r.id} r={r} navigate={navigate} />)}
-      </div>
+      {view === 'cards' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+          {filtered.map((r) => <ReportCard key={r.id} r={r} navigate={navigate} />)}
+        </div>
+      )}
+
+      {view === 'list' && (
+        <Surface padding={0}>
+          <Table dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+            onRow={(r) => ({ onClick: () => navigate(`/reports/${r.id}`), style: { cursor: 'pointer' } })}
+            columns={[
+              { title: '编号', dataIndex: 'id', width: 100, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#0f766e' }}>RPT-{v}</code> },
+              { title: '标题', render: (_, r: ReportItem) => <div><div style={{ fontWeight: 500 }}>{r.title}</div>{r.summary && <div style={{ fontSize: 11, color: '#71717a', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 500 }}>{r.summary}</div>}</div> },
+              { title: '类型', dataIndex: 'type', width: 100, render: (t: ReportItem['type']) => <StatusPill tone={typeConf[t].tone}>{typeConf[t].label}</StatusPill> },
+              { title: '智能体', dataIndex: 'agentName', width: 140 },
+              { title: '目标', width: 150, render: (_, r: ReportItem) => r.patientName ? <StatusPill tone="neutral">{r.patientName}</StatusPill> : r.cohortName ? <StatusPill tone="info">{r.cohortName}</StatusPill> : <span style={{ color: '#cbd5e1' }}>—</span> },
+              { title: '创建人', dataIndex: 'creatorName', width: 80 },
+              { title: '状态', dataIndex: 'status', width: 90, render: (s: ReportItem['status']) => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill> },
+              { title: '时间', width: 110, render: (_, r: ReportItem) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmt(r.publishedAt ?? r.createdAt)}</span> },
+              { title: '', width: 50, align: 'right' as const, render: () => <Button type="text" size="small" icon={<DownloadOutlined />} /> },
+            ]}
+          />
+        </Surface>
+      )}
     </div>
   );
 }

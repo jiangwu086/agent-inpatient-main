@@ -6,7 +6,7 @@ import type { CSSProperties, ReactNode } from 'react';
 // ---------- Section ----------
 
 export function Section({ title, subtitle, action, children, style }:
-  { title?: string; subtitle?: string; action?: ReactNode; children: ReactNode; style?: CSSProperties }) {
+  { title?: string; subtitle?: string; action?: ReactNode; children?: ReactNode; style?: CSSProperties }) {
   return (
     <section style={{ marginBottom: 20, ...style }}>
       {(title || action) && (
@@ -193,6 +193,49 @@ export function ToolBar({ left, right, style }: { left?: ReactNode; right?: Reac
     }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>{left}</div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>{right}</div>
+    </div>
+  );
+}
+
+// ---------- ViewToggle (Cards / List) ----------
+
+export function ViewToggle({ value, onChange }: { value: 'cards' | 'list'; onChange: (v: 'cards' | 'list') => void }) {
+  return (
+    <div style={{
+      display: 'inline-flex', border: '1px solid rgba(9,9,11,0.08)',
+      borderRadius: 5, overflow: 'hidden', background: '#ffffff',
+    }}>
+      <button
+        onClick={() => onChange('cards')}
+        title="卡片视图"
+        style={{
+          border: 0, padding: '5px 10px', cursor: 'pointer',
+          background: value === 'cards' ? '#0f766e' : 'transparent',
+          color: value === 'cards' ? '#ffffff' : '#71717a',
+          display: 'inline-flex', alignItems: 'center', gap: 6,
+          fontSize: 12, fontWeight: 500, fontFamily: 'inherit',
+          transition: 'background 100ms cubic-bezier(0.2,0.8,0.2,1)',
+        }}
+      >
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="1" width="6" height="6" rx="1"/><rect x="9" y="1" width="6" height="6" rx="1"/><rect x="1" y="9" width="6" height="6" rx="1"/><rect x="9" y="9" width="6" height="6" rx="1"/></svg>
+        卡片
+      </button>
+      <div style={{ width: 1, background: 'rgba(9,9,11,0.08)' }} />
+      <button
+        onClick={() => onChange('list')}
+        title="列表视图"
+        style={{
+          border: 0, padding: '5px 10px', cursor: 'pointer',
+          background: value === 'list' ? '#0f766e' : 'transparent',
+          color: value === 'list' ? '#ffffff' : '#71717a',
+          display: 'inline-flex', alignItems: 'center', gap: 6,
+          fontSize: 12, fontWeight: 500, fontFamily: 'inherit',
+          transition: 'background 100ms cubic-bezier(0.2,0.8,0.2,1)',
+        }}
+      >
+        <svg width="13" height="13" viewBox="0 0 16 16" fill="currentColor"><rect x="1" y="2" width="14" height="2" rx="0.5"/><rect x="1" y="7" width="14" height="2" rx="0.5"/><rect x="1" y="12" width="14" height="2" rx="0.5"/></svg>
+        列表
+      </button>
     </div>
   );
 }

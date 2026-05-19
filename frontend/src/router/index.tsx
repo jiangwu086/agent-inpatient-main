@@ -23,6 +23,7 @@ import PromptTemplates from '@/pages/PromptTemplates';
 import Skills from '@/pages/Skills';
 import ReportList from '@/pages/ReportList';
 import ReportDetail from '@/pages/ReportDetail';
+import RunNew from '@/pages/RunNew';
 
 import ConnectorList from '@/pages/admin/ConnectorList';
 import MappingList from '@/pages/admin/MappingList';
@@ -53,6 +54,8 @@ const router = createBrowserRouter([
 
       { path: '/tasks',         element: <TaskList /> },
       // 任务类型可以通过 URL search param 切换：/tasks?type=prescription_review
+
+      { path: '/runs/new',      element: <RunNew /> },
 
       { path: '/reports',       element: <ReportList /> },
       { path: '/reports/:id',   element: <ReportDetail /> },

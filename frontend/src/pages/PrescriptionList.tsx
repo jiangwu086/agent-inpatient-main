@@ -1,9 +1,10 @@
-import { Space, Button, Select, Tooltip } from 'antd';
+import { Space, Button, Select, Tooltip, Table } from 'antd';
 import { ClockCircleOutlined, ArrowRightOutlined, ExportOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { prescriptionReviews } from '@/mock';
-import { RiskBadge, StatusPill, Surface, PageTitle } from '@/components/ui';
+import { RiskBadge, StatusPill, Surface, PageTitle, ViewToggle } from '@/components/ui';
+import { useViewMode } from '@/hooks/useViewMode';
 import type { PrescriptionReview, RiskLevel } from '@/types';
 
 function PrescriptionCard({ r, navigate }: { r: PrescriptionReview; navigate: any }) {
@@ -72,6 +73,7 @@ function PrescriptionCard({ r, navigate }: { r: PrescriptionReview; navigate: an
 
 export default function PrescriptionList() {
   const navigate = useNavigate();
+  const [view, setView] = useViewMode('prescriptions', 'cards');
   const [risk, setRisk] = useState<RiskLevel | 'all'>('all');
 
   const pending = prescriptionReviews.filter((r) => r.reviewStatus === 'pending');
@@ -138,16 +140,47 @@ export default function PrescriptionList() {
           <Select defaultValue="today" style={{ width: 110 }} size="small"
             options={[{ value: 'today', label: '今日' }, { value: 'week', label: '本周' }]} />
         </Space>
-        <Space size={4} style={{ fontSize: 11, color: '#a1a1aa' }}>
-          <span style={{ letterSpacing: '0.08em', textTransform: 'uppercase' }}>键盘</span>
-          {['j', 'k', '↵', 'y', 'n', 'r'].map((k) => <kbd key={k}>{k}</kbd>)}
+        <Space size={8}>
+          <Space size={4} style={{ fontSize: 11, color: '#a1a1aa' }}>
+            <span style={{ letterSpacing: '0.08em', textTransform: 'uppercase' }}>键盘</span>
+            {['j', 'k', '↵', 'y', 'n', 'r'].map((k) => <kbd key={k}>{k}</kbd>)}
+          </Space>
+          <ViewToggle value={view} onChange={setView} />
         </Space>
       </div>
 
-      {/* 卡片矩阵 */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-        {filtered.map((r) => <PrescriptionCard key={r.id} r={r} navigate={navigate} />)}
-      </div>
+      {view === 'cards' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+          {filtered.map((r) => <PrescriptionCard key={r.id} r={r} navigate={navigate} />)}
+        </div>
+      )}
+
+      {view === 'list' && (
+        <Surface padding={0}>
+          <Table dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+            onRow={(r) => ({ onClick: () => navigate(`/prescription-review/${r.id}`), style: { cursor: 'pointer' } })}
+            columns={[
+              { title: '#', width: 50, render: (_, __, i) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#a1a1aa' }}>{String(i + 1).padStart(2, '0')}</span> },
+              { title: '风险', dataIndex: 'aiRiskLevel', width: 80, render: (l: any) => <RiskBadge level={l} /> },
+              { title: '患者', width: 160, render: (_, r: PrescriptionReview) => (
+                <div><div style={{ fontWeight: 500 }}>{r.patientName}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{r.bedNo} · {r.deptName}</div></div>
+              )},
+              { title: '医嘱', render: (_, r: PrescriptionReview) => (
+                <div><div style={{ fontWeight: 500 }}>{r.drugName}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#475569' }}>{r.dosageText}</div></div>
+              )},
+              { title: 'AI 发现', width: 280, render: (_, r: PrescriptionReview) => r.aiFindings.length > 0 ? (
+                <div style={{ fontSize: 11, color: '#475569' }}>{r.aiFindings.slice(0, 2).map((f, i) => <div key={i}>· {f.title}</div>)}</div>
+              ) : <span style={{ color: '#cbd5e1' }}>—</span> },
+              { title: '开方', dataIndex: 'prescriberName', width: 80 },
+              { title: '提交', dataIndex: 'submittedAt', width: 100, render: (v: string) => {
+                const m = Math.floor((Date.now() - new Date(v).getTime()) / 60000);
+                return <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60}m`}</span>;
+              }},
+              { title: '', width: 80, align: 'right' as const, render: (_, r: PrescriptionReview) => <Button size="small" type="primary" onClick={(e) => { e.stopPropagation(); navigate(`/prescription-review/${r.id}`); }}>审查</Button> },
+            ]}
+          />
+        </Surface>
+      )}
     </div>
   );
 }

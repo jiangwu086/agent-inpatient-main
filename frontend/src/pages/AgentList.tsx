@@ -1,10 +1,11 @@
-import { Space, Button, Tabs, Tag, Progress } from 'antd';
-import { PlusOutlined, EditOutlined, HistoryOutlined } from '@ant-design/icons';
+import { Space, Button, Table } from 'antd';
+import { PlusOutlined, EditOutlined, HistoryOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { agents } from '@/mock';
 import { stageInfo } from '@/mock/agents';
-import { StatusPill, Surface, PageTitle, Metric } from '@/components/ui';
+import { StatusPill, Surface, PageTitle, ViewToggle } from '@/components/ui';
+import { useViewMode } from '@/hooks/useViewMode';
 import type { AgentItem, AgentStage } from '@/types';
 
 const statusTone = (s: AgentItem['status']) => {
@@ -87,6 +88,7 @@ function AgentCard({ a }: { a: AgentItem }) {
 
 export default function AgentList() {
   const navigate = useNavigate();
+  const [view, setView] = useViewMode('agents', 'cards');
   const [stage, setStage] = useState<AgentStage | 'all'>('all');
 
   const filtered = stage === 'all' ? agents : agents.filter((a) => a.stages.includes(stage));
@@ -133,14 +135,45 @@ export default function AgentList() {
           <StatusPill tone="warning" dot>测试 {agents.filter((a) => a.status === 'testing').length}</StatusPill>
           <StatusPill tone="neutral" dot>草稿 {agents.filter((a) => a.status === 'draft').length}</StatusPill>
         </Space>
-        <span style={{ fontSize: 12, color: '#64748b' }}>
-          {stage === 'all' ? '全部' : stageInfo[stage].label} · 共 <strong style={{ color: '#0f172a' }}>{filtered.length}</strong> 个智能体
-        </span>
+        <Space>
+          <span style={{ fontSize: 12, color: '#64748b' }}>
+            {stage === 'all' ? '全部' : stageInfo[stage].label} · <strong style={{ color: '#0f172a' }}>{filtered.length}</strong> 个
+          </span>
+          <ViewToggle value={view} onChange={setView} />
+        </Space>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
-        {filtered.map((a) => <AgentCard key={a.id} a={a} />)}
-      </div>
+      {view === 'cards' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+          {filtered.map((a) => <AgentCard key={a.id} a={a} />)}
+        </div>
+      )}
+
+      {view === 'list' && (
+        <Surface padding={0}>
+          <Table dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+            onRow={(a) => ({ onClick: () => navigate(`/agents/${a.id}`), style: { cursor: 'pointer' } })}
+            columns={[
+              { title: '智能体', render: (_, a: AgentItem) => (
+                <div><div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><strong>{a.name}</strong><span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#a1a1aa' }}>v{a.currentVersion}</span></div>{a.description && <div style={{ fontSize: 11, color: '#71717a', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 400 }}>{a.description}</div>}</div>
+              )},
+              { title: '分类', dataIndex: 'category', width: 120, render: (v) => <StatusPill tone="accent">{v}</StatusPill> },
+              { title: '阶段', dataIndex: 'stages', width: 200, render: (s: AgentStage[]) => <Space size={4}>{s.map((x) => <StatusPill key={x} tone="neutral">{stageInfo[x].label}</StatusPill>)}</Space> },
+              { title: '状态', dataIndex: 'status', width: 100, render: (s, a: AgentItem) => <StatusPill tone={statusTone(s)} dot>{statusLabel(s, a.canaryPct)}</StatusPill> },
+              { title: '7d 调用', dataIndex: 'invocations7d', width: 90, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v.toLocaleString()}</span> },
+              { title: '采纳率', dataIndex: 'acceptanceRate', width: 90, render: (v) => v ? <span style={{ fontFamily: "'JetBrains Mono'", color: '#16a34a' }}>{Math.round(v * 100)}%</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
+              { title: '耗时', dataIndex: 'avgDurationMs', width: 80, render: (v) => v ? <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{(v / 1000).toFixed(1)}s</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
+              { title: '', width: 140, align: 'right' as const, render: (_, a: AgentItem) => (
+                <Space size={2}>
+                  <Button type="text" size="small" icon={<PlayCircleOutlined />} onClick={(e) => { e.stopPropagation(); navigate(`/runs/new?agent=${a.id}`); }} title="批量执行" />
+                  <Button type="text" size="small" icon={<HistoryOutlined />} onClick={(e) => { e.stopPropagation(); navigate(`/agents/${a.id}/executions`); }} title="执行历史" />
+                  <Button type="text" size="small" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); navigate(`/agents/${a.id}`); }} title="编辑" />
+                </Space>
+              )},
+            ]}
+          />
+        </Surface>
+      )}
     </div>
   );
 }

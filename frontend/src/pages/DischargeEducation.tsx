@@ -1,7 +1,8 @@
-import { Space, Button, Select, Avatar } from 'antd';
+import { Space, Button, Select, Avatar, Table } from 'antd';
 import { SendOutlined, ExportOutlined, MobileOutlined, PrinterOutlined, MessageOutlined, ThunderboltOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { useState } from 'react';
-import { Surface, PageTitle, StatusPill } from '@/components/ui';
+import { Surface, PageTitle, StatusPill, ViewToggle } from '@/components/ui';
+import { useViewMode } from '@/hooks/useViewMode';
 
 interface EducationItem {
   id: number; patient: string; bed: string; age: number; dischargeDate: string;
@@ -85,6 +86,7 @@ function EduCard({ i }: { i: EducationItem }) {
 }
 
 export default function DischargeEducation() {
+  const [view, setView] = useViewMode('discharge', 'cards');
   const [filter, setFilter] = useState<'all' | 'pending' | 'generated' | 'delivered'>('all');
   const items = filter === 'all' ? allItems : allItems.filter((i) => i.status === filter);
 
@@ -128,12 +130,39 @@ export default function DischargeEducation() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid rgba(9,9,11,0.08)' }}>
         <Space>
           <Select defaultValue="today" style={{ width: 130 }} size="small" options={[{ value: 'today', label: '今日出院' }, { value: 'tomorrow', label: '明日出院' }, { value: 'week', label: '本周' }]} />
+          <ViewToggle value={view} onChange={setView} />
         </Space>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-        {items.map((i) => <EduCard key={i.id} i={i} />)}
-      </div>
+      {view === 'cards' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+          {items.map((i) => <EduCard key={i.id} i={i} />)}
+        </div>
+      )}
+
+      {view === 'list' && (
+        <Surface padding={0}>
+          <Table dataSource={items} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+            columns={[
+              { title: '患者', width: 180, render: (_, i: EducationItem) => (
+                <Space><Avatar size={26} style={{ background: 'linear-gradient(135deg, #0f766e, #14b8a6)', fontSize: 11, fontWeight: 600 }}>{i.patient.charAt(0)}</Avatar><div><div style={{ fontWeight: 500 }}>{i.patient}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{i.bed} · {i.age}岁</div></div></Space>
+              )},
+              { title: '主诊', dataIndex: 'primaryDx' },
+              { title: '出院日', dataIndex: 'dischargeDate', width: 110, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v}</span> },
+              { title: '带药', dataIndex: 'drugCount', width: 70, render: (v) => <StatusPill tone="info"><span style={{ fontFamily: "'JetBrains Mono'" }}>{v}</span></StatusPill> },
+              { title: '语言级', dataIndex: 'languageLevel', width: 110, render: (v: any) => <StatusPill tone="neutral">{langLabel[v as keyof typeof langLabel].split('（')[0]}</StatusPill> },
+              { title: '状态', dataIndex: 'status', width: 130, render: (s: any) => <StatusPill tone={statusConf[s as keyof typeof statusConf].tone} dot>{statusConf[s as keyof typeof statusConf].label}</StatusPill> },
+              { title: '', width: 180, align: 'right' as const, render: (_, i: EducationItem) => (
+                <Space size={4}>
+                  {i.status === 'pending' && <Button size="small" type="primary" icon={<ThunderboltOutlined />}>生成</Button>}
+                  {i.status === 'generated' && <Button size="small" type="primary" icon={<SendOutlined />}>推送</Button>}
+                  <Button size="small" icon={<ArrowRightOutlined />}>查看</Button>
+                </Space>
+              )},
+            ]}
+          />
+        </Surface>
+      )}
     </div>
   );
 }

@@ -1,9 +1,10 @@
-import { Space, Button, Select, Avatar, Tooltip } from 'antd';
+import { Space, Button, Select, Avatar, Tooltip, Table } from 'antd';
 import { PlayCircleOutlined, ArrowRightOutlined, EyeInvisibleOutlined, ClockCircleOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { patients } from '@/mock';
-import { RiskBadge, StatusPill, Surface, PageTitle } from '@/components/ui';
+import { RiskBadge, StatusPill, Surface, PageTitle, ViewToggle } from '@/components/ui';
+import { useViewMode } from '@/hooks/useViewMode';
 import type { Patient, RiskLevel } from '@/types';
 
 interface MonitoringTask {
@@ -69,6 +70,7 @@ function MonitoringCard({ t, navigate }: { t: MonitoringTask; navigate: any }) {
 
 export default function MonitoringList() {
   const navigate = useNavigate();
+  const [view, setView] = useViewMode('monitoring', 'cards');
   const [risk, setRisk] = useState<RiskLevel | 'all'>('all');
 
   const flagged = patients.filter((p) => p.aiAlerts > 0);
@@ -128,12 +130,36 @@ export default function MonitoringList() {
           <Select defaultValue="pending" style={{ width: 120 }} size="small" options={[
             { value: 'pending', label: '待处理' }, { value: 'handled', label: '已处理' }, { value: 'dismissed', label: '已忽略' },
           ]} />
+          <ViewToggle value={view} onChange={setView} />
         </Space>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-        {filtered.map((t) => <MonitoringCard key={t.id} t={t} navigate={navigate} />)}
-      </div>
+      {view === 'cards' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+          {filtered.map((t) => <MonitoringCard key={t.id} t={t} navigate={navigate} />)}
+        </div>
+      )}
+
+      {view === 'list' && (
+        <Surface padding={0}>
+          <Table dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+            onRow={(t) => ({ onClick: () => navigate(`/patients/${t.patient.id}`), style: { cursor: 'pointer' } })}
+            columns={[
+              { title: '风险', width: 80, render: (_, t: MonitoringTask) => <RiskBadge level={t.patient.riskLevel} /> },
+              { title: '患者', width: 180, render: (_, t: MonitoringTask) => (
+                <Space><Avatar size={26} style={{ background: t.patient.gender === 'male' ? 'linear-gradient(135deg, #0f766e, #14b8a6)' : 'linear-gradient(135deg, #be185d, #ec4899)', fontSize: 11, fontWeight: 600 }}>{t.patient.name.charAt(0)}</Avatar><div><div style={{ fontWeight: 500 }}>{t.patient.name}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{t.patient.bedNo} · {t.patient.deptName}</div></div></Space>
+              )},
+              { title: '任务', dataIndex: 'taskTitle', render: (v) => <StatusPill tone="info" dot>{v}</StatusPill> },
+              { title: '群组', dataIndex: 'cohortName', render: (v) => <span style={{ fontSize: 12, color: '#475569' }}>{v}</span> },
+              { title: '分配', dataIndex: 'assignedAt', width: 100, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{v}</span> },
+              { title: 'SLA', dataIndex: 'sla', width: 80, render: (v) => <StatusPill tone="neutral">{v}</StatusPill> },
+              { title: '', width: 130, align: 'right' as const, render: () => (
+                <Space size={4}><Button type="text" size="small" icon={<EyeInvisibleOutlined />} /><Button size="small" type="primary" icon={<ArrowRightOutlined />}>处理</Button></Space>
+              )},
+            ]}
+          />
+        </Surface>
+      )}
     </div>
   );
 }

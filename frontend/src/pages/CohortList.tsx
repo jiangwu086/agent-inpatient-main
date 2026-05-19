@@ -1,8 +1,10 @@
-import { Space, Button, Tabs, Avatar } from 'antd';
+import { Space, Button, Tabs, Avatar, Table } from 'antd';
 import { PlusOutlined, PlayCircleOutlined, EditOutlined, BellOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
 import { cohorts } from '@/mock';
-import { StatusPill, Surface, PageTitle, Metric } from '@/components/ui';
+import { StatusPill, Surface, PageTitle, Metric, ViewToggle } from '@/components/ui';
+import { useViewMode } from '@/hooks/useViewMode';
 import type { Cohort } from '@/types';
 
 function CohortCard({ c }: { c: Cohort }) {
@@ -86,8 +88,55 @@ function CohortCard({ c }: { c: Cohort }) {
   );
 }
 
+function CohortTable({ data }: { data: Cohort[] }) {
+  const navigate = useNavigate();
+  return (
+    <Surface padding={0}>
+      <Table dataSource={data} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+        onRow={(c) => ({ onClick: () => navigate('/cohorts/' + c.id), style: { cursor: 'pointer' } })}
+        columns={[
+          { title: '群组', render: (_, c: Cohort) => (
+            <div><div style={{ fontWeight: 500 }}>{c.name}</div>{c.description && <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>{c.description}</div>}</div>
+          )},
+          { title: '类型', dataIndex: 'type', width: 90, render: (t) => <StatusPill tone={t === 'dynamic' ? 'accent' : 'neutral'}>{t === 'dynamic' ? '动态' : '静态'}</StatusPill> },
+          { title: '成员', dataIndex: 'memberCount', width: 80, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 600 }}>{v}</span> },
+          { title: '风险分布', width: 240, render: (_, c: Cohort) => (
+            <Space size={4}>
+              <span style={{ fontFamily: "'JetBrains Mono'", color: '#dc2626', fontSize: 11 }}>● {c.riskDistribution.high}</span>
+              <span style={{ fontFamily: "'JetBrains Mono'", color: '#d97706', fontSize: 11 }}>● {c.riskDistribution.medium}</span>
+              <span style={{ fontFamily: "'JetBrains Mono'", color: '#ca8a04', fontSize: 11 }}>● {c.riskDistribution.low}</span>
+              <span style={{ fontFamily: "'JetBrains Mono'", color: '#16a34a', fontSize: 11 }}>● {c.riskDistribution.normal}</span>
+            </Space>
+          )},
+          { title: '负责人', dataIndex: 'ownerName', width: 90 },
+          { title: '订阅', dataIndex: 'subscriberCount', width: 70, render: (v) => v ? <span style={{ fontFamily: "'JetBrains Mono'" }}>{v}</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
+          { title: '最近执行', dataIndex: 'lastRefreshedAt', width: 140, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{new Date(v).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span> },
+          { title: '', width: 200, align: 'right' as const, render: (_, c: Cohort) => (
+            <Space size={2}>
+              <Button type="text" size="small" icon={<PlayCircleOutlined />} onClick={(e) => { e.stopPropagation(); navigate(`/runs/new?cohort=${c.id}`); }} title="执行" />
+              <Button type="text" size="small" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); navigate(`/cohorts/${c.id}`); }} title="编辑" />
+              <Button type="text" size="small" icon={<BellOutlined />} title="订阅" />
+            </Space>
+          )},
+        ]}
+      />
+    </Surface>
+  );
+}
+
 export default function CohortList() {
   const navigate = useNavigate();
+  const [view, setView] = useViewMode('cohorts', 'cards');
+  const [tab, setTab] = useState('mine');
+
+  const getCohortsByTab = (t: string) => {
+    if (t === 'mine') return cohorts.filter((c) => c.ownerName === '张药师');
+    if (t === 'sub') return cohorts.filter((c) => c.isSubscribed);
+    if (t === 'dept') return cohorts.filter((c) => c.visibility !== 'private');
+    return cohorts;
+  };
+  const currentList = getCohortsByTab(tab);
+
   return (
     <div>
       <PageTitle
@@ -104,18 +153,23 @@ export default function CohortList() {
         <Surface><Metric label="动态总匹配数" value={cohorts.filter((c) => c.type === 'dynamic').reduce((s, c) => s + c.memberCount, 0)} sublabel="实时" /></Surface>
       </div>
 
-      <Tabs
-        items={[
-          { key: 'mine',  label: <>我创建的 <span style={{ fontFamily: "'JetBrains Mono'", color: '#94a3b8', marginLeft: 4 }}>{cohorts.filter((c) => c.ownerName === '张药师').length}</span></>,
-            children: <div>{cohorts.filter((c) => c.ownerName === '张药师').map((c) => <CohortCard key={c.id} c={c} />)}</div> },
-          { key: 'sub',   label: <>我订阅的 <span style={{ fontFamily: "'JetBrains Mono'", color: '#94a3b8', marginLeft: 4 }}>{cohorts.filter((c) => c.isSubscribed).length}</span></>,
-            children: <div>{cohorts.filter((c) => c.isSubscribed).map((c) => <CohortCard key={c.id} c={c} />)}</div> },
-          { key: 'dept',  label: <>科室共享 <span style={{ fontFamily: "'JetBrains Mono'", color: '#94a3b8', marginLeft: 4 }}>{cohorts.filter((c) => c.visibility !== 'private').length}</span></>,
-            children: <div>{cohorts.filter((c) => c.visibility !== 'private').map((c) => <CohortCard key={c.id} c={c} />)}</div> },
-          { key: 'all',   label: <>全部 <span style={{ fontFamily: "'JetBrains Mono'", color: '#94a3b8', marginLeft: 4 }}>{cohorts.length}</span></>,
-            children: <div>{cohorts.map((c) => <CohortCard key={c.id} c={c} />)}</div> },
-        ]}
-      />
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
+        <Tabs
+          activeKey={tab}
+          onChange={setTab}
+          tabBarStyle={{ margin: 0 }}
+          items={[
+            { key: 'mine', label: <>我创建的 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{cohorts.filter((c) => c.ownerName === '张药师').length}</span></> },
+            { key: 'sub',  label: <>我订阅的 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{cohorts.filter((c) => c.isSubscribed).length}</span></> },
+            { key: 'dept', label: <>科室共享 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{cohorts.filter((c) => c.visibility !== 'private').length}</span></> },
+            { key: 'all',  label: <>全部 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{cohorts.length}</span></> },
+          ]}
+        />
+        <ViewToggle value={view} onChange={setView} />
+      </div>
+
+      {view === 'cards' && <div>{currentList.map((c) => <CohortCard key={c.id} c={c} />)}</div>}
+      {view === 'list' && <CohortTable data={currentList} />}
     </div>
   );
 }

@@ -1,7 +1,8 @@
-import { Space, Button, Select, Input } from 'antd';
+import { Space, Button, Select, Input, Table } from 'antd';
 import { PlusOutlined, ExportOutlined, SearchOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { useState } from 'react';
-import { Surface, PageTitle, StatusPill } from '@/components/ui';
+import { Surface, PageTitle, StatusPill, ViewToggle } from '@/components/ui';
+import { useViewMode } from '@/hooks/useViewMode';
 
 interface AdrReport {
   id: number; patient: string; bed: string; drug: string; reaction: string;
@@ -81,6 +82,7 @@ function AdrCard({ r }: { r: AdrReport }) {
 }
 
 export default function AdverseEvents() {
+  const [view, setView] = useViewMode('adverse', 'cards');
   const [filter, setFilter] = useState<'all' | 'severe' | 'pending' | 'submitted'>('all');
   const reports = filter === 'all' ? allReports
     : filter === 'severe' ? allReports.filter((r) => r.severity === 'severe')
@@ -129,12 +131,36 @@ export default function AdverseEvents() {
           <Select defaultValue="all" style={{ width: 130 }} size="small" options={[{ value: 'all', label: '所有严重度' }, { value: 'severe', label: '重度+' }, { value: 'moderate', label: '中度' }]} />
           <Select defaultValue="all" style={{ width: 140 }} size="small" options={[{ value: 'all', label: '所有状态' }, { value: 'pending', label: '待跟踪' }, { value: 'submitted', label: '已上报' }]} />
         </Space>
-        <Input size="small" prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 12 }} />} placeholder="搜索患者 / 药品" style={{ width: 220 }} />
+        <Space size={8}>
+          <Input size="small" prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 12 }} />} placeholder="搜索患者 / 药品" style={{ width: 220 }} />
+          <ViewToggle value={view} onChange={setView} />
+        </Space>
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
-        {reports.map((r) => <AdrCard key={r.id} r={r} />)}
-      </div>
+      {view === 'cards' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 12 }}>
+          {reports.map((r) => <AdrCard key={r.id} r={r} />)}
+        </div>
+      )}
+
+      {view === 'list' && (
+        <Surface padding={0}>
+          <Table dataSource={reports} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+            columns={[
+              { title: '编号', dataIndex: 'id', width: 100, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#0f766e' }}>ADR-{v}</code> },
+              { title: '患者', width: 140, render: (_, r: AdrReport) => <span><strong>{r.patient}</strong> <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 6 }}>{r.bed}</span></span> },
+              { title: '可疑药品', dataIndex: 'drug', width: 140, render: (v) => <strong>{v}</strong> },
+              { title: '反应描述', dataIndex: 'reaction', ellipsis: true, render: (v) => <span style={{ fontSize: 12, color: '#3f3f46' }}>{v}</span> },
+              { title: '严重度', dataIndex: 'severity', width: 90, render: (s: any) => <StatusPill tone={severityConf[s as keyof typeof severityConf].tone} dot>{severityConf[s as keyof typeof severityConf].label}</StatusPill> },
+              { title: '关联性', dataIndex: 'causality', width: 80 },
+              { title: '上报人', dataIndex: 'reporter', width: 80 },
+              { title: '状态', dataIndex: 'status', width: 110, render: (s: any) => <StatusPill tone={statusConf[s as keyof typeof statusConf].tone}>{statusConf[s as keyof typeof statusConf].label}</StatusPill> },
+              { title: '上报时间', dataIndex: 'reportedAt', width: 130, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmt(v)}</span> },
+              { title: '', width: 70, align: 'right' as const, render: () => <Button size="small" type="link" icon={<ArrowRightOutlined />}>详情</Button> },
+            ]}
+          />
+        </Surface>
+      )}
     </div>
   );
 }

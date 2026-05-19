@@ -1,11 +1,12 @@
-import { Space, Button, Tooltip } from 'antd';
+import { Space, Button, Tooltip, Table } from 'antd';
 import {
   PlusOutlined, SettingOutlined, FileSearchOutlined,
   PauseOutlined, ReloadOutlined, DatabaseOutlined, GlobalOutlined,
   ApiOutlined, FileOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import { connectors } from '@/mock';
-import { StatusPill, Surface, PageTitle, Metric } from '@/components/ui';
+import { StatusPill, Surface, PageTitle, Metric, ViewToggle } from '@/components/ui';
+import { useViewMode } from '@/hooks/useViewMode';
 import type { ConnectorItem } from '@/types';
 
 const statusConf = {
@@ -23,13 +24,19 @@ const sourceTypeIcons = {
 };
 
 export default function ConnectorList() {
+  const [view, setView] = useViewMode('connectors', 'cards');
   return (
     <div>
       <PageTitle
         eyebrow="数据接入"
         title="Connector"
         description="管理院内 HIS / LIS / PACS / 药库 等数据源接入器，监控同步状态与错误"
-        action={<Button type="primary" icon={<PlusOutlined />}>新建 Connector</Button>}
+        action={
+          <Space>
+            <ViewToggle value={view} onChange={setView} />
+            <Button type="primary" icon={<PlusOutlined />}>新建 Connector</Button>
+          </Space>
+        }
       />
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 16, marginBottom: 20 }}>
@@ -39,7 +46,30 @@ export default function ConnectorList() {
         <Surface><Metric label="今日事件量" value={connectors.reduce((s, c) => s + c.todayEvents, 0).toLocaleString()} accent="info" sublabel="条" /></Surface>
       </div>
 
-      <div style={{ display: 'grid', gap: 12 }}>
+      {view === 'list' && (
+        <Surface padding={0}>
+          <Table dataSource={connectors} rowKey="id" size="middle" pagination={false}
+            columns={[
+              { title: '名称', render: (_, c: ConnectorItem) => <Space>{sourceTypeIcons[c.sourceType].icon}<strong>{c.name}</strong></Space> },
+              { title: '类型', dataIndex: 'sourceType', width: 180, render: (v) => <StatusPill tone="accent">{sourceTypeIcons[v as keyof typeof sourceTypeIcons].label}</StatusPill> },
+              { title: 'Endpoint', dataIndex: 'endpoint', render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{v}</code> },
+              { title: '最后同步', dataIndex: 'lastSyncAt', width: 160, render: (v, c: ConnectorItem) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: c.status === 'error' ? '#dc2626' : '#71717a' }}>{new Date(v).toLocaleString('zh-CN')}</span> },
+              { title: '今日事件', dataIndex: 'todayEvents', width: 100, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 500 }}>{v.toLocaleString()}</span> },
+              { title: '成功率', dataIndex: 'successRate', width: 90, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", color: v > 0.95 ? '#16a34a' : v > 0 ? '#d97706' : '#dc2626' }}>{(v * 100).toFixed(1)}%</span> },
+              { title: '状态', dataIndex: 'status', width: 100, render: (s: any) => <StatusPill tone={statusConf[s as keyof typeof statusConf].tone} dot>{statusConf[s as keyof typeof statusConf].label}</StatusPill> },
+              { title: '', width: 140, align: 'right' as const, render: (_, c: ConnectorItem) => (
+                <Space size={2}>
+                  <Button type="text" size="small" icon={<SettingOutlined />} title="配置" />
+                  <Button type="text" size="small" icon={<FileSearchOutlined />} title="Mapping" />
+                  <Button type="text" size="small" icon={c.status === 'active' ? <PauseOutlined /> : <ReloadOutlined />} />
+                </Space>
+              )},
+            ]}
+          />
+        </Surface>
+      )}
+
+      {view === 'cards' && <div style={{ display: 'grid', gap: 12 }}>
         {connectors.map((c: ConnectorItem) => (
           <Surface key={c.id} hoverable>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 16, alignItems: 'flex-start' }}>
@@ -117,7 +147,7 @@ export default function ConnectorList() {
             </div>
           </Surface>
         ))}
-      </div>
+      </div>}
     </div>
   );
 }
