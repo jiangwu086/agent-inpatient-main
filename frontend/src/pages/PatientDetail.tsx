@@ -1,5 +1,5 @@
 // 患者详情 v3 · 核心是 AI 报告 + 可执行智能体，档案次要
-import { Button, Space, Avatar, Tabs, Input, Tooltip, Segmented } from 'antd';
+import { Button, Space, Avatar, Tabs, Input, Tooltip, Segmented, Checkbox } from 'antd';
 import {
   ArrowLeftOutlined, DownloadOutlined, PlayCircleOutlined,
   CheckCircleFilled, ExclamationCircleFilled, ClockCircleOutlined, AlertOutlined,
@@ -613,9 +613,20 @@ function SidePanel({ patient, recommendedAgents, onViewArchive }: {
 }) {
   const navigate = useNavigate();
   const [agentSearch, setAgentSearch] = useState('');
+  const [selectedAgents, setSelectedAgents] = useState<number[]>([]);
   const filteredAgents = agentSearch
     ? recommendedAgents.filter((a) => a.name.includes(agentSearch) || a.code.includes(agentSearch))
     : recommendedAgents;
+
+  const toggleAgent = (id: number) =>
+    setSelectedAgents((s) => s.includes(id) ? s.filter((x) => x !== id) : [...s, id]);
+  const allSelected = filteredAgents.length > 0 && filteredAgents.every((a) => selectedAgents.includes(a.id));
+  const toggleAll = () =>
+    setSelectedAgents(allSelected ? [] : filteredAgents.map((a) => a.id));
+  const runBatch = () => {
+    const ids = selectedAgents.join(',');
+    navigate(`/runs/new?patients=${patient.id}&agents=${ids}`);
+  };
 
   const abnormalLabs = (patient.labResults ?? [])
     .flatMap((p: any) => p.items.filter((it: any) => it.flag && it.flag !== 'normal'))
@@ -639,30 +650,70 @@ function SidePanel({ patient, recommendedAgents, onViewArchive }: {
             全部 <RightOutlined style={{ fontSize: 9 }} />
           </Button>
         </div>
-        <Input size="small" placeholder="搜索智能体" value={agentSearch} onChange={(e) => setAgentSearch(e.target.value)} style={{ marginBottom: 8 }} allowClear />
-        {filteredAgents.map((a) => (
-          <div key={a.id} style={{
-            padding: '8px 10px', marginBottom: 6,
-            background: '#fafaf9', borderRadius: 6,
-            display: 'flex', alignItems: 'center', gap: 8,
-            cursor: 'pointer', transition: 'background 100ms',
-          }}
-            onMouseEnter={(e) => (e.currentTarget.style.background = '#f1f5f9')}
-            onMouseLeave={(e) => (e.currentTarget.style.background = '#fafaf9')}
+        <Input size="small" placeholder="搜索智能体" value={agentSearch} onChange={(e) => setAgentSearch(e.target.value)} style={{ marginBottom: 6 }} allowClear />
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '2px 4px 6px', fontSize: 11 }}>
+          <Checkbox
+            checked={allSelected}
+            indeterminate={selectedAgents.length > 0 && !allSelected}
+            onChange={toggleAll}
           >
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 12, fontWeight: 500, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
-                {a.name}
-                {a.priority === 'P0' && <span style={{ fontSize: 9, padding: '0 4px', background: '#fef2f2', color: '#dc2626', borderRadius: 2, fontWeight: 600 }}>P0</span>}
+            <span style={{ color: '#71717a' }}>全选</span>
+          </Checkbox>
+          <span style={{ color: selectedAgents.length > 0 ? '#2563eb' : '#a1a1aa', fontFamily: "'JetBrains Mono'" }}>
+            已选 {selectedAgents.length} / {filteredAgents.length}
+          </span>
+        </div>
+        {filteredAgents.map((a) => {
+          const checked = selectedAgents.includes(a.id);
+          return (
+            <div key={a.id} style={{
+              padding: '8px 10px', marginBottom: 6,
+              background: checked ? '#eff6ff' : '#fafaf9', borderRadius: 6,
+              border: checked ? '1px solid #2563eb' : '1px solid transparent',
+              display: 'flex', alignItems: 'center', gap: 8,
+              transition: 'all 100ms',
+            }}>
+              <Checkbox checked={checked} onChange={() => toggleAgent(a.id)} />
+              <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={() => toggleAgent(a.id)}>
+                <div style={{ fontSize: 12, fontWeight: 500, color: '#0f172a', display: 'flex', alignItems: 'center', gap: 6 }}>
+                  {a.name}
+                  {a.priority === 'P0' && <span style={{ fontSize: 9, padding: '0 4px', background: '#fef2f2', color: '#dc2626', borderRadius: 2, fontWeight: 600 }}>P0</span>}
+                </div>
+                <div style={{ fontSize: 10, color: '#71717a', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {a.category}
+                </div>
               </div>
-              <div style={{ fontSize: 10, color: '#71717a', marginTop: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                {a.category}
-              </div>
+              <Tooltip title="立即运行单个">
+                <Button size="small" type="text" icon={<PlayCircleOutlined />}
+                  onClick={() => navigate(`/runs/new?patients=${patient.id}&agents=${a.id}`)} />
+              </Tooltip>
             </div>
-            <Button size="small" type="primary" icon={<PlayCircleOutlined />}>运行</Button>
-          </div>
-        ))}
+          );
+        })}
       </div>
+
+      {/* 批量运行 sticky 底部 */}
+      {selectedAgents.length > 0 && (
+        <div style={{
+          position: 'sticky', bottom: 0, marginTop: 'auto',
+          padding: '10px 14px',
+          background: '#ffffff',
+          borderTop: '1px solid rgba(15,23,42,0.08)',
+          boxShadow: '0 -4px 12px -8px rgba(15, 23, 42, 0.10)',
+        }}>
+          <Button
+            type="primary"
+            icon={<PlayCircleOutlined />}
+            block
+            onClick={runBatch}
+          >
+            对该患者运行 {selectedAgents.length} 个智能体
+          </Button>
+          <div style={{ fontSize: 10, color: '#71717a', textAlign: 'center', marginTop: 4 }}>
+            将进入执行向导确认参数
+          </div>
+        </div>
+      )}
 
       {/* 档案摘要 */}
       <div style={{ padding: '8px 14px 14px', borderTop: '1px solid rgba(15,23,42,0.04)' }}>
