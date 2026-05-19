@@ -89,23 +89,13 @@ export default function Dashboard() {
   const [riskFilter, setRiskFilter] = useState<string[]>(role.defaultRiskFilter ?? []);
   const [search, setSearch] = useState('');
   const [selectedId, setSelectedId] = useState<number | null>(todoTasks[0]?.id ?? null);
+  const [leftW, setLeftW] = useState(220);
+  const [centerW, setCenterW] = useState(380);
 
   useEffect(() => {
     setBucketKey(role.defaultBucket);
     setRiskFilter(role.defaultRiskFilter ?? []);
   }, [role.id]);
-
-  // 主任 / 质控角色走 dashboard 模式
-  if (role.layoutMode === 'dashboard') return <DirectorDashboard />;
-
-  // 三栏可拖动宽度
-  const [leftW, setLeftW] = useState(220);
-  const [centerW, setCenterW] = useState(380);
-
-  const greeting = (() => {
-    const h = new Date().getHours();
-    return h < 11 ? '早上好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
-  })();
 
   const bucket = buckets.find((b) => b.key === bucketKey) ?? buckets[0];
 
@@ -126,6 +116,14 @@ export default function Dashboard() {
         return sa - sb;
       });
   }, [bucketKey, riskFilter, search]);
+
+  // 主任角色走 dashboard 模式（所有 hooks 之后才能 early return）
+  if (role.layoutMode === 'dashboard') return <DirectorDashboard />;
+
+  const greeting = (() => {
+    const h = new Date().getHours();
+    return h < 11 ? '早上好' : h < 14 ? '中午好' : h < 18 ? '下午好' : '晚上好';
+  })();
 
   const selected = todoTasks.find((t) => t.id === selectedId) ?? filtered[0];
   const selectedSla = slaText(selected?.slaDueAt);
