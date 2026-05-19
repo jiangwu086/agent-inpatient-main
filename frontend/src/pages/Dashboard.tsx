@@ -344,8 +344,38 @@ export default function Dashboard() {
               {/* 单据 Body + 右侧 ToC nav —— absolute 浮动不占栏 */}
               <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#f8fafc' }}>
                 <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 14px' }}>
+                {/* ─── 关系上下文条 ─── */}
+                <div style={{
+                  background: 'linear-gradient(135deg, #eff6ff 0%, #fafafa 100%)',
+                  borderRadius: 10, marginBottom: 10, padding: '10px 14px',
+                  boxShadow: '0 0 0 1px rgba(15,23,42,0.04)',
+                  display: 'flex', alignItems: 'center', gap: 14, fontSize: 12, flexWrap: 'wrap',
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontSize: 10, color: '#71717a', letterSpacing: '0.04em' }}>任务来源</span>
+                    <span style={{ fontSize: 12, color: '#0f172a', fontWeight: 600 }}>HIS 抗菌药审方派单</span>
+                  </div>
+                  <span style={{ color: '#cbd5e1' }}>|</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontSize: 10, color: '#71717a', letterSpacing: '0.04em' }}>关联依据</span>
+                    <span style={{ fontSize: 12, color: '#0f172a' }}>分管病区 <strong>RICU</strong> + 抗菌药特殊使用级</span>
+                  </div>
+                  <span style={{ color: '#cbd5e1' }}>|</span>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontSize: 10, color: '#71717a', letterSpacing: '0.04em' }}>主治医师</span>
+                    <span style={{ fontSize: 12, color: '#0f172a', fontWeight: 600 }}>{detailedPatient.attendingPhysician}</span>
+                    <span style={{ fontSize: 10, color: '#a1a1aa' }}>→</span>
+                    <span style={{ fontSize: 12, color: '#2563eb', fontWeight: 600 }}>张药师</span>
+                  </div>
+                  <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 4, fontSize: 11, color: '#71717a' }}>
+                    <span>数据完整度</span>
+                    <strong style={{ color: '#16a34a', fontFamily: "'JetBrains Mono'" }}>92%</strong>
+                    <span style={{ color: '#cbd5e1' }}>·</span>
+                    <span>缺 PACS 影像 1 张</span>
+                  </div>
+                </div>
                 {/* ─── 病案首页 ─── */}
-                <HisBox id="sec-basic" title="病案首页 / 入院信息">
+                <HisBox id="sec-basic" source="HIS" title="病案首页 / 入院信息">
                   <HisGrid items={[
                     { k: '姓名',     v: `${detailedPatient.name} (${detailedPatient.gender === 'male' ? '男' : '女'})`, bold: true },
                     { k: '年龄',     v: `${detailedPatient.age} 岁`        },
@@ -364,7 +394,7 @@ export default function Dashboard() {
 
                 {/* ─── 入院体征 ─── */}
                 {detailedPatient.vitals && (
-                  <HisBox id="sec-vitals" title="入院体征">
+                  <HisBox id="sec-vitals" source={["HIS", "护理"]} title="入院体征">
                     <HisGrid cols={3} items={[
                       { k: '体温 T',  v: `${detailedPatient.vitals.t} °C`, danger: (detailedPatient.vitals.t ?? 0) > 37.3 },
                       { k: '脉搏 P',  v: `${detailedPatient.vitals.p} bpm` },
@@ -377,7 +407,7 @@ export default function Dashboard() {
                 )}
 
                 {/* ─── 病史 ─── */}
-                <HisBox id="sec-history" title="病史">
+                <HisBox id="sec-history" source="EMR" title="病史">
                   <div style={{ padding: '6px 14px 10px', fontSize: 12, lineHeight: 1.75 }}>
                     <BlockLine k="主诉"     v={detailedPatient.chiefComplaint} />
                     <BlockLine k="现病史"   v={detailedPatient.presentIllness} />
@@ -391,7 +421,7 @@ export default function Dashboard() {
                 </HisBox>
 
                 {/* ─── 过敏史 ─── */}
-                <HisBox id="sec-allergy" title="过敏史" danger>
+                <HisBox id="sec-allergy" source={["EMR", "HIS"]} title="过敏史" danger>
                   <div style={{ padding: '6px 14px 10px' }}>
                     {(detailedPatient.allergyDetails ?? []).map((a, i) => (
                       <div key={i} style={{ fontSize: 12, color: '#dc2626', marginBottom: 4 }}>
@@ -403,7 +433,7 @@ export default function Dashboard() {
                 </HisBox>
 
                 {/* ─── 诊断 ─── */}
-                <HisBox id="sec-diagnosis" title="当前诊断">
+                <HisBox id="sec-diagnosis" source="HIS" title="当前诊断">
                   <table className="his-table">
                     <thead><tr><th style={{ width: 40 }}>#</th><th style={{ width: 100 }}>ICD-10</th><th>诊断名称</th><th style={{ width: 60 }}>主诊</th></tr></thead>
                     <tbody>
@@ -420,7 +450,7 @@ export default function Dashboard() {
                 </HisBox>
 
                 {/* ─── 在用医嘱 ─── */}
-                <HisBox id="sec-meds" title={`当前医嘱（长期 ${(detailedPatient.medications ?? []).filter((m) => m.type === 'long_term' && !m.stoppedAt).length}）`}>
+                <HisBox id="sec-meds" source="HIS" title={`当前医嘱（长期 ${(detailedPatient.medications ?? []).filter((m) => m.type === 'long_term' && !m.stoppedAt).length}）`}>
                   <table className="his-table">
                     <thead>
                       <tr>
@@ -449,7 +479,7 @@ export default function Dashboard() {
 
                 {/* ─── 实验室结果（按面板分组）─── */}
                 {(detailedPatient.labResults ?? []).map((panel, idx) => (
-                  <HisBox key={idx} title={`${panel.panel} · ${new Date(panel.measuredAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}${panel.sampleType ? ' · ' + panel.sampleType : ''}`}>
+                  <HisBox key={idx} source="LIS" title={`${panel.panel} · ${new Date(panel.measuredAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}${panel.sampleType ? ' · ' + panel.sampleType : ''}`}>
                     <table className="his-table">
                       <thead><tr><th style={{ width: 130 }}>项目</th><th style={{ width: 90 }}>简称</th><th style={{ width: 110 }}>结果</th><th style={{ width: 80 }}>单位</th><th>参考范围</th></tr></thead>
                       <tbody>
@@ -482,7 +512,7 @@ export default function Dashboard() {
 
                 {/* ─── 微生物 ─── */}
                 {(detailedPatient.microbiology ?? []).length > 0 && (
-                  <HisBox id="sec-micro" title="微生物 / 病原学">
+                  <HisBox id="sec-micro" source={["LIS", "Skill"]} title="微生物 / 病原学">
                     <table className="his-table">
                       <thead><tr><th style={{ width: 140 }}>样本</th><th style={{ width: 80 }}>方法</th><th style={{ width: 90 }}>采集</th><th>结果</th></tr></thead>
                       <tbody>
@@ -518,7 +548,7 @@ export default function Dashboard() {
 
                 {/* ─── 影像 ─── */}
                 {(detailedPatient.imagings ?? []).length > 0 && (
-                  <HisBox id="sec-imaging" title="影像 / 检查报告">
+                  <HisBox id="sec-imaging" source="PACS" title="影像 / 检查报告">
                     {detailedPatient.imagings!.map((img, i) => (
                       <div key={i} style={{ padding: '8px 14px', borderBottom: i < detailedPatient.imagings!.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -536,7 +566,7 @@ export default function Dashboard() {
 
                 {/* ─── 病程记录 ─── */}
                 {(detailedPatient.progressNotes ?? []).length > 0 && (
-                  <HisBox id="sec-progress" title="病程记录">
+                  <HisBox id="sec-progress" source="EMR" title="病程记录">
                     {detailedPatient.progressNotes!.map((n, i) => (
                       <div key={i} style={{ padding: '8px 14px', borderBottom: i < detailedPatient.progressNotes!.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -551,7 +581,7 @@ export default function Dashboard() {
 
                 {/* ─── 出入量 ─── */}
                 {(detailedPatient.intakeOutput ?? []).length > 0 && (
-                  <HisBox id="sec-io" title="近期出入量">
+                  <HisBox id="sec-io" source="护理" title="近期出入量">
                     <table className="his-table">
                       <thead><tr><th style={{ width: 90 }}>日期</th><th>入量</th><th>出量</th><th>尿量</th><th>CRRT</th><th>平衡</th></tr></thead>
                       <tbody>
@@ -574,7 +604,7 @@ export default function Dashboard() {
                 )}
 
                 {/* AI 评估结论 */}
-                <HisBox id="sec-ai" title="AI 评估结论" danger>
+                <HisBox id="sec-ai" source="AI" title="AI 评估结论" danger>
                   <div style={{
                     padding: '10px 14px', fontSize: 12, color: '#3f3f46', lineHeight: 1.7,
                   }}>
@@ -591,7 +621,7 @@ export default function Dashboard() {
                 </HisBox>
 
                 {/* 风险点 - 表格 */}
-                <HisBox id="sec-risks" title="风险点明细（3 项）">
+                <HisBox id="sec-risks" source="AI" title="风险点明细（3 项）">
                   <table className="his-table">
                     <thead>
                       <tr>
@@ -610,7 +640,7 @@ export default function Dashboard() {
                 </HisBox>
 
                 {/* 建议处置 */}
-                <HisBox id="sec-plan" title="药学建议处置">
+                <HisBox id="sec-plan" source="AI" title="药学建议处置">
                   <div style={{ padding: '10px 14px', fontSize: 12, lineHeight: 1.85, color: '#3f3f46' }}>
                     <div style={{ fontSize: 13, fontWeight: 600, color: '#2563eb', marginBottom: 6 }}>
                       建议方案：万古霉素 1g iv q24h
@@ -666,8 +696,20 @@ export default function Dashboard() {
   );
 }
 
-/* Section Box —— 柔化无边框 + anchor */
-function HisBox({ id, title, children, danger }: { id?: string; title: string; children: React.ReactNode; danger?: boolean }) {
+/* Section Box —— 柔化无边框 + anchor + 数据来源徽章 */
+type DataSource = 'HIS' | 'LIS' | 'PACS' | 'EMR' | '护理' | 'Skill' | 'AI';
+const sourceColor: Record<DataSource, string> = {
+  HIS:  '#2563eb',
+  LIS:  '#7c3aed',
+  PACS: '#0891b2',
+  EMR:  '#0369a1',
+  '护理': '#16a34a',
+  Skill: '#d97706',
+  AI:   '#dc2626',
+};
+
+function HisBox({ id, title, children, danger, source }: { id?: string; title: string; children: React.ReactNode; danger?: boolean; source?: DataSource | DataSource[] }) {
+  const sources = Array.isArray(source) ? source : source ? [source] : [];
   return (
     <div
       id={id}
@@ -691,7 +733,17 @@ function HisBox({ id, title, children, danger }: { id?: string; title: string; c
           background: danger ? '#dc2626' : '#2563eb',
           borderRadius: 2,
         }} />
-        {title}
+        <span style={{ flex: 1 }}>{title}</span>
+        {sources.map((s) => (
+          <span key={s} style={{
+            fontSize: 9, padding: '1px 6px', borderRadius: 3,
+            background: sourceColor[s] + '14',  // 8% opacity
+            color: sourceColor[s],
+            fontFamily: "'JetBrains Mono'", fontWeight: 600, letterSpacing: '0.04em',
+          }}>
+            {s}
+          </span>
+        ))}
       </div>
       {children}
     </div>
