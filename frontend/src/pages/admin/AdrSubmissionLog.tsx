@@ -126,53 +126,6 @@ export default function AdrSubmissionLog() {
         <KpiCard label="严重 ADR" value={String(stats.serious)} sub="severity = serious" color="#dc2626" pulse={stats.serious > 0} />
       </div>
 
-      {/* 第二行：趋势 + 反应分布 + 严重 ADR 时间线 */}
-      <div style={{
-        display: 'grid', gridTemplateColumns: '1.6fr 1fr 1.2fr', gap: 12, marginBottom: 16,
-      }}>
-        <Surface padding={16}>
-          <SectionHeader title="30 天上报趋势" />
-          <TrendChart data={trend30} />
-        </Surface>
-        <Surface padding={16}>
-          <SectionHeader title="反应类型分布" subtitle={`${reactionDist.length} 类`} />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {reactionDist.slice(0, 8).map((r) => {
-              const max = reactionDist[0].count;
-              return (
-                <div key={r.reaction} style={{ display: 'grid', gridTemplateColumns: '90px 1fr 32px', gap: 8, alignItems: 'center', fontSize: 12 }}>
-                  <span style={{ color: '#3f3f46' }}>{r.reaction}</span>
-                  <div style={{ height: 6, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden' }}>
-                    <div style={{ width: `${(r.count / max) * 100}%`, height: '100%', background: '#7c3aed' }} />
-                  </div>
-                  <span style={{ fontFamily: mono, color: '#09090b', fontWeight: 600, textAlign: 'right' }}>{r.count}</span>
-                </div>
-              );
-            })}
-          </div>
-        </Surface>
-        <Surface padding={16}>
-          <SectionHeader title="严重 ADR 时间线" subtitle="severity = serious" />
-          {seriousAdrs.length === 0 && <div style={{ padding: 20, textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>暂无严重 ADR</div>}
-          <div style={{ position: 'relative', paddingLeft: 14 }}>
-            <div style={{ position: 'absolute', left: 4, top: 4, bottom: 4, width: 2, background: '#fee2e2' }} />
-            {seriousAdrs.map((a) => (
-              <div key={a.id} style={{ padding: '6px 0', position: 'relative', cursor: 'pointer' }}
-                onClick={() => navigate(`/admin/adr-submissions/${a.id}`)}>
-                <span style={{ position: 'absolute', left: -10, top: 12, width: 8, height: 8, borderRadius: 4, background: '#dc2626' }} />
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#71717a' }}>
-                  <span style={{ fontFamily: mono }}>{a.adrId}</span>
-                  <span style={{ fontFamily: mono }}>{fmt(a.submittedAt)}</span>
-                </div>
-                <div style={{ fontSize: 12, color: '#0f172a', marginTop: 2 }}>
-                  <strong>{a.drugName}</strong> · {a.suspectedReaction}
-                </div>
-              </div>
-            ))}
-          </div>
-        </Surface>
-      </div>
-
       {/* 主表 */}
       <Surface padding={0}>
         <Table
@@ -244,6 +197,66 @@ export default function AdrSubmissionLog() {
           ]}
         />
       </Surface>
+
+      {/* 底部参考分析 */}
+      <div style={{
+        marginTop: 20, marginBottom: 10,
+        display: 'flex', alignItems: 'baseline', gap: 8,
+      }}>
+        <h3 style={{
+          margin: 0, fontSize: 13, fontWeight: 600, color: '#3f3f46',
+          letterSpacing: '0.02em',
+        }}>上报数据分析</h3>
+        <span style={{ fontSize: 11, color: '#94a3b8' }}>
+          趋势 · 反应类型 · 严重事件
+        </span>
+        <div style={{ flex: 1, height: 1, background: 'rgba(9,9,11,0.06)' }} />
+      </div>
+      <div style={{
+        display: 'grid', gridTemplateColumns: '1.6fr 1fr 1.2fr', gap: 12,
+      }}>
+        <Surface padding={16}>
+          <SectionHeader title="30 天上报趋势" />
+          <TrendChart data={trend30} />
+        </Surface>
+        <Surface padding={16}>
+          <SectionHeader title="反应类型分布" subtitle={`${reactionDist.length} 类`} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {reactionDist.slice(0, 8).map((r) => {
+              const max = reactionDist[0].count;
+              return (
+                <div key={r.reaction} style={{ display: 'grid', gridTemplateColumns: '90px 1fr 32px', gap: 8, alignItems: 'center', fontSize: 12 }}>
+                  <span style={{ color: '#3f3f46' }}>{r.reaction}</span>
+                  <div style={{ height: 6, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden' }}>
+                    <div style={{ width: `${(r.count / max) * 100}%`, height: '100%', background: '#7c3aed' }} />
+                  </div>
+                  <span style={{ fontFamily: mono, color: '#09090b', fontWeight: 600, textAlign: 'right' }}>{r.count}</span>
+                </div>
+              );
+            })}
+          </div>
+        </Surface>
+        <Surface padding={16}>
+          <SectionHeader title="严重 ADR 时间线" subtitle="severity = serious" />
+          {seriousAdrs.length === 0 && <div style={{ padding: 20, textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>暂无严重 ADR</div>}
+          <div style={{ position: 'relative', paddingLeft: 14 }}>
+            <div style={{ position: 'absolute', left: 4, top: 4, bottom: 4, width: 2, background: '#fee2e2' }} />
+            {seriousAdrs.map((a) => (
+              <div key={a.id} style={{ padding: '6px 0', position: 'relative', cursor: 'pointer' }}
+                onClick={() => navigate(`/admin/adr-submissions/${a.id}`)}>
+                <span style={{ position: 'absolute', left: -10, top: 12, width: 8, height: 8, borderRadius: 4, background: '#dc2626' }} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#71717a' }}>
+                  <span style={{ fontFamily: mono }}>{a.adrId}</span>
+                  <span style={{ fontFamily: mono }}>{fmt(a.submittedAt)}</span>
+                </div>
+                <div style={{ fontSize: 12, color: '#0f172a', marginTop: 2 }}>
+                  <strong>{a.drugName}</strong> · {a.suspectedReaction}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Surface>
+      </div>
     </div>
   );
 }

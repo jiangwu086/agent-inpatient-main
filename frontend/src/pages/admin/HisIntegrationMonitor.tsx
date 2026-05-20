@@ -201,14 +201,14 @@ export default function HisIntegrationMonitor() {
           <TrendChart data={hisPush7dTrend} />
         </Surface>
 
-        <Surface padding={16}>
+        <Surface padding={12}>
           <SectionHeader title="资源类型分布" />
           <ResourceDist data={hisResourceTypeDist} />
         </Surface>
 
-        <Surface padding={16}>
-          <SectionHeader title="状态分布" />
-          <StatusBars stats={stats} />
+        <Surface padding={12}>
+          <SectionHeader title="状态分布矩阵" />
+          <StatusMatrix stats={stats} />
         </Surface>
       </div>
 
@@ -419,58 +419,86 @@ function TrendChart({ data }: { data: { dates: string[]; ok: number[]; failed: n
 
 function ResourceDist({ data }: { data: { type: string; count: number; color: string }[] }) {
   const total = data.reduce((s, d) => s + d.count, 0);
-  const cx = 70, cy = 70, r = 56;
+  const cx = 80, cy = 80, rOuter = 80, rInner = 50;
   let acc = 0;
   const arcs = data.map((d) => {
     const start = (acc / total) * Math.PI * 2 - Math.PI / 2;
     acc += d.count;
     const end = (acc / total) * Math.PI * 2 - Math.PI / 2;
     const large = end - start > Math.PI ? 1 : 0;
-    const x1 = cx + r * Math.cos(start), y1 = cy + r * Math.sin(start);
-    const x2 = cx + r * Math.cos(end), y2 = cy + r * Math.sin(end);
-    return { d: `M ${cx} ${cy} L ${x1} ${y1} A ${r} ${r} 0 ${large} 1 ${x2} ${y2} Z`, color: d.color, type: d.type };
+    const x1o = cx + rOuter * Math.cos(start), y1o = cy + rOuter * Math.sin(start);
+    const x2o = cx + rOuter * Math.cos(end),   y2o = cy + rOuter * Math.sin(end);
+    const x1i = cx + rInner * Math.cos(end),   y1i = cy + rInner * Math.sin(end);
+    const x2i = cx + rInner * Math.cos(start), y2i = cy + rInner * Math.sin(start);
+    return {
+      d: `M ${x1o.toFixed(1)} ${y1o.toFixed(1)} A ${rOuter} ${rOuter} 0 ${large} 1 ${x2o.toFixed(1)} ${y2o.toFixed(1)} L ${x1i.toFixed(1)} ${y1i.toFixed(1)} A ${rInner} ${rInner} 0 ${large} 0 ${x2i.toFixed(1)} ${y2i.toFixed(1)} Z`,
+      color: d.color, type: d.type,
+    };
   });
   return (
-    <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-      <svg viewBox="0 0 140 140" width={120} height={120} style={{ flexShrink: 0 }}>
-        {arcs.map((a, i) => <path key={i} d={a.d} fill={a.color} opacity={0.85} stroke="#ffffff" strokeWidth={1.5} />)}
-        <circle cx={cx} cy={cy} r={28} fill="#ffffff" />
-        <text x={cx} y={cy - 2} fontSize={9} fill="#71717a" textAnchor="middle">本周</text>
-        <text x={cx} y={cy + 12} fontSize={13} fontFamily={mono} fontWeight={700} fill="#09090b" textAnchor="middle">{total}</text>
+    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+      <svg viewBox="0 0 160 160" width={120} height={120} style={{ flexShrink: 0 }}>
+        {arcs.map((a, i) => <path key={i} d={a.d} fill={a.color} opacity={0.9} stroke="#ffffff" strokeWidth={1.5} />)}
+        <text x={cx} y={cy - 4} fontSize={20} fontFamily={mono} fontWeight={700} fill="#09090b" textAnchor="middle">
+          {total}
+        </text>
+        <text x={cx} y={cy + 14} fontSize={9} fill="#71717a" textAnchor="middle" letterSpacing="0.08em">本周 PUSH</text>
       </svg>
-      <div style={{ flex: 1 }}>
-        {data.map((d) => (
-          <div key={d.type} style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4, fontSize: 11 }}>
-            <span style={{ width: 8, height: 8, background: d.color, borderRadius: 2 }} />
-            <span style={{ flex: 1, color: '#3f3f46' }}>{d.type}</span>
-            <span style={{ fontFamily: mono, color: '#09090b', fontWeight: 600 }}>{d.count}</span>
-          </div>
-        ))}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        {data.map((d) => {
+          const pct = total > 0 ? (d.count / total) * 100 : 0;
+          return (
+            <div key={d.type} style={{
+              display: 'grid', gridTemplateColumns: '10px 1fr 32px 36px',
+              gap: 6, alignItems: 'center', fontSize: 11,
+              padding: '3px 0', borderBottom: '1px dashed rgba(9,9,11,0.04)',
+            }}>
+              <span style={{ width: 8, height: 8, background: d.color, borderRadius: 2 }} />
+              <span style={{ color: '#3f3f46', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.type}</span>
+              <span style={{ fontFamily: mono, color: '#09090b', fontWeight: 600, textAlign: 'right' }}>{d.count}</span>
+              <span style={{ fontFamily: mono, color: '#71717a', textAlign: 'right' }}>{pct.toFixed(0)}%</span>
+            </div>
+          );
+        })}
       </div>
     </div>
   );
 }
 
-function StatusBars({ stats }: { stats: { acked: number; sent: number; pending: number; failed: number; dead: number } }) {
+function StatusMatrix({ stats }: { stats: { acked: number; sent: number; pending: number; failed: number; dead: number } }) {
   const items = [
-    { label: 'ACKED',   v: stats.acked,   c: '#16a34a' },
-    { label: 'SENT',    v: stats.sent,    c: '#2563eb' },
     { label: 'PENDING', v: stats.pending, c: '#71717a' },
+    { label: 'SENDING', v: stats.sent,    c: '#2563eb' },
+    { label: 'ACKED',   v: stats.acked,   c: '#16a34a' },
     { label: 'FAILED',  v: stats.failed,  c: '#d97706' },
     { label: 'DEAD',    v: stats.dead,    c: '#dc2626' },
   ];
+  const total = items.reduce((s, it) => s + it.v, 0) || 1;
   const max = Math.max(...items.map((i) => i.v), 1);
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-      {items.map((it) => (
-        <div key={it.label} style={{ display: 'grid', gridTemplateColumns: '70px 1fr 40px', gap: 8, alignItems: 'center', fontSize: 11 }}>
-          <span style={{ fontFamily: mono, color: it.c, fontWeight: 600 }}>{it.label}</span>
-          <div style={{ height: 8, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden' }}>
-            <div style={{ width: `${(it.v / max) * 100}%`, height: '100%', background: it.c }} />
+    <div style={{
+      display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6,
+    }}>
+      {items.map((it) => {
+        const pct = (it.v / total) * 100;
+        return (
+          <div key={it.label} style={{
+            display: 'flex', flexDirection: 'column', alignItems: 'center',
+            padding: '6px 4px', borderRadius: 4,
+            background: `${it.c}08`, border: `1px solid ${it.c}22`,
+          }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 2 }}>
+              <span style={{ width: 6, height: 6, background: it.c, borderRadius: 3 }} />
+              <span style={{ fontSize: 9, fontFamily: mono, color: it.c, fontWeight: 700, letterSpacing: '0.04em' }}>{it.label}</span>
+            </div>
+            <div style={{ fontSize: 18, fontFamily: mono, fontWeight: 700, color: it.c, lineHeight: 1.1 }}>{it.v}</div>
+            <div style={{ fontSize: 9, color: '#94a3b8', fontFamily: mono, marginTop: 1 }}>{pct.toFixed(0)}%</div>
+            <div style={{ width: '100%', height: 3, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden', marginTop: 4 }}>
+              <div style={{ width: `${(it.v / max) * 100}%`, height: '100%', background: it.c }} />
+            </div>
           </div>
-          <span style={{ fontFamily: mono, color: '#09090b', textAlign: 'right', fontWeight: 600 }}>{it.v}</span>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

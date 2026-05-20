@@ -9,7 +9,7 @@ import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { billingCharges, billingMonthlyReport } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
-import type { BillingCharge, HisPushStatus } from '@/types';
+import type { BillingCharge, HisPushStatus, SignoffStatus } from '@/types';
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
@@ -43,13 +43,24 @@ const fmtDate = (s?: string) => s ? new Date(s).toLocaleDateString('zh-CN', {
   month: '2-digit', day: '2-digit',
 }) : '—';
 
-const STATUS_FILTERS: Array<{ key: HisPushStatus | 'all'; label: string }> = [
-  { key: 'all',     label: '全部' },
-  { key: 'pending', label: 'PENDING' },
-  { key: 'sent',    label: 'SENT' },
-  { key: 'acked',   label: 'ACKED' },
-  { key: 'failed',  label: 'FAILED' },
-  { key: 'dead',    label: 'DEAD' },
+const SIGNOFF_FILTERS: Array<{ key: SignoffStatus | 'all'; label: string }> = [
+  { key: 'all',                 label: '全部' },
+  { key: 'ai_flagged',          label: 'AI 已标红' },
+  { key: 'pharmacist_decided',  label: '药师已签字' },
+  { key: 'physician_replied',   label: '医生已回复' },
+  { key: 'signoff_complete',    label: '三方签字齐' },
+  { key: 'billing_charged',     label: '已加收' },
+  { key: 'writeback_done',      label: '病程已回写' },
+  { key: 'closed_no_charge',    label: '未走完' },
+];
+
+const HIS_FILTERS: Array<{ value: HisPushStatus | 'all'; label: string }> = [
+  { value: 'all',     label: '全部' },
+  { value: 'pending', label: 'PENDING' },
+  { value: 'sent',    label: 'SENT' },
+  { value: 'acked',   label: 'ACKED' },
+  { value: 'failed',  label: 'FAILED' },
+  { value: 'dead',    label: 'DEAD' },
 ];
 
 /* ─── 内联小图表（无外部依赖） ─── */
@@ -94,10 +105,14 @@ function MiniSignoffSteps({ b }: { b: BillingCharge }) {
 export default function BillingChargeList() {
   const navigate = useNavigate();
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<HisPushStatus | 'all'>('all');
+  const [signoffFilter, setSignoffFilter] = useState<SignoffStatus | 'all'>('all');
+  const [hisFilter, setHisFilter] = useState<HisPushStatus | 'all'>('all');
   const [deptFilter, setDeptFilter] = useState<string | undefined>();
   const [physicianFilter, setPhysicianFilter] = useState<string | undefined>();
   const [amountSeg, setAmountSeg] = useState<'all' | 'capped' | 'normal'>('all');
+
+  const signoffOf = (b: BillingCharge): SignoffStatus | undefined =>
+    b.signoffStatus ?? b.signoff?.status;
 
   const depts = useMemo(() => Array.from(new Set(billingCharges.map((b) => b.deptName))), []);
   const physicians = useMemo(
@@ -106,14 +121,25 @@ export default function BillingChargeList() {
   );
 
   const filtered = useMemo(() => billingCharges.filter((b) => {
-    if (statusFilter !== 'all' && b.hisPushStatus !== statusFilter) return false;
+    if (signoffFilter !== 'all' && signoffOf(b) !== signoffFilter) return false;
+    if (hisFilter !== 'all' && b.hisPushStatus !== hisFilter) return false;
     if (deptFilter && b.deptName !== deptFilter) return false;
     if (physicianFilter && b.attendingPhysician !== physicianFilter) return false;
     if (amountSeg === 'capped' && !b.cappedReached) return false;
     if (amountSeg === 'normal' && b.cappedReached) return false;
     if (search && !(`${b.patientName}${b.patientMrn}${b.id}`.toLowerCase().includes(search.toLowerCase()))) return false;
     return true;
-  }), [search, statusFilter, deptFilter, physicianFilter, amountSeg]);
+  }), [search, signoffFilter, hisFilter, deptFilter, physicianFilter, amountSeg]);
+
+  // 各签字进度计数
+  const signoffCounts = useMemo(() => {
+    const m: Record<string, number> = { all: billingCharges.length };
+    for (const b of billingCharges) {
+      const s = signoffOf(b);
+      if (s) m[s] = (m[s] ?? 0) + 1;
+    }
+    return m;
+  }, []);
 
   const monthlySpark = useMemo(
     () => billingMonthlyReport.dailyTrend.slice(-7).map((d) => d.amount),
@@ -149,13 +175,23 @@ export default function BillingChargeList() {
             allowClear
           />
           <Space.Compact size="small">
-            {STATUS_FILTERS.map((f) => (
-              <Button
-                key={f.key}
-                type={statusFilter === f.key ? 'primary' : 'default'}
-                onClick={() => setStatusFilter(f.key)}
-              >{f.label}</Button>
-            ))}
+            {SIGNOFF_FILTERS.map((f) => {
+              const c = signoffCounts[f.key] ?? 0;
+              const active = signoffFilter === f.key;
+              return (
+                <Button
+                  key={f.key}
+                  type={active ? 'primary' : 'default'}
+                  onClick={() => setSignoffFilter(f.key)}
+                >
+                  {f.label}
+                  <span style={{
+                    marginLeft: 6, fontFamily: mono, fontSize: 10,
+                    color: active ? 'rgba(255,255,255,0.85)' : '#94a3b8',
+                  }}>{c}</span>
+                </Button>
+              );
+            })}
           </Space.Compact>
           <Select size="small" placeholder="科室" allowClear value={deptFilter}
             onChange={(v) => setDeptFilter(v)} style={{ minWidth: 130 }}
@@ -163,6 +199,12 @@ export default function BillingChargeList() {
           <Select size="small" placeholder="主治医师" allowClear value={physicianFilter}
             onChange={(v) => setPhysicianFilter(v)} style={{ minWidth: 130 }}
             options={physicians.map((d) => ({ value: d, label: d }))} />
+          <Select size="small" value={hisFilter} onChange={(v) => setHisFilter(v)}
+            style={{ minWidth: 150 }}
+            options={HIS_FILTERS.map((h) => ({
+              value: h.value,
+              label: <span>HIS 回写 · <span style={{ fontFamily: mono }}>{h.label}</span></span>,
+            }))} />
           <Select size="small" value={amountSeg} onChange={setAmountSeg} style={{ minWidth: 120 }}
             options={[
               { value: 'all',    label: '所有金额' },

@@ -302,6 +302,7 @@ export interface BillingCharge {
   pharmacistSigned?: boolean;
   physicianSigned?: boolean;
   signoff?: PrescriptionSignoff;
+  signoffStatus?: SignoffStatus;
 }
 
 export interface ProgressNoteWriteback {
