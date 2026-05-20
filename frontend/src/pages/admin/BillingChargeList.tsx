@@ -299,9 +299,6 @@ export default function BillingChargeList() {
               </span>
             </Space>
             <Space size={8}>
-              <Button size="small" icon={<ProfileOutlined />} onClick={() => navigate('/admin/billing-monthly-report')}>
-                月度报表
-              </Button>
               <Button size="small" icon={<ReloadOutlined />}>刷新</Button>
               <Button size="small" type="primary" icon={<ExportOutlined />}>导出 CSV</Button>
             </Space>
