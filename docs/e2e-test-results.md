@@ -225,3 +225,46 @@
 | super_admin 绑定 HIS 权限 6 个 | ✓ PASS | `6` |
 | 未登录访问 billing 401 | ✓ PASS | `401` |
 
+
+## L17 · 浏览器端到端烟囱 · 2026-05-21T00:30:00Z
+
+脚本：`frontend/e2e/smoke.sh`（轻量方案，不引入 Playwright）。
+
+执行：`docker exec inpatient-frontend sh /tmp/smoke.sh`（BASE=http://127.0.0.1，等价于宿主 http://localhost:18800）。
+
+**PASS** · 25/25 通过 · 覆盖 SPA fallback / 静态资源 / nginx 反代 /api / 鉴权 / 10+ 核心业务端点。
+
+| 用例 | 结果 | 实际 |
+|---|---|---|
+| T01 home http 200 | ✓ PASS | `200` |
+| T02 home 含 `<div id="root">` | ✓ PASS | `contains` |
+| T03 SPA fallback /login 200 | ✓ PASS | `200` |
+| T04 SPA fallback /dashboard 200 | ✓ PASS | `200` |
+| T05 nginx /healthz | ✓ PASS | `ok` |
+| T06 main JS 200 | ✓ PASS | `200` |
+| T07 main JS size > 1MB | ✓ PASS | `2761830` |
+| T08 main CSS 200 | ✓ PASS | `200` |
+| T09 login biz code=0 | ✓ PASS | `0` |
+| T10 token len > 100 | ✓ PASS | `269` |
+| T11 login 含 super_admin 权限 | ✓ PASS | `contains` |
+| T12 bad-password biz=20003 | ✓ PASS | `20003` |
+| T13 未登录 http 401 | ✓ PASS | `401` |
+| T14 GET /cdr/patients (患者) | ✓ PASS | `0` |
+| T15 GET /workbench/dashboard | ✓ PASS | `0` |
+| T16 GET /workbench/prescription-reviews (审方) | ✓ PASS | `0` |
+| T17 GET /agent/agents (智能体) | ✓ PASS | `0` |
+| T18 GET /knowledge/bases (知识库) | ✓ PASS | `0` |
+| T19 GET /cockpit/director (驾驶舱主任) | ✓ PASS | `0` |
+| T20 GET /cockpit/hospital (院级) | ✓ PASS | `0` |
+| T21 GET /connector/connectors (HIS 接入) | ✓ PASS | `0` |
+| T22 GET /settings/llm (管理后台) | ✓ PASS | `0` |
+| T23 GET /his/billing-charges (HIS 计费) | ✓ PASS | `0` |
+| T24 GET /his/signoffs (HIS 签字) | ✓ PASS | `0` |
+| T25 GET /monitoring/snapshot (监控) | ✓ PASS | `0` |
+
+**关键验证**：
+- nginx SPA fallback (`try_files ... /index.html`) 工作正常，刷新任意路由不 404
+- nginx 反代 `/api/ → business-app:8080` 工作正常（容器网络 + 上游解析）
+- 前端构建产物 hash 资源加载 200，主 bundle ≈ 2.7MB（合理范围）
+- JWT 鉴权链路打通：登录拿 token → Bearer 请求 → 业务端点 code=0
+
