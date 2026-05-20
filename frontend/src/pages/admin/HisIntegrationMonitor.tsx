@@ -2,11 +2,11 @@
 import { Space, Button, Table, Input, Select, message, Tooltip } from 'antd';
 import {
   SearchOutlined, ReloadOutlined, ExportOutlined, WarningOutlined,
-  CopyOutlined, SettingOutlined, FileSearchOutlined,
+  CopyOutlined, FileSearchOutlined,
 } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { hisPushLogs, hisPush7dTrend, hisResourceTypeDist } from '@/mock';
+import { hisPushLogs, hisPush7dTrend } from '@/mock';
 import { StatusPill } from '@/components/ui';
 import type { ConnectorPushLog, HisPushStatus } from '@/types';
 
@@ -165,9 +165,6 @@ export default function HisIntegrationMonitor() {
           </span>
         </Space>
         <Space size={8}>
-          <Button size="small" icon={<SettingOutlined />} onClick={() => navigate('/admin/his-connector-config')}>
-            HIS 连接器配置
-          </Button>
           <Button size="small" icon={<ReloadOutlined />}>刷新</Button>
           <Button size="small" type="primary" icon={<ExportOutlined />}>导出 CSV</Button>
         </Space>
@@ -191,27 +188,7 @@ export default function HisIntegrationMonitor() {
           sub={`pending ${stats.pending} / sending ${stats.sent}`} color="#d97706" />
       </div>
 
-      {/* 第二行：趋势 + 资源分布 + 状态分布 */}
-      <div style={{
-        display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 24, marginBottom: 24,
-      }}>
-        <div>
-          <SectionHeader title="近 7 日 PUSH 趋势" subtitle="成功 / 失败 / 死信" />
-          <TrendChart data={hisPush7dTrend} />
-        </div>
-
-        <div>
-          <SectionHeader title="资源类型分布" />
-          <ResourceDist data={hisResourceTypeDist} />
-        </div>
-
-        <div>
-          <SectionHeader title="状态分布矩阵" />
-          <StatusMatrix stats={stats} />
-        </div>
-      </div>
-
-      {/* 第三行：失败 Top 5 + 重试中任务 */}
+      {/* 失败 Top 5 + 重试中任务 */}
       <div style={{
         display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 24, marginBottom: 24,
       }}>
@@ -383,121 +360,3 @@ function SectionHeader({ title, subtitle }: { title: string; subtitle?: string }
   );
 }
 
-// 简易折线图
-function TrendChart({ data }: { data: { dates: string[]; ok: number[]; failed: number[]; dead: number[] } }) {
-  const w = 520; const h = 150; const pad = 22;
-  const maxV = Math.max(...data.ok, ...data.failed, ...data.dead, 10) * 1.1;
-  const stepX = (w - pad * 2) / (data.dates.length - 1);
-  const toPath = (vals: number[]) => vals.map((v, i) => `${i === 0 ? 'M' : 'L'} ${pad + i * stepX} ${h - pad - (v / maxV) * (h - pad * 2)}`).join(' ');
-
-  return (
-    <div>
-      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: h }}>
-        {[0, 0.5, 1].map((p) => (
-          <line key={p} x1={pad} y1={h - pad - p * (h - pad * 2)} x2={w - pad} y2={h - pad - p * (h - pad * 2)}
-            stroke="rgba(9,9,11,0.06)" strokeDasharray="2,3" />
-        ))}
-        <path d={toPath(data.ok)} stroke="#16a34a" strokeWidth={2} fill="none" />
-        <path d={toPath(data.failed)} stroke="#d97706" strokeWidth={2} fill="none" />
-        <path d={toPath(data.dead)} stroke="#dc2626" strokeWidth={2} fill="none" />
-        {data.ok.map((v, i) => (
-          <circle key={`o${i}`} cx={pad + i * stepX} cy={h - pad - (v / maxV) * (h - pad * 2)} r={3} fill="#16a34a" />
-        ))}
-        {data.dates.map((d, i) => (
-          <text key={`x${i}`} x={pad + i * stepX} y={h - 4} fontSize={9} fill="#71717a" textAnchor="middle" fontFamily={mono}>{d}</text>
-        ))}
-      </svg>
-      <div style={{ display: 'flex', gap: 14, fontSize: 11, color: '#71717a', justifyContent: 'center', marginTop: 8 }}>
-        <span><span style={{ display: 'inline-block', width: 10, height: 2, background: '#16a34a', marginRight: 4, verticalAlign: 'middle' }} />成功</span>
-        <span><span style={{ display: 'inline-block', width: 10, height: 2, background: '#d97706', marginRight: 4, verticalAlign: 'middle' }} />失败</span>
-        <span><span style={{ display: 'inline-block', width: 10, height: 2, background: '#dc2626', marginRight: 4, verticalAlign: 'middle' }} />死信</span>
-      </div>
-    </div>
-  );
-}
-
-function ResourceDist({ data }: { data: { type: string; count: number; color: string }[] }) {
-  const total = data.reduce((s, d) => s + d.count, 0);
-  const cx = 80, cy = 80, rOuter = 80, rInner = 50;
-  let acc = 0;
-  const arcs = data.map((d) => {
-    const start = (acc / total) * Math.PI * 2 - Math.PI / 2;
-    acc += d.count;
-    const end = (acc / total) * Math.PI * 2 - Math.PI / 2;
-    const large = end - start > Math.PI ? 1 : 0;
-    const x1o = cx + rOuter * Math.cos(start), y1o = cy + rOuter * Math.sin(start);
-    const x2o = cx + rOuter * Math.cos(end),   y2o = cy + rOuter * Math.sin(end);
-    const x1i = cx + rInner * Math.cos(end),   y1i = cy + rInner * Math.sin(end);
-    const x2i = cx + rInner * Math.cos(start), y2i = cy + rInner * Math.sin(start);
-    return {
-      d: `M ${x1o.toFixed(1)} ${y1o.toFixed(1)} A ${rOuter} ${rOuter} 0 ${large} 1 ${x2o.toFixed(1)} ${y2o.toFixed(1)} L ${x1i.toFixed(1)} ${y1i.toFixed(1)} A ${rInner} ${rInner} 0 ${large} 0 ${x2i.toFixed(1)} ${y2i.toFixed(1)} Z`,
-      color: d.color, type: d.type,
-    };
-  });
-  return (
-    <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-      <svg viewBox="0 0 160 160" width={120} height={120} style={{ flexShrink: 0 }}>
-        {arcs.map((a, i) => <path key={i} d={a.d} fill={a.color} opacity={0.9} stroke="#ffffff" strokeWidth={1.5} />)}
-        <text x={cx} y={cy - 4} fontSize={20} fontFamily={mono} fontWeight={700} fill="#09090b" textAnchor="middle">
-          {total}
-        </text>
-        <text x={cx} y={cy + 14} fontSize={9} fill="#71717a" textAnchor="middle" letterSpacing="0.08em">本周 PUSH</text>
-      </svg>
-      <div style={{ flex: 1, minWidth: 0 }}>
-        {data.map((d) => {
-          const pct = total > 0 ? (d.count / total) * 100 : 0;
-          return (
-            <div key={d.type} style={{
-              display: 'grid', gridTemplateColumns: '10px 1fr 32px 36px',
-              gap: 6, alignItems: 'center', fontSize: 11,
-              padding: '3px 0', borderBottom: '1px dashed rgba(9,9,11,0.04)',
-            }}>
-              <span style={{ width: 8, height: 8, background: d.color, borderRadius: 2 }} />
-              <span style={{ color: '#3f3f46', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.type}</span>
-              <span style={{ fontFamily: mono, color: '#09090b', fontWeight: 600, textAlign: 'right' }}>{d.count}</span>
-              <span style={{ fontFamily: mono, color: '#71717a', textAlign: 'right' }}>{pct.toFixed(0)}%</span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function StatusMatrix({ stats }: { stats: { acked: number; sent: number; pending: number; failed: number; dead: number } }) {
-  const items = [
-    { label: '待发送', v: stats.pending, c: '#71717a' },
-    { label: '发送中', v: stats.sent,    c: '#2563eb' },
-    { label: '已确认', v: stats.acked,   c: '#16a34a' },
-    { label: '失败',   v: stats.failed,  c: '#d97706' },
-    { label: '死信',   v: stats.dead,    c: '#dc2626' },
-  ];
-  const total = items.reduce((s, it) => s + it.v, 0) || 1;
-  const max = Math.max(...items.map((i) => i.v), 1);
-  return (
-    <div style={{
-      display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 6,
-    }}>
-      {items.map((it) => {
-        const pct = (it.v / total) * 100;
-        return (
-          <div key={it.label} style={{
-            display: 'flex', flexDirection: 'column', alignItems: 'center',
-            padding: '6px 4px', borderRadius: 4,
-            background: `${it.c}08`, border: `1px solid ${it.c}22`,
-          }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 2 }}>
-              <span style={{ width: 6, height: 6, background: it.c, borderRadius: 3 }} />
-              <span style={{ fontSize: 11, color: it.c, fontWeight: 700 }}>{it.label}</span>
-            </div>
-            <div style={{ fontSize: 18, fontFamily: mono, fontWeight: 700, color: it.c, lineHeight: 1.1 }}>{it.v}</div>
-            <div style={{ fontSize: 9, color: '#94a3b8', fontFamily: mono, marginTop: 1 }}>{pct.toFixed(0)}%</div>
-            <div style={{ width: '100%', height: 3, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden', marginTop: 4 }}>
-              <div style={{ width: `${(it.v / max) * 100}%`, height: '100%', background: it.c }} />
-            </div>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
