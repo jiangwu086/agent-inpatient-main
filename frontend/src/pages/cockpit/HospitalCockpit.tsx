@@ -33,6 +33,7 @@ export default function HospitalCockpit() {
   const bm = d.benchmark!;
   const mt = d.monthlyTrend!;
   const cl = d.connectorLag!;
+  const sk = d.signoffKpi!;
 
   return (
     <CockpitFrame
@@ -175,6 +176,39 @@ export default function HospitalCockpit() {
           value={`${(d.aiValue.systemSla * 100).toFixed(2)}%`}
           tone="ok" spark={d.health.sla7d.map((x) => x * 10000)}
           subtitle="近 7 日" />
+      </div>
+
+      {/* ═══ 三方签字 + 15 元加收 4 关键卡 ═══ */}
+      <DenseSectionTitle right={<PulseBadge label="商业闭环" tone="ok" />}>
+        SECTION 02.5 · 三方签字 + 15 元加收
+      </DenseSectionTitle>
+      <div style={grid(4)}>
+        <BigNumberDense
+          label="本月服务费实收"
+          value={`¥${(sk.monthBilledYuan / 10000).toFixed(2)}万`}
+          tone="ok" delta={14.8}
+          spark={sk.monthBilledTrendSpark}
+          subtitle={`${(sk.monthBilledYuan / 15).toLocaleString()} 笔 × ¥15`}
+        />
+        <BigNumberDense
+          label="三方签字完成率"
+          value={`${(sk.monthSignoffCompleteRate * 100).toFixed(1)}%`}
+          tone={sk.monthSignoffCompleteRate > 0.85 ? 'ok' : 'warn'}
+          delta={2.4}
+          subtitle="completed / ai_flagged_total"
+        />
+        <BigNumberDense
+          label="HIS 回写成功率"
+          value={`${(sk.monthHisWritebackSuccessRate * 100).toFixed(1)}%`}
+          tone="ok" delta={0.6}
+          subtitle="加收 + 病程"
+        />
+        <BigNumberDense
+          label="证据包归档量"
+          value={sk.archivedEvidenceBundles.toLocaleString()}
+          tone="info"
+          subtitle="累计 · 医保抽查可取证"
+        />
       </div>
 
       {/* ═══ Section 6 · 财务 + 智能体覆盖 + 合规 ═══ */}

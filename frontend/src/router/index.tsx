@@ -61,6 +61,9 @@ import RoleEditor from '@/pages/admin/RoleEditor';
 import Departments from '@/pages/admin/Departments';
 import Settings from '@/pages/admin/Settings';
 import Monitoring from '@/pages/admin/Monitoring';
+import BillingChargeList from '@/pages/admin/BillingChargeList';
+import HisIntegrationMonitor from '@/pages/admin/HisIntegrationMonitor';
+import AdrSubmissionLog from '@/pages/admin/AdrSubmissionLog';
 
 const router = createBrowserRouter([
   { path: '/login', element: <Login /> },
@@ -152,6 +155,11 @@ const router = createBrowserRouter([
       { path: '/admin/agent-executions/:id', element: <AgentExecutionDetail /> },
       { path: '/admin/settings',         element: <Settings /> },
       { path: '/admin/monitoring',       element: <Monitoring /> },
+
+      // 院内集成
+      { path: '/admin/billing-charges',  element: <BillingChargeList /> },
+      { path: '/admin/his-integration',  element: <HisIntegrationMonitor /> },
+      { path: '/admin/adr-submissions',  element: <AdrSubmissionLog /> },
 
       { path: '*', element: <PlaceholderPage title="页面未找到" description="404 - 此路径未配置" /> },
     ],

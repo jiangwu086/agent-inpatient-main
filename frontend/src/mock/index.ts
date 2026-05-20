@@ -6,6 +6,7 @@ export * from './agents';
 // 旧 connectors.ts 提供 dataQualitySummary；新数据接入 mock 覆盖更详细的 connectors / dictionaryEntries
 export { dataQualitySummary } from './connectors';
 export * from './admin-data-access';
+export * from './admin-his-integration';
 export * from './audit';
 export * from './dashboard';
 export * from './workbench';

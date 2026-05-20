@@ -39,6 +39,11 @@ export const cockpitDirector: CockpitDirectorData = {
     todayConsult: 47,   monthConsult: 943,
     todayEducation: 86, monthEducation: 1742,
   },
+  todayBilling: {
+    chargedCount: 487,
+    receivableCount: 512,
+    failedCount: 8,
+  },
   intervention: {
     monthCount: 3284,
     acceptRate: 0.892,
@@ -249,6 +254,13 @@ export const cockpitHospital: CockpitHospitalData = {
     monthSavedHours: 4842,
     monthAgentCalls: 78436,
     systemSla: 0.9987,
+  },
+  signoffKpi: {
+    monthBilledYuan: 187_650,        // 12,510 笔 × 15 元
+    monthBilledTrendSpark: [120, 138, 154, 162, 178, 196, 184, 207, 219, 232, 248, 267],
+    monthSignoffCompleteRate: 0.864,
+    monthHisWritebackSuccessRate: 0.987,
+    archivedEvidenceBundles: 14_287,
   },
   departments: [
     { name: '内科',   value: 38 },

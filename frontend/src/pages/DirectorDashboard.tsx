@@ -25,7 +25,7 @@ export function DirectorDashboard() {
   const sp = d.todaySpecialAbApproval!;
   const td = d.todayTdm!;
   const tcv = d.todayCriticalValue!;
-  const tad = d.todayAdr!;
+  const tad = d.todayAdr!; void tad;
   const mrr = d.monthRxReview!;
   const msr = d.monthSpecialReviews!;
   const mib = d.monthInterventionBreakdown!;
@@ -37,6 +37,7 @@ export function DirectorDashboard() {
   const sk = d.skillTop!;
   const op = d.onlinePharmacists!;
   const ws = d.weekSchedule!;
+  const tb = d.todayBilling!;
   const maxPharm = Math.max(...d.pharmacists.map((p) => p.monthWorkload));
 
   // 表格列定义
@@ -130,10 +131,10 @@ export function DirectorDashboard() {
           tone={tcv.timeout > 0 ? 'warn' : 'ok'}
         />
         <BigNumberDense
-          label="今日 ADR"
-          value={tad.spontaneous + tad.aiDetected}
-          subtitle={`AI 识别 ${tad.aiDetected} · 严重 ${tad.severe}`}
-          tone={tad.severe > 0 ? 'warn' : 'ok'}
+          label="今日 15 元服务费"
+          value={`${tb.chargedCount}/${tb.receivableCount}`}
+          subtitle={`失败 ${tb.failedCount} · 已收 ${((tb.chargedCount / tb.receivableCount) * 100).toFixed(0)}%`}
+          tone={tb.failedCount > 5 ? 'warn' : 'ok'}
         />
       </div>
 

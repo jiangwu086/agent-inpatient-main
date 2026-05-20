@@ -2,7 +2,7 @@ import {
   DashboardOutlined, UserOutlined, FileTextOutlined,
   RobotOutlined, TeamOutlined, BookOutlined, SettingOutlined,
   ApartmentOutlined, ApiOutlined, DatabaseOutlined, AuditOutlined, SafetyOutlined,
-  ProfileOutlined, LineChartOutlined,
+  ProfileOutlined, LineChartOutlined, DollarCircleOutlined,
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
@@ -98,6 +98,14 @@ export const menuConfig: MenuConfig[] = [
         children: [
           { key: 'settings',   label: '系统设置', path: '/admin/settings' },
           { key: 'monitoring', label: '监控',     path: '/admin/monitoring' },
+        ],
+      },
+      {
+        key: 'his-integration', label: '院内集成', icon: ic(DollarCircleOutlined),
+        children: [
+          { key: 'billing-charges',  label: '服务费收入',   path: '/admin/billing-charges' },
+          { key: 'his-push',         label: 'HIS 对接监控', path: '/admin/his-integration' },
+          { key: 'adr-submissions',  label: 'ADR 上报日志', path: '/admin/adr-submissions' },
         ],
       },
     ],

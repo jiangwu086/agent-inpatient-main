@@ -222,6 +222,11 @@ export interface PrescriptionReview {
   reviewerName?: string;
   reviewedAt?: string;
   reviewerNote?: string;
+  // 三方签字 + HIS 对接 + 15 元加收
+  signoffStatus?: SignoffStatus;
+  signoff?: PrescriptionSignoff;
+  billingCharge?: BillingCharge;
+  progressNoteWriteback?: ProgressNoteWriteback;
 }
 
 export interface AiFinding {
@@ -229,6 +234,106 @@ export interface AiFinding {
   title: string;
   detail: string;
   evidence?: { source: string; quote: string; page?: number };
+}
+
+// ─── 三方签字 + HIS 回写 + 15 元加收 ──────────────────────────
+export type SignoffStatus =
+  | 'ai_flagged'
+  | 'pharmacist_decided'
+  | 'physician_replied'
+  | 'signoff_complete'
+  | 'billing_charged'
+  | 'writeback_done'
+  | 'closed_no_charge';
+
+export type HisPushStatus = 'pending' | 'sent' | 'acked' | 'failed' | 'dead';
+
+export interface SignoffStage {
+  actor: 'ai' | 'pharmacist' | 'physician' | 'system';
+  actorName: string;          // 智能体名 / 药师姓名 / 医生姓名 / "系统"
+  actorAvatar?: string;       // 头像 / icon 名
+  occurredAt?: string;        // ISO，未到为 undefined
+  signatureHash?: string;     // 完整 sha256
+  summary?: string;           // 关键内容预览
+  hisStatus?: HisPushStatus;  // 仅 system 阶段使用
+}
+
+export interface PrescriptionSignoff {
+  status: SignoffStatus;
+  aiFlagged?: SignoffStage;
+  pharmacistDecided?: SignoffStage;
+  physicianReplied?: SignoffStage;
+  billingCharged?: SignoffStage;
+  writebackDone?: SignoffStage;
+  pharmacistDecision?: 'approve' | 'amend' | 'reject';
+  physicianResponse?: 'accept' | 'decline';
+  physicianReason?: string;     // 医生不同意时的理由
+  closeReason?: string;         // closed_no_charge 时的原因
+}
+
+export interface BillingCharge {
+  id: string;                  // BC-2026-NNNNNN
+  prescriptionId: number;
+  patientName: string;
+  patientMrn: string;
+  bedNo: string;
+  deptName: string;
+  admittedDate: string;        // 入院日（用于计算本月累计）
+  chargeDate: string;          // 当天日期 yyyy-mm-dd
+  amountYuan: number;          // 通常 15
+  monthlyAccumYuan: number;    // 当月该患者已收（含本次）
+  cappedReached?: boolean;     // 是否触顶
+  hisOrderNo?: string;         // HIS 收费单号
+  hisPushStatus: HisPushStatus;
+  hisPushedAt?: string;
+  hisAckedAt?: string;
+  retryCount: number;
+  nextRetryAt?: string;
+  errorMessage?: string;
+  manualHandled?: boolean;
+}
+
+export interface ProgressNoteWriteback {
+  id: string;
+  prescriptionId: number;
+  docId?: string;              // HIS 病程 doc_id
+  hisPushStatus: HisPushStatus;
+  hisPushedAt?: string;
+  hisAckedAt?: string;
+  retryCount: number;
+  errorMessage?: string;
+  contentSummary: string;      // 病程摘要
+}
+
+// ─── 院内集成 - HIS push log ─────────────────────────────
+export interface ConnectorPushLog {
+  id: string;                  // PUSH-NNNN
+  ts: string;
+  resourceType: 'billing_charge' | 'progress_note' | 'order_amendment' | 'adr_notification';
+  resourceId: string;
+  targetEndpoint: string;
+  targetSystem: string;        // HIS / EMR / NMPA
+  status: HisPushStatus;
+  retryCount: number;
+  nextRetryAt?: string;
+  errorMessage?: string;
+  durationMs?: number;
+}
+
+export interface AdrSubmissionItem {
+  id: string;                  // ADR-2026-NNN
+  submittedAt: string;
+  adrId: string;
+  patientGender: '男' | '女';
+  patientAgeBand: string;      // "60-69岁"
+  drugName: string;
+  suspectedReaction: string;
+  targetSystem: 'NMPA' | '省药监 ADR 监测中心' | '院内 ADR 库';
+  receiptNo?: string;
+  status: 'submitted' | 'accepted' | 'rejected' | 'pending';
+  remark?: string;
+  payloadPreview: string;      // 脱敏后的 JSON 预览
+  responseEcho?: string;       // 国家系统回执
 }
 
 // 群组规则条件
@@ -1305,6 +1410,12 @@ export interface CockpitDirectorData {
     todayConsult: number;    monthConsult: number;
     todayEducation: number;  monthEducation: number;
   };
+  /** 今日 15 元服务费 · 已收 / 应收 / 失败 */
+  todayBilling?: {
+    chargedCount: number;
+    receivableCount: number;
+    failedCount: number;
+  };
   /** 临床干预 */
   intervention: {
     monthCount: number;
@@ -1485,6 +1596,14 @@ export interface CockpitHospitalData {
     monthSavedHours: number;
     monthAgentCalls: number;
     systemSla: number;        // 0~1
+  };
+  /** 三方签字 + 15 元加收 关键指标 */
+  signoffKpi?: {
+    monthBilledYuan: number;          // 本月 15 元服务费实收（元）
+    monthBilledTrendSpark: number[];  // 12 期 sparkline
+    monthSignoffCompleteRate: number; // 三方签字完成率 0~1
+    monthHisWritebackSuccessRate: number;
+    archivedEvidenceBundles: number;  // 累计医保抽查证据包归档量
   };
   /** 6 大科室药学工作量分布 */
   departments: { name: string; value: number }[];

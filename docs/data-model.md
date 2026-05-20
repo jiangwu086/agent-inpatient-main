@@ -8,10 +8,14 @@
 >
 > 适用范围：`business-app`（Spring Boot 单体）+ `frontend`（React）。AI 计算层（`ai-engine`）不在本文范围。
 
+> [v3 修订] **本系统的核心商业模式是"AI + 药师 + 医生三方签字触发 15 元/床日临床药学服务费"**（医保规定：30 天内累计 ≤90 元，超 30 天累计 ≤150 元）。所有数据模型设计必须保证三方签字证据链完整、HIS 回写可追溯、医保抽查可取证。任何破坏"三方签字 → 收费触发 → HIS 回写"链条的设计变更需经过 ADR 评估。HIS 对接是产品命根子；v3 将系统从"独立 AI 系统"重新定调为"**HIS 深度集成系统**"，新增第 0 / 0.5 章，以及第 4 章 ADR D23-D30、第 5 章 B8、第 6 章 6.14-6.17、第 8 章自查清单条目 18-25。
+
 ---
 
 ## 目录
 
+- [第 0 章 · 数据流分层与责任边界](#第-0-章--数据流分层与责任边界) **[v3]**
+- [第 0.5 章 · 院内系统集成（HIS 对接）](#第-05-章--院内系统集成his-对接) **[v3]**
 - [第 1 章 · 总则](#第-1-章--总则)
 - [第 2 章 · 业务域字段映射](#第-2-章--业务域字段映射)
   - [2.1 IAM（用户/角色/权限/部门）](#21-iam用户角色权限部门)
@@ -29,6 +33,840 @@
 - [第 5 章 · 实施分期（B1–B7）](#第-5-章--实施分期b1b7)
 - [第 6 章 · 全局通用约束](#第-6-章--全局通用约束)
 - [第 7 章 · v2 修订补丁汇总](#第-7-章--v2-修订补丁汇总)
+
+---
+
+> [v3 修订] 以下两章（第 0 章、第 0.5 章）为 v3 新增，置于第 1 章之前，作为整个数据模型的"商业模式 + 系统边界"前置约束。所有第 1 章之后的设计若与第 0 / 0.5 章冲突，以第 0 / 0.5 章为准（除字段级映射表与 6.13 命名修复表外）。
+
+## 第 0 章 · 数据流分层与责任边界
+
+### 0.1 商业模式背景与刚性约束
+
+> [v3 修订] 必读。所有后续设计都服务于以下三条刚性约束：
+
+1. **收费规则刚性**：医保新增临床药学服务费 **15 元/床日**；30 天内累计 **≤ 90 元**；超 30 天累计 **≤ 150 元**。一床一日一笔，超额不发生。
+2. **三方签字刚性**：**AI + 药师 + 医生三方必须都签字**，且证据链完整，经得起医保抽查（医保抽查保留期 5 年）。任何一方缺位，**收费不触发**。
+3. **病程留痕刚性**：审方过程必须以"病程记录"形式回写 HIS（医院信息系统）；ADR（药物不良反应）必须上报 NMPA；出院教育必须并入 HIS 出院小结。**任何回写失败必须有失败兜底 + 告警 + 人工补救路径**。
+
+### 0.2 5 步业务主流程（产品命根子）
+
+```
+[Step 1] 医生在 HIS 开药
+   │
+   ▼
+[Step 2] 我们 AI 审方（< 3 秒）→ 标红 / 标黄 / 通过
+   │            └→ 写 prescription_review + agent_execution + prescription_signoff.ai_*
+   ▼
+[Step 3] 药师在工作台"采纳/修改/驳回" + 签字（目标 < 3 分钟）
+   │            └→ 写 prescription_signoff.pharmacist_* + prescription_review.review_status
+   │            └→ outbox push 决策到 HIS（医生工作站弹窗）
+   ▼
+[Step 4] 医生在 HIS 收建议 → 接受改医嘱 或 写不接受理由（目标 < 1 分钟）
+   │            └→ HIS webhook 回我们 → 写 prescription_signoff.physician_*
+   ▼
+[Step 5] 三方签字齐全 → 自动 15 元加收医嘱 + 病程回写 HIS
+                └→ 写 billing_charge（含 monthly_accumulated 校验） + progress_note_writeback
+                └→ outbox push 收费医嘱 + 病程到 HIS
+                └→ 归档 evidence_bundle 5 年（医保抽查）
+```
+
+每一步对应的数据点见第 0.5.3 节"5 步流程的数据模型"。
+
+### 0.3 三层数据流架构
+
+> [v3 修订] 系统总数据流分为"源系统层 / 镜像层 / 业务层 / 回写层"四个层级（其中"源系统层 / 回写层"对外，"镜像层 / 业务层"对内）：
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│ [源系统层 · External]                                              │
+│ HIS / LIS / CIS / PACS / 财务 / 合规 / 安防 / AD-LDAP / SSO      │
+│ / 医保审核 / NMPA / 卫健委 / 省药监                                │
+└─────────────────────────┬────────────────────────────────────────┘
+                          │ connector_source (direction='pull')
+                          ▼
+┌──────────────────────────────────────────────────────────────────┐
+│ [镜像层 CDR · Read-Only Mirror]                                   │
+│ cdr_patient / cdr_encounter / cdr_observation                     │
+│ / cdr_medication_request / cdr_condition / cdr_progress_note      │
+│ / cdr_microbiology / cdr_diagnostic_report / cdr_surgery / ...    │
+│ 元数据列：source_system / source_id / synced_at / sync_version     │
+│ 写入路径：仅 connector pipeline；业务层只读                          │
+└─────────────────────────┬────────────────────────────────────────┘
+                          │ (只读引用 / FK)
+                          ▼
+┌──────────────────────────────────────────────────────────────────┐
+│ [业务层 · Owned by Us]                                            │
+│ 智能体配置 / 智能体执行 / 审方决策 / 三方签字 / 报告 / 群组 / 消息   │
+│ / 知识库 / 工作台任务 / 计费 / 病程草稿 / ADR 草稿                  │
+│ 写入路径：本系统自身业务流；可读 CDR，不可写 CDR                     │
+└─────────────────────────┬────────────────────────────────────────┘
+                          │ connector_source (direction='push')
+                          │ + connector_push_log (outbox)
+                          ▼
+┌──────────────────────────────────────────────────────────────────┐
+│ [回写层 · External Sinks]                                         │
+│ HIS（医嘱状态 / 病程 / 收费医嘱 / 出院小结）                         │
+│ ADR 国家系统（NMPA）/ 省药监 / 财务系统 / 卫健委上报                 │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+### 0.4 每张表的归属分类
+
+> [v3 修订] 所有表分为三类，加 `[镜像]` / `[业务]` / `[回写]` 标签（在附录 0.A-0.C 列出）：
+
+- **镜像表（Mirror）**：来源于源系统的只读副本；写入只通过 connector pipeline；用户层与业务层**只读**；每张镜像表强制包含元数据列：
+  ```
+  source_system   VARCHAR(64)   NOT NULL,   -- 如 'his_dongruan_hospital_a' / 'lis_sysmex'
+  source_id       VARCHAR(128)  NOT NULL,   -- 源系统主键（保留原始字符串）
+  synced_at       TIMESTAMPTZ   NOT NULL,   -- 最近一次同步时间
+  sync_version    VARCHAR(32),              -- 源系统版本号（用于断点续传 / 增量）
+  sync_batch_id   BIGINT,                   -- 关联 connector_event_log 的批次 ID
+  UNIQUE (source_system, source_id)         -- 防重复同步
+  ```
+- **业务表（Owned）**：我们自己产生数据，完整生命周期由本系统管理；无 `source_system` 列。
+- **回写表（Writeback）**：业务表的子类，专门记录"我们 → 外部系统"的推送动作；强制 outbox 模式 + 失败重试 + 死信。
+
+### 0.A 附录 · 镜像表清单（[镜像]）
+
+| 表名 | 源系统类型 | 元数据列 | 写入路径 |
+|---|---|---|---|
+| cdr_patient | HIS | source_system / source_id / synced_at / sync_version / sync_batch_id | connector pipeline |
+| cdr_encounter | HIS | 同上 | connector pipeline |
+| cdr_condition | HIS / EMR | 同上 | connector pipeline |
+| cdr_medication_request | HIS | 同上 | connector pipeline |
+| cdr_observation | LIS / 体征系统 | 同上 | connector pipeline |
+| cdr_diagnostic_report | LIS / PACS | 同上 | connector pipeline |
+| cdr_microbiology | LIS（微生物子系统）| 同上 | connector pipeline |
+| cdr_progress_note | EMR | 同上 | connector pipeline |
+| cdr_surgery | HIS / 手麻系统 | 同上 | connector pipeline |
+| cdr_intake_output | HIS / 护理系统 | 同上 | connector pipeline |
+| cdr_allergy_intolerance | HIS / EMR | 同上 | connector pipeline |
+| cdr_patient_ext | HIS（病案首页扩展）| 同上 | connector pipeline |
+| cdr_bed_day_stat | HIS / 病案 | 同上 | connector pipeline |
+| cdr_ward_status_daily | HIS | 同上 | connector pipeline |
+| cdr_finance_drug_revenue | 财务系统 | 同上 | connector pipeline |
+| cdr_finance_drug_ratio | 财务系统 | 同上 | connector pipeline |
+| cdr_inventory_turnover | 药库系统 | 同上 | connector pipeline |
+| cdr_compliance_event | 合规系统 | 同上 | connector pipeline |
+| sys_security_event_mirror | 安防 / 院内 IDS | 同上 | connector pipeline |
+| iam_user（source='his_sync' / 'ad_ldap' 子集）| HIS / AD-LDAP | source / source_system / source_id / synced_at / sync_version | connector pipeline（部分行）|
+| iam_dept（source='his_sync' 子集）| HIS | 同上 | connector pipeline（部分行）|
+
+### 0.B 附录 · 业务表清单（[业务]）
+
+| 表名 | 业务域 |
+|---|---|
+| iam_role / iam_permission / iam_user_role / iam_role_permission | IAM |
+| iam_user（source='manual' 子集）| IAM |
+| iam_dept（source='manual' 子集）| IAM |
+| iam_user_ext / iam_user_certificate / iam_user_token / iam_user_binding / iam_user_session / iam_user_login_history / iam_user_preference / iam_role_change_log / iam_dept_ext / iam_dept_stat | IAM |
+| wb_todo_task / wb_execution_batch | 工作台 |
+| prescription_review | 工作台（审方） |
+| prescription_signoff **[v3 新表]** | 工作台（三方签字）|
+| billing_charge **[v3 新表]** | 工作台 / 计费 |
+| adr_report | 工作台 |
+| discharge_education | 工作台 |
+| monitoring_task | 工作台 |
+| cohort / cohort_rule / cohort_rule_condition / cohort_snapshot | 群组 |
+| agent / agent_version / agent_trigger_rule / agent_daily_stat / agent_skill_ref / agent_group / agent_group_edge | 智能体 |
+| agent_execution / agent_execution_step | 智能体执行 |
+| skill / skill_daily_stat / skill_execution_log | 技能 |
+| prompt_template / prompt_template_version / prompt_test_case | Prompt |
+| knowledge_base / knowledge_document / knowledge_search_log | 知识库 |
+| rpt_report / rpt_audit_event | 报告 |
+| msg_message / msg_message_resource / notification | 消息 |
+| audit_log / domain_event | 审计 / 事件 |
+| sys_config / sys_llm_endpoint / sys_sso_provider / sys_sms_template / sys_backup_history / sys_alert / sys_cluster_node / sys_license / sys_dict / sys_dict_entry / sys_unit_dictionary | 系统配置 |
+| connector_source / connector_mapping / connector_mapping_field / connector_mapping_version / connector_import_task / connector_import_event / connector_event_log | 数据接入 |
+| mv_cockpit_director / mv_cockpit_hospital / mv_cockpit_operations | 驾驶舱物化视图 |
+
+### 0.C 附录 · 回写表清单（[回写]）
+
+> [v3 修订] 所有回写表都遵循 outbox 模式：业务事务内同步写 `connector_push_log`，由独立 worker 异步消费。
+
+| 表名 | 目标系统 | 触发源 |
+|---|---|---|
+| connector_push_log **[v3 新表]** | 通用 outbox | 所有业务表的"对外推送" |
+| billing_charge **[v3 新表]** | HIS（收费医嘱接口）| prescription_signoff.status = 'signoff_complete' |
+| progress_note_writeback **[v3 新表]** | HIS（病程记录接口）| prescription_signoff / pharmacy_round / consultation / discharge_education / adr_report |
+| discharge_doc_writeback **[v3 新表]** | HIS（出院小结接口）| discharge_education.status = 'delivered' |
+| adr_external_submission **[v3 新表]** | NMPA / 省药监 / 院内合规 | adr_report.status = 'approved' |
+
+### 0.5 责任边界总表
+
+| 数据动作 | 责任方 | 禁止行为 |
+|---|---|---|
+| 患者基本信息更新 | HIS（源） | 本系统**禁止**直接 UPDATE cdr_patient |
+| 医嘱开立 | HIS（源） | 本系统**禁止**写 cdr_medication_request 的"开立动作"，只能写"审方决策" |
+| 审方决策 | 本系统（业务）| HIS 禁止改写 prescription_review / prescription_signoff |
+| 收费医嘱 | 本系统先生成 → 推 HIS 执行 | 本系统不持有"收费已生效"的最终凭证，需 HIS 回 ACK |
+| 病程记录 | 本系统起草 → 推 HIS 归档 | 一旦推送成功，本系统的版本仅作"内部副本" |
+| 用户 / 科室主数据 | HIS / AD-LDAP 同步 + 本地补充 | `editable_locally=false` 的字段禁止本地改 |
+
+---
+
+## 第 0.5 章 · 院内系统集成（HIS 对接）
+
+> [v3 修订] HIS 对接是产品命根子。本章定义"通用矩阵 + 适配层"，不绑死具体厂商；具体厂商 adapter（东软 / 卫宁 / 嘉和 / 海泰 / 自研）实现 `IHisConnector` 接口（见 ADR D23）。
+
+### 0.5.1 HIS 对接矩阵（通用，不绑死厂商）
+
+| 业务场景 | 方向 | 协议候选 | 触发方式 | 实时性要求 | 备注 |
+|---|---|---|---|---|---|
+| 患者基本信息 | HIS → 我们 | HL7 v2 ADT / FHIR R4 Patient / 厂商 REST | 实时（事件订阅）+ 兜底批量 | < 5 分钟 | ADT^A01/A03/A08 |
+| 入院 / 转科 / 出院事件 | HIS → 我们 | HL7 v2 ADT / 厂商 webhook | 实时事件订阅 | < 1 分钟 | A01/A02/A03 |
+| 医嘱事件 | HIS → 我们 | HL7 v2 ORM / FHIR R4 MedicationRequest / 厂商 REST | 实时事件订阅 | **< 30 秒**（审方需要）| 必须实时，不允许批量 |
+| 检验结果 | LIS → 我们 | HL7 v2 ORU / FHIR R4 DiagnosticReport | 实时 | < 5 分钟 | ORU^R01 |
+| 检查 / 影像报告 | PACS → 我们 | HL7 v2 ORU / DICOM SR / 厂商 REST | 实时 / 拉取 | < 30 分钟 | 仅文本报告，不存影像 |
+| 病程记录 | EMR → 我们 | FHIR R4 DocumentReference / 厂商 REST | 拉取（每小时）| 1 小时 | 用于辅助审方上下文 |
+| 微生物 / 药敏 | LIS → 我们 | HL7 v2 ORU 子类型 / 厂商 REST | 实时 | < 30 分钟 | 用于抗菌药物审方 |
+| **药师审方决策** | 我们 → HIS | 厂商 REST / WebService（药师审方接口）| 事件推送 | **< 5 秒** | 决策需快速到医生工作站 |
+| **医生回复（接受/不接受）**| HIS → 我们 | HL7 v2 ORM 状态更新 / 厂商 callback | webhook | **< 30 秒** | 闭环关键 |
+| **15 元加收医嘱** | 我们 → HIS | 厂商 REST（开医嘱接口）| 事件推送 | < 10 秒 | 计费触发 |
+| **病程回写** | 我们 → HIS | 厂商 REST / FHIR R4 DocumentReference | 事件推送 | < 60 秒 | 收费依据 |
+| ADR 上报（院内）| 我们 → HIS | 厂商 REST（不良事件接口）| 事件推送 | < 5 分钟 | 仅院内副本 |
+| ADR 上报（NMPA）| 我们 → NMPA | NMPA WebService / 政府门户 API | 手动审核后批量推送 | T+1 | 脱敏数据 |
+| ADR 上报（省药监）| 我们 → 省药监 | 省药监 WebService / API | 手动审核后批量推送 | T+1 | 各省接口异构 |
+| 出院小结回写 | 我们 → HIS | 厂商 REST / FHIR R4 Composition | 事件推送 | < 60 秒 | 含出院教育内容 |
+| 财务镜像 | 财务系统 → 我们 | 厂商 REST / DB 直连 | 定时拉取（每天）| 1 天 | 用于驾驶舱 |
+| 用户同步 | HIS / AD → 我们 | LDAP query / 厂商 REST | 定时拉取（每天）+ 增量 webhook | 1 天 | 双源支持 |
+| 科室字典 | HIS → 我们 | 厂商 REST | 定时拉取（每周）| 1 周 | 双源支持 |
+| 床日 / 病区状态 | HIS → 我们 | 厂商 REST / DB 直连 | 定时拉取（每日 00:30）| 1 天 | 驾驶舱聚合 |
+| SSO 单点登录 | 我们 → SSO | CAS / OAuth2 / OIDC / SAML | 用户登录时 | 实时 | 签字票据来源 |
+| LDAP 鉴权 | 我们 → AD-LDAP | LDAP v3 | 用户登录时 | 实时 | 备用鉴权 |
+
+### 0.5.2 connector_source 扩展（v3）
+
+> [v3 修订] `connector_source` 在 v2 已有基础上扩展 `vendor_type` 与 `direction`：
+
+```sql
+ALTER TABLE connector_source
+  ADD COLUMN vendor_type VARCHAR(16) NOT NULL DEFAULT 'his'
+    CHECK (vendor_type IN (
+      'his','lis','cis','pacs','finance',
+      'nmpa','nhc','insurance',
+      'ad_ldap','sso_cas','sso_oauth',
+      'compliance','security'
+    )),
+  ADD COLUMN direction VARCHAR(16) NOT NULL DEFAULT 'pull'
+    CHECK (direction IN ('pull','push','bidirectional')),
+  ADD COLUMN adapter_class VARCHAR(128),    -- Java adapter 类全名（IHisConnector 等的实现）
+  ADD COLUMN vendor_brand  VARCHAR(64),     -- 厂商品牌（'dongruan' / 'winning' / 'jiahe' / 'haitai' / 'in_house' / null）
+  ADD COLUMN vendor_version VARCHAR(32);    -- 厂商版本号（用于 adapter 分支）
+```
+
+> 注意：v3 不绑死厂商，`vendor_brand` 仅作为 adapter 选择的提示；adapter 类全名通过 `adapter_class` 直接指定，运行期反射加载（信创编译期分流仍可覆盖）。
+
+### 0.5.3 5 步流程的数据模型
+
+#### 0.5.3.1 核心新表 · `prescription_signoff`（三方签字，PK 与 prescription_review 1:1）
+
+```sql
+CREATE TABLE prescription_signoff (
+  id                       BIGSERIAL PRIMARY KEY,
+  prescription_review_id   BIGINT NOT NULL REFERENCES prescription_review(id),
+
+  -- ========== AI 阶段 ==========
+  ai_flagged_at            TIMESTAMPTZ,
+  ai_agent_id              BIGINT REFERENCES agent(id),
+  ai_agent_version         VARCHAR(32),
+  ai_finding_json          JSONB,                       -- AI 审方原始结论（标红 / 标黄 / 通过 + 风险点）
+  ai_prompt_version        VARCHAR(32),                 -- 引用 prompt_template_version
+  ai_sign_hash             VARCHAR(64),                 -- SHA-256(agent_id + version + prompt_version + finding_canonical + iso_ts)
+
+  -- ========== 药师阶段 ==========
+  pharmacist_decided_at        TIMESTAMPTZ,
+  pharmacist_id                BIGINT REFERENCES iam_user(id),
+  pharmacist_decision          VARCHAR(16) CHECK (pharmacist_decision IN ('accept','amend','reject')),
+  pharmacist_comment           TEXT,
+  pharmacist_sso_ticket_encrypted  BYTEA,               -- SSO 票据原文 AES-256-GCM 加密；30 天后清除（仅留 hash）
+  pharmacist_sso_provider_code     VARCHAR(32),         -- 'cas' / 'oauth2' / 'oidc' / 'ad_ldap'
+  pharmacist_sign_hash             VARCHAR(64),         -- SHA-256(sso_ticket + decision + comment + iso_ts)
+  pharmacist_ticket_purged_at      TIMESTAMPTZ,         -- 票据明文清除时间（>30d 后由 cron 触发）
+
+  -- ========== 医生阶段 ==========
+  physician_replied_at         TIMESTAMPTZ,
+  physician_id                 BIGINT REFERENCES iam_user(id),
+  physician_response           VARCHAR(16) CHECK (physician_response IN ('accept','disagree')),
+  physician_reason             TEXT,                    -- 不接受时必填，业务层强制
+  physician_sso_ticket_encrypted   BYTEA,
+  physician_sso_provider_code      VARCHAR(32),
+  physician_sign_hash              VARCHAR(64),
+  physician_ticket_purged_at       TIMESTAMPTZ,
+
+  -- ========== 状态机 ==========
+  status                       VARCHAR(32) NOT NULL DEFAULT 'ai_flagged'
+    CHECK (status IN (
+      'ai_flagged',
+      'pharmacist_decided',
+      'physician_replied',
+      'signoff_complete',
+      'billing_charged',
+      'writeback_done',
+      'closed_no_charge'        -- 任一方未签字 / 超时 / 主动放弃
+    )),
+  status_updated_at            TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  closed_reason                VARCHAR(64),             -- 当 status='closed_no_charge' 必填
+
+  -- ========== 关联收费 / 回写 ==========
+  billing_charge_id            BIGINT,                  -- FK billing_charge
+  writeback_progress_note_id   BIGINT,                  -- FK progress_note_writeback
+
+  -- ========== 通用列 ==========
+  tenant_id                    BIGINT NOT NULL DEFAULT 1,
+  created_at                   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by                   BIGINT,
+  updated_at                   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by                   BIGINT,
+  deleted_at                   TIMESTAMPTZ,
+  version                      INTEGER NOT NULL DEFAULT 0,
+
+  UNIQUE (prescription_review_id)
+);
+
+CREATE INDEX idx_signoff_status                 ON prescription_signoff(status, status_updated_at);
+CREATE INDEX idx_signoff_pharmacist             ON prescription_signoff(pharmacist_id, pharmacist_decided_at);
+CREATE INDEX idx_signoff_physician              ON prescription_signoff(physician_id, physician_replied_at);
+CREATE INDEX idx_signoff_review                 ON prescription_signoff(prescription_review_id);
+```
+
+**状态机迁移规则**：
+```
+ai_flagged ──药师决策──▶ pharmacist_decided
+                              │
+                              ├─decision='reject'─▶ closed_no_charge
+                              │   （驳回不发起医生回复，不触发收费）
+                              │
+                              ├─decision='accept' / 'amend'─▶ pharmacist_decided
+                                                                │
+                                                                ▼
+pharmacist_decided ──医生回复──▶ physician_replied
+                                       │
+                                       ├─response='accept'─▶ signoff_complete
+                                       │   └─触发 billing + writeback
+                                       │
+                                       └─response='disagree'─▶ closed_no_charge
+                                                                 （医生不接受，不触发收费）
+
+signoff_complete ──billing 写入并 ACK──▶ billing_charged
+billing_charged ──writeback ACK──▶ writeback_done
+```
+
+**业务约束**：
+- `closed_no_charge` 是终态，触发后**禁止**写 billing_charge；
+- 仅当 `status='writeback_done'` 时，evidence_bundle 才允许归档（5 年）；
+- 同一 `prescription_review_id` 只能有一行 `prescription_signoff`（1:1）。
+
+#### 0.5.3.2 核心新表 · `billing_charge`（15 元加收）
+
+```sql
+CREATE TABLE billing_charge (
+  id                   BIGSERIAL PRIMARY KEY,
+  encounter_id         BIGINT NOT NULL REFERENCES cdr_encounter(id),
+  patient_id           BIGINT NOT NULL REFERENCES cdr_patient(id),
+  charge_date          DATE   NOT NULL,                  -- 哪一天的床日费
+  charge_type          VARCHAR(32) NOT NULL DEFAULT 'pharmacy_service_15'
+    CHECK (charge_type IN ('pharmacy_service_15')),       -- 首版只 15 元；扩展待 ADR
+  amount_cents         BIGINT NOT NULL DEFAULT 1500,      -- 15 元 = 1500 分
+
+  -- 三方签字证据 (来自 prescription_signoff)
+  signoff_id           BIGINT NOT NULL REFERENCES prescription_signoff(id),
+
+  -- 计费规则限制（医保：30 天 ≤ 90 元 / 长住院 30 天累计后 ≤ 150 元）
+  monthly_accumulated_amount_cents  BIGINT NOT NULL,      -- 含当笔在内的"近 30 天"累计
+  total_accumulated_amount_cents    BIGINT NOT NULL,      -- 含当笔在内的"本次住院"累计
+  rule_check_status    VARCHAR(16) NOT NULL
+    CHECK (rule_check_status IN ('within_cap','exceeded','waived')),
+  rule_check_detail    JSONB,                             -- 规则判定明细（用了哪条规则）
+
+  -- HIS 回写
+  his_charge_no        VARCHAR(64),                       -- HIS 返回的收费单号
+  his_writeback_at     TIMESTAMPTZ,
+  his_writeback_status VARCHAR(16) NOT NULL DEFAULT 'pending'
+    CHECK (his_writeback_status IN ('pending','sent','acked','failed','dead')),
+  his_writeback_error  TEXT,
+  retry_count          INTEGER NOT NULL DEFAULT 0,
+  push_log_id          BIGINT,                            -- FK connector_push_log
+
+  -- 医保抽查证据
+  evidence_bundle_uri  VARCHAR(512),                      -- 取证包文件位置（MinIO / OSS）
+  evidence_archived_at TIMESTAMPTZ,
+  evidence_retention_until DATE,                          -- 至少 5 年（医保规定）
+
+  -- 通用列
+  tenant_id            BIGINT NOT NULL DEFAULT 1,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by           BIGINT,
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by           BIGINT,
+  deleted_at           TIMESTAMPTZ,
+  version              INTEGER NOT NULL DEFAULT 0,
+
+  UNIQUE (encounter_id, charge_date, charge_type)         -- 一床一日一笔（DB 级幂等）
+);
+
+CREATE INDEX idx_billing_patient_date    ON billing_charge(patient_id, charge_date);
+CREATE INDEX idx_billing_encounter_date  ON billing_charge(encounter_id, charge_date);
+CREATE INDEX idx_billing_writeback       ON billing_charge(his_writeback_status, his_writeback_at);
+CREATE INDEX idx_billing_signoff         ON billing_charge(signoff_id);
+```
+
+**累计规则判定（业务层 + DB 触发器双校验）**：
+```
+1. 近 30 天累计 = SUM(amount_cents) WHERE patient_id=? AND charge_date BETWEEN charge_date-29 AND charge_date
+2. 本次住院累计 = SUM(amount_cents) WHERE encounter_id=? AND deleted_at IS NULL
+3. IF 近 30 天累计 + 当笔 ≤ 9000 (分) → within_cap
+   ELIF 本次住院 ≥ 30 天 AND 本次住院累计 + 当笔 ≤ 15000 → within_cap
+   ELSE → exceeded（不插入 billing_charge，写 sys_alert）
+```
+
+#### 0.5.3.3 核心新表 · `progress_note_writeback`（病程回写）
+
+```sql
+CREATE TABLE progress_note_writeback (
+  id                   BIGSERIAL PRIMARY KEY,
+  encounter_id         BIGINT NOT NULL REFERENCES cdr_encounter(id),
+  patient_id           BIGINT NOT NULL REFERENCES cdr_patient(id),
+  source_type          VARCHAR(32) NOT NULL
+    CHECK (source_type IN (
+      'prescription_review','pharmacy_round','consultation',
+      'discharge_education','adr_report','medication_reconciliation',
+      'tdm_consult','antibiotic_review','manual_pharmacist_note'
+    )),
+  source_id            BIGINT NOT NULL,                   -- 对应业务 ID（prescription_review.id 等）
+
+  note_title           VARCHAR(128) NOT NULL,
+  note_content         TEXT NOT NULL,
+  note_template_code   VARCHAR(64),                       -- 引用 sys_config 模板库（首版 5-10 个内置）
+  note_render_vars     JSONB,                             -- 模板渲染变量快照
+
+  -- 签字（药师签字，单方签即可回写；医生侧由 HIS 自身管理）
+  signed_by_pharmacist BIGINT REFERENCES iam_user(id),
+  signed_at            TIMESTAMPTZ,
+  sign_hash            VARCHAR(64),
+  sso_provider_code    VARCHAR(32),
+
+  -- HIS 回写
+  his_doc_id           VARCHAR(64),                       -- HIS 返回的病程记录 ID
+  his_doc_url          VARCHAR(512),                      -- HIS 文档可访问 URL（可选）
+  his_writeback_at     TIMESTAMPTZ,
+  his_writeback_status VARCHAR(16) NOT NULL DEFAULT 'pending'
+    CHECK (his_writeback_status IN ('pending','sent','acked','failed','dead')),
+  his_writeback_error  TEXT,
+  retry_count          INTEGER NOT NULL DEFAULT 0,
+  push_log_id          BIGINT,                            -- FK connector_push_log
+
+  tenant_id            BIGINT NOT NULL DEFAULT 1,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by           BIGINT,
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by           BIGINT,
+  deleted_at           TIMESTAMPTZ,
+  version              INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX idx_pnw_encounter_source  ON progress_note_writeback(encounter_id, source_type);
+CREATE INDEX idx_pnw_writeback_status  ON progress_note_writeback(his_writeback_status, his_writeback_at);
+CREATE INDEX idx_pnw_source            ON progress_note_writeback(source_type, source_id);
+```
+
+#### 0.5.3.4 核心新表 · `discharge_doc_writeback`（出院小结回写）
+
+```sql
+CREATE TABLE discharge_doc_writeback (
+  id                   BIGSERIAL PRIMARY KEY,
+  encounter_id         BIGINT NOT NULL REFERENCES cdr_encounter(id),
+  patient_id           BIGINT NOT NULL REFERENCES cdr_patient(id),
+  discharge_education_id BIGINT NOT NULL REFERENCES discharge_education(id),
+
+  doc_title            VARCHAR(128) NOT NULL,
+  doc_section          VARCHAR(64) NOT NULL DEFAULT 'pharmacy_education'
+    CHECK (doc_section IN ('pharmacy_education','medication_review','tdm_summary','antibiotic_summary')),
+  doc_content          TEXT NOT NULL,
+  doc_template_code    VARCHAR(64),
+  doc_render_vars      JSONB,
+
+  signed_by_pharmacist BIGINT REFERENCES iam_user(id),
+  signed_at            TIMESTAMPTZ,
+  sign_hash            VARCHAR(64),
+
+  his_doc_id           VARCHAR(64),
+  his_writeback_at     TIMESTAMPTZ,
+  his_writeback_status VARCHAR(16) NOT NULL DEFAULT 'pending'
+    CHECK (his_writeback_status IN ('pending','sent','acked','failed','dead')),
+  his_writeback_error  TEXT,
+  retry_count          INTEGER NOT NULL DEFAULT 0,
+  push_log_id          BIGINT,
+
+  tenant_id            BIGINT NOT NULL DEFAULT 1,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by           BIGINT,
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by           BIGINT,
+  deleted_at           TIMESTAMPTZ,
+  version              INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX idx_ddw_encounter         ON discharge_doc_writeback(encounter_id);
+CREATE INDEX idx_ddw_writeback_status  ON discharge_doc_writeback(his_writeback_status, his_writeback_at);
+```
+
+#### 0.5.3.5 核心新表 · `connector_push_log`（outbox + 死信，统一外部推送日志）
+
+```sql
+CREATE TABLE connector_push_log (
+  id                   BIGSERIAL PRIMARY KEY,
+  connector_id         BIGINT NOT NULL REFERENCES connector_source(id),
+  resource_type        VARCHAR(64) NOT NULL
+    CHECK (resource_type IN (
+      'medication_order_review',          -- 药师审方决策推送给 HIS
+      'physician_callback_query',         -- 主动查询医生回复（兜底）
+      'billing_charge',                   -- 15 元加收医嘱
+      'progress_note',                    -- 病程回写
+      'discharge_doc',                    -- 出院小结回写
+      'adr_report_internal',              -- ADR 院内副本
+      'adr_report_nmpa',                  -- ADR 国家上报
+      'adr_report_prov',                  -- ADR 省药监上报
+      'discharge_summary',                -- 出院小结
+      'user_sync_ack',                    -- 用户同步反向确认
+      'generic'
+    )),
+  resource_id          BIGINT NOT NULL,                   -- 对应业务行 ID
+
+  endpoint_path        VARCHAR(512) NOT NULL,             -- 目标系统 endpoint（含 path）
+  http_method          VARCHAR(8)   NOT NULL DEFAULT 'POST',
+  request_headers      JSONB,                             -- 已脱敏（去除 Authorization 等）
+  request_payload      JSONB NOT NULL,
+  request_payload_hash VARCHAR(64),                       -- 去重 / 幂等
+  request_sent_at      TIMESTAMPTZ,
+
+  response_status      INTEGER,
+  response_body        TEXT,
+  response_received_at TIMESTAMPTZ,
+
+  status               VARCHAR(16) NOT NULL DEFAULT 'queued'
+    CHECK (status IN ('queued','sending','sent','acked','retrying','failed','dead')),
+  retry_count          INTEGER NOT NULL DEFAULT 0,
+  next_retry_at        TIMESTAMPTZ,
+  last_error           TEXT,
+  manually_resolved_at TIMESTAMPTZ,                       -- 人工标记"已处理"
+  manually_resolved_by BIGINT,
+  manually_resolved_note TEXT,
+
+  tenant_id            BIGINT NOT NULL DEFAULT 1,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
+CREATE INDEX idx_push_log_status_next  ON connector_push_log(status, next_retry_at) WHERE status IN ('queued','retrying');
+CREATE INDEX idx_push_log_resource     ON connector_push_log(resource_type, resource_id);
+CREATE INDEX idx_push_log_connector    ON connector_push_log(connector_id, status);
+CREATE INDEX idx_push_log_dead         ON connector_push_log(status, created_at) WHERE status = 'dead';
+```
+
+**重试退避策略**：1min → 5min → 30min → 2h → 12h；5 次失败进入 `dead`，触发 `sys_alert` + 邮件 + 工单。
+
+#### 0.5.3.6 核心新表 · `adr_external_submission`（ADR 国家 / 省级上报）
+
+```sql
+CREATE TABLE adr_external_submission (
+  id                   BIGSERIAL PRIMARY KEY,
+  adr_report_id        BIGINT NOT NULL REFERENCES adr_report(id),
+  target_system        VARCHAR(32) NOT NULL
+    CHECK (target_system IN ('nmpa_national','prov_drug_admin','hospital_internal')),
+  target_endpoint      VARCHAR(512),                      -- 目标 API URL
+  target_credential_ref VARCHAR(64),                      -- 引用 sys_config 加密项
+
+  submission_payload   JSONB NOT NULL,                    -- 脱敏后的 ADR 数据
+  submission_payload_hash VARCHAR(64),
+  submission_at        TIMESTAMPTZ,
+  submitted_by         BIGINT REFERENCES iam_user(id),
+  submit_sign_hash     VARCHAR(64),                       -- 提交人签字哈希
+
+  external_ref_no      VARCHAR(64),                       -- NMPA / 省药监返回的受理号
+  ack_status           VARCHAR(16) NOT NULL DEFAULT 'pending'
+    CHECK (ack_status IN ('pending','submitted','reviewing','accepted','rejected','withdrawn')),
+  ack_at               TIMESTAMPTZ,
+  ack_message          TEXT,
+  ack_payload          JSONB,                             -- 完整 ACK 原文
+
+  push_log_id          BIGINT,                            -- FK connector_push_log
+
+  tenant_id            BIGINT NOT NULL DEFAULT 1,
+  created_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  created_by           BIGINT,
+  updated_at           TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_by           BIGINT,
+  deleted_at           TIMESTAMPTZ,
+  version              INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE INDEX idx_adr_sub_report  ON adr_external_submission(adr_report_id);
+CREATE INDEX idx_adr_sub_target  ON adr_external_submission(target_system, ack_status);
+```
+
+**脱敏规则（NMPA 上报）**：去除 `patient.name / phone / id_card / address`；保留 `gender / age_group ('0-17'/'18-44'/'45-64'/'65+') / weight_kg / drug_info / reaction_info / outcome`。脱敏由 `AdrPayloadSanitizer` 服务执行，写入 `submission_payload`。
+
+### 0.5.4 用户 / 科室双源管理
+
+> [v3 修订] HIS / AD-LDAP 同步 + 本地维护并行，按"行" / "字段"双粒度区分所有权。
+
+#### 0.5.4.1 `iam_user` 扩展字段（v3）
+
+```sql
+ALTER TABLE iam_user
+  ADD COLUMN source VARCHAR(16) NOT NULL DEFAULT 'manual'
+    CHECK (source IN ('his_sync','manual','ad_ldap')),
+  ADD COLUMN source_system VARCHAR(64),                   -- 如 'his_dongruan_hospital_a' / 'ad_xy' / NULL
+  ADD COLUMN source_id     VARCHAR(128),                  -- 在源系统里的 ID
+  ADD COLUMN synced_at     TIMESTAMPTZ,
+  ADD COLUMN sync_version  VARCHAR(32),
+  ADD COLUMN sync_batch_id BIGINT,
+  ADD COLUMN editable_locally BOOLEAN NOT NULL DEFAULT TRUE,
+  ADD CONSTRAINT uk_iam_user_source UNIQUE (source_system, source_id);
+
+-- 不可本地编辑的字段（HIS 同步覆盖）：name / gender / employee_no / dept_id / title
+-- 可本地编辑的字段（无论 source）：mfa_enabled / preferences_json / mobile_extension / bindings
+```
+
+#### 0.5.4.2 `iam_dept` 扩展字段（v3）
+
+```sql
+ALTER TABLE iam_dept
+  ADD COLUMN source VARCHAR(16) NOT NULL DEFAULT 'manual'
+    CHECK (source IN ('his_sync','manual')),
+  ADD COLUMN source_system VARCHAR(64),
+  ADD COLUMN source_id     VARCHAR(128),
+  ADD COLUMN synced_at     TIMESTAMPTZ,
+  ADD COLUMN sync_version  VARCHAR(32),
+  ADD COLUMN sync_batch_id BIGINT,
+  ADD CONSTRAINT uk_iam_dept_source UNIQUE (source_system, source_id);
+```
+
+#### 0.5.4.3 同步策略
+
+- **HIS / AD 同步**：定时全量（每天 02:00）+ 增量 webhook；`source` 行的"HIS 字段"由同步任务覆盖，"本地字段"保留。
+- **冲突处理**：`source='his_sync'` 行如本地编辑了不可编辑字段 → 写 audit + 拒绝。
+- **删除策略**：HIS 删除某用户时**不**物理删 `iam_user`，置 `deleted_at` 并清除会话；HR 复用同 employee_no 时 reactivate。
+- **手动创建**：`source='manual'`，`source_system=NULL`，`editable_locally=TRUE`，全字段可编辑。
+
+### 0.5.5 医保抽查证据包
+
+> [v3 修订] 每个 `signoff_complete` 的处方都自动归档一份"证据包"，保留 5 年（医保规定）。
+
+#### 0.5.5.1 endpoint
+
+```
+GET /prescriptions/{id}/_evidence-bundle?format=json|zip
+```
+
+- `format=json`：返回 JSON envelope，含所有引用文件的下载 URL（带签名 token）；
+- `format=zip`：返回打包后的 zip 文件流。
+
+#### 0.5.5.2 证据包内容（JSON envelope）
+
+```json
+{
+  "asOf": "2026-05-20T15:30:00+08:00",
+  "encounterId": 12345,
+  "patientId": 6789,
+  "chargeDate": "2026-05-20",
+  "evidenceVersion": "v3.0",
+
+  "ai": {
+    "agentId": 42, "agentVersion": "1.2.3",
+    "promptVersion": "antimicrobial-v5",
+    "flaggedAt": "2026-05-20T08:01:23+08:00",
+    "findingJson": { "/* AI 审方原始结论 */": null },
+    "signHash": "sha256:..."
+  },
+
+  "pharmacist": {
+    "userId": 11, "name": "张药师",
+    "decidedAt": "2026-05-20T08:04:11+08:00",
+    "decision": "amend",
+    "comment": "建议改为头孢曲松 2g qd",
+    "ssoProviderCode": "cas",
+    "signHash": "sha256:...",
+    "ticketPurgedAt": "2026-06-19T00:00:00+08:00"
+  },
+
+  "physician": {
+    "userId": 22, "name": "李医生",
+    "repliedAt": "2026-05-20T08:05:42+08:00",
+    "response": "accept",
+    "reason": null,
+    "ssoProviderCode": "cas",
+    "signHash": "sha256:..."
+  },
+
+  "progressNote": {
+    "id": 5001,
+    "noteTitle": "临床药师审方建议",
+    "hisDocId": "HIS-PN-2026052012345",
+    "writebackAt": "2026-05-20T08:06:10+08:00"
+  },
+
+  "billing": {
+    "id": 9001,
+    "chargeDate": "2026-05-20",
+    "amountCents": 1500,
+    "hisChargeNo": "HIS-CHG-2026052099001",
+    "writebackAt": "2026-05-20T08:06:30+08:00",
+    "ruleCheckStatus": "within_cap"
+  },
+
+  "auditTrail": [
+    { "ts": "2026-05-20T08:01:23+08:00", "action": "ai_flagged",        "actor": "agent:42" },
+    { "ts": "2026-05-20T08:04:11+08:00", "action": "pharmacist_decided", "actor": "user:11" },
+    { "ts": "2026-05-20T08:05:42+08:00", "action": "physician_replied",  "actor": "user:22" },
+    { "ts": "2026-05-20T08:06:10+08:00", "action": "writeback_pn",       "actor": "system" },
+    { "ts": "2026-05-20T08:06:30+08:00", "action": "writeback_billing",  "actor": "system" }
+  ],
+
+  "evidenceBundleUri": "minio://evidence/2026/05/20/12345-9001.zip",
+  "retentionUntil": "2031-05-20"
+}
+```
+
+#### 0.5.5.3 取证一致性校验
+
+```
+GET /prescriptions/{id}/_evidence-bundle/_verify
+```
+- 重新计算各 `sign_hash`（用 DB 中 payload + 当时 ts）→ 与存储的 hash 比对；
+- 调用 SSO server 查询票据当时是否有效（仅在 30 天内可查；超过 30 天读 `pharmacist_ticket_purged_at` / `physician_ticket_purged_at` 与 hash 一致性即可）；
+- 返回 `{ verified: true/false, mismatches: [...] }`。
+
+### 0.5.6 SSO 票据 + 时间戳哈希签字方案
+
+> [v3 修订] 不采购 CA / 数字证书，采用"院内 SSO 票据 + SHA-256 时间戳哈希"作为合规签字凭证。
+
+#### 0.5.6.1 签字流程
+
+```
+[Step A] 用户登录 → SSO（CAS / OAuth2 / OIDC / AD-LDAP）颁发 token
+[Step B] 用户在前端发起决策动作（如药师"采纳"）
+[Step C] 前端调用 API：POST /prescriptions/{id}/review-decisions
+         Header:  X-Sso-Provider: cas
+         Header:  X-Sso-Ticket: <SSO token>
+         Body:    { decision: "amend", comment: "..." }
+
+[Step D] 后端 SignoffService:
+  1. 调用 SSO server 验证 token 有效（CAS validate / OAuth2 introspect / OIDC userinfo）
+  2. 取 token claims 中的 user_id，与登录态 user_id 比对
+  3. canonical_payload = canonicalize_json(body) + ":" + iso_timestamp
+  4. sign_hash = SHA-256(token + canonical_payload + iso_timestamp)
+  5. 加密 token 原文（AES-256-GCM，密钥来自 sys_config 加密项），存 `*_sso_ticket_encrypted`
+  6. 写 prescription_signoff 对应字段（含 sign_hash）
+  7. 异步：调度 connector_push_log 推送决策到 HIS
+```
+
+#### 0.5.6.2 票据生命周期
+
+- 加密的 SSO 票据原文保留 **30 天**（覆盖大多数医保实时抽查窗口）；
+- 30 天后由 cron 任务：`UPDATE *_sso_ticket_encrypted = NULL, *_ticket_purged_at = NOW()`；
+- `sign_hash` **永久**保留；
+- 取证时若需"票据当时是否有效"，30 天内可重新调用 SSO server 验证；30 天后仅靠 hash 一致性 + audit_log 时间链。
+
+#### 0.5.6.3 多 SSO 提供方支持
+
+- `sys_sso_provider` 表（v2 已有）扩展 `provider_code` 字段，与签字 header `X-Sso-Provider` 对齐；
+- 至少支持：`cas / oauth2 / oidc / ad_ldap / saml`；
+- 每个 provider 实现 `ISsoConnector.validateTicket(ticket): UserClaims`；
+- 院内同时启用多个 SSO 时，按 `provider_code` 路由到不同 adapter。
+
+### 0.5.7 HIS 回写状态机 + 失败兜底
+
+> [v3 修订] 所有"我们 → HIS / NMPA / 省药监"的写动作必须走 outbox + 重试 + 死信。
+
+#### 0.5.7.1 Outbox 写入流程
+
+```sql
+BEGIN;
+  INSERT INTO billing_charge (...) VALUES (...);            -- 业务行
+  INSERT INTO connector_push_log (
+    connector_id, resource_type, resource_id,
+    endpoint_path, http_method, request_payload, status
+  ) VALUES (
+    :his_connector_id, 'billing_charge', :billing_id,
+    :endpoint, 'POST', :payload, 'queued'
+  );
+  -- 关联回业务行
+  UPDATE billing_charge SET push_log_id = currval('connector_push_log_id_seq')
+    WHERE id = :billing_id;
+COMMIT;
+```
+
+#### 0.5.7.2 Worker 消费
+
+- 独立线程池 `PushLogWorker`，每 5s 扫一次 `status IN ('queued','retrying') AND next_retry_at <= NOW()`；
+- 单次最多领 100 条；
+- 调用对应 adapter（`IHisConnector` / `INmpaConnector` / `IProvDrugAdminConnector`）；
+- 成功 → `status='sent'`，等待异步 ACK（webhook 或主动查询）→ `status='acked'`；
+- 失败 → `status='retrying'`，按退避策略 `next_retry_at = NOW() + INTERVAL`；
+- 5 次失败 → `status='dead'` + 写 `sys_alert` + 触发邮件 / 短信 / 钉钉告警。
+
+#### 0.5.7.3 死信处理 endpoint
+
+```
+GET    /admin/push-log/dead                                列表
+POST   /admin/push-log/{id}/retry                          手动重试（重置 retry_count=0, status='queued'）
+POST   /admin/push-log/{id}/mark-resolved                  人工标记已处理（不再推送，仅记录）
+GET    /admin/push-log/{id}                                详情
+```
+
+#### 0.5.7.4 ACK 通道
+
+- **同步 ACK**：HTTP 200 + body 中含 `external_ref_no` → 直接 `status='acked'`；
+- **异步 ACK（webhook）**：HIS 回调 `POST /webhooks/his-ack?push_log_id=...&status=acked|failed` → 验证 HMAC 签名 → 更新；
+- **轮询 ACK**：对不支持 webhook 的 HIS，独立 worker 每 30s 调用厂商的"查询接口"主动拉取状态。
+
+### 0.5.8 双向 HIS 互动：审方决策回写 + 医生回复同步
+
+> [v3 修订] 审方阶段的 HIS 双向交互专项。
+
+#### 0.5.8.1 我们 → HIS：药师决策推送
+
+- 触发：`prescription_signoff.pharmacist_decided_at` 写入即推送（事务后异步）；
+- payload schema：
+  ```json
+  {
+    "prescriptionReviewId": 12345,
+    "encounterRef": { "sourceSystem": "his_xxx", "sourceId": "OE-2026052099001" },
+    "medicationRequestRef": { "sourceSystem": "his_xxx", "sourceId": "OR-2026052099001" },
+    "decision": "amend",
+    "comment": "建议改为头孢曲松 2g qd",
+    "amendedRecipe": [ { "drugCode": "...", "dose": "2g", "freq": "qd", "route": "iv" } ],
+    "pharmacist": { "userId": 11, "name": "张药师", "employeeNo": "P00011" },
+    "signHash": "sha256:...",
+    "decidedAt": "2026-05-20T08:04:11+08:00",
+    "callbackUrl": "https://our-system/webhooks/his-physician-callback?signoffId=...&token=..."
+  }
+  ```
+- 占位 endpoint（具体厂商时替换）：`POST {hisBaseUrl}/api/pharmacy/review-decisions`；
+- 成功响应：`{ "hisReviewId": "...", "status": "queued_for_physician" }`。
+
+#### 0.5.8.2 HIS → 我们：医生回复回调
+
+- HIS 在医生工作站收到药师建议后弹窗，医生处理完毕（接受 / 不接受 + 理由）后调用 callback：
+- 占位 endpoint：`POST /webhooks/his-physician-callback`
+- payload schema：
+  ```json
+  {
+    "signoffId": 9001,
+    "callbackToken": "<HMAC>",
+    "physician": { "userId": 22, "name": "李医生", "employeeNo": "D00022", "ssoTicket": "..." },
+    "response": "accept",          // accept | disagree
+    "reason": null,
+    "amendedOrderRef": { "sourceSystem": "his_xxx", "sourceId": "OR-NEW-..." },  // 接受时返回新医嘱号
+    "repliedAt": "2026-05-20T08:05:42+08:00"
+  }
+  ```
+- 处理：验证 callbackToken（HMAC 与 push payload 中签发的一致）→ 验证 ssoTicket → 写 `prescription_signoff.physician_*` → 推进状态机。
+
+#### 0.5.8.3 兜底：医生未回复主动查询
+
+- `prescription_signoff.status='pharmacist_decided'` 超过 SLA（默认 2 小时，可在 sys_config 配）→ 入 `connector_push_log` 类型 `physician_callback_query` → 主动调用 HIS 查询接口。
 
 ---
 
@@ -306,6 +1144,14 @@ CREATE INDEX idx_cdr_bed_day_stat_date ON cdr_bed_day_stat(stat_date);
 | sessions | `UserSession[]?` | `iam_user_session`（新表） | — | 🔴 | **[新表]** 见 2.1.5 |
 | loginHistory | `UserLoginRecord[]?` | `iam_user_login_history`（新表） | — | 🔴 | **[新表]** 见 2.1.6 |
 | remark | string? | `iam_user_ext.remark` | TEXT | 🔴 | **[缺]** |
+| source | `'his_sync'\|'manual'\|'ad_ldap'` | `iam_user.source` | VARCHAR(16) | 🟣 | **[v3 新增]** 双源管理；default `'manual'` |
+| sourceSystem | string? | `iam_user.source_system` | VARCHAR(64) | 🟣 | **[v3 新增]** 来源系统标识 |
+| sourceId | string? | `iam_user.source_id` | VARCHAR(128) | 🟣 | **[v3 新增]** 在源系统里的 ID |
+| syncedAt | string? | `iam_user.synced_at` | TIMESTAMPTZ | 🟣 | **[v3 新增]** |
+| syncVersion | string? | `iam_user.sync_version` | VARCHAR(32) | 🟣 | **[v3 新增]** |
+| editableLocally | boolean | `iam_user.editable_locally` | BOOLEAN | 🟣 | **[v3 新增]** 是否允许本地编辑（HIS 同步行的不可编辑字段会被强制覆盖）|
+
+> [v3 修订] `iam_user` 增加双源元数据列（详见第 0.5.4 节）；TS type 待同步：`UserItem` 加 `source / sourceSystem / sourceId / syncedAt / syncVersion / editableLocally` 字段。
 
 **新增表 `iam_user_ext`**（一对一扩展，主键 user_id）：
 
@@ -526,6 +1372,13 @@ CREATE INDEX idx_iam_user_login_history_user ON iam_user_login_history(user_id, 
 | agentNames | — | — | 🟢 [派生] |
 | weeklyStats `DeptBusinessStat[]` | `iam_dept_stat`（新表） | — | 🔴 |
 | createdAt / lastModifiedAt | `iam_dept.created_at / updated_at` | — | 🟢 |
+| source | `iam_dept.source` | VARCHAR(16) | 🟣 **[v3 新增]** `'his_sync' / 'manual'` |
+| sourceSystem | `iam_dept.source_system` | VARCHAR(64) | 🟣 **[v3 新增]** |
+| sourceId | `iam_dept.source_id` | VARCHAR(128) | 🟣 **[v3 新增]** |
+| syncedAt | `iam_dept.synced_at` | TIMESTAMPTZ | 🟣 **[v3 新增]** |
+| syncVersion | `iam_dept.sync_version` | VARCHAR(32) | 🟣 **[v3 新增]** |
+
+> [v3 修订] `iam_dept` 增加双源元数据列（详见第 0.5.4.2 节）。
 
 ```sql
 CREATE TABLE iam_dept_ext (
@@ -628,6 +1481,19 @@ DTO 直接以 `Preferences` 形状返回，后端做 jsonb merge upsert。
 ---
 
 ### 2.2 CDR（患者临床数据）
+
+> [v3 修订] **CDR 全表为镜像表（[镜像]）**：写入只能通过 connector pipeline，业务层只读。每张 CDR 表强制包含元数据列（V54 迁移统一加）：
+> ```sql
+> ALTER TABLE cdr_xxx
+>   ADD COLUMN source_system  VARCHAR(64),       -- 如 'his_dongruan_hospital_a'
+>   ADD COLUMN source_id      VARCHAR(128),     -- 源系统主键
+>   ADD COLUMN synced_at      TIMESTAMPTZ,
+>   ADD COLUMN sync_version   VARCHAR(32),
+>   ADD COLUMN sync_batch_id  BIGINT,
+>   ADD CONSTRAINT uk_cdr_xxx_source UNIQUE (source_system, source_id);
+> ```
+> 覆盖表：`cdr_patient` / `cdr_encounter` / `cdr_condition` / `cdr_medication_request` / `cdr_observation` / `cdr_diagnostic_report` / `cdr_microbiology` / `cdr_progress_note` / `cdr_surgery` / `cdr_intake_output` / `cdr_allergy_intolerance` / `cdr_patient_ext` / `cdr_bed_day_stat` / `cdr_ward_status_daily` / `cdr_finance_drug_revenue` / `cdr_finance_drug_ratio` / `cdr_inventory_turnover` / `cdr_compliance_event`。
+> 应用层强制：MyBatis 拦截器禁止业务模块对 CDR 表的 INSERT/UPDATE/DELETE；只有 `connector` 模块可写。
 
 涉及前端 type：`Patient`、`PatientDiagnosis`、`PatientMedication`、`LabPanel`、`LabItem`、`MicrobiologyResult`、`Imaging`、`ProgressNote`、`Surgery`、`Medication`、`Observation`、`PatientAgentRun`。
 
@@ -1001,6 +1867,29 @@ CREATE INDEX idx_wb_todo_patient ON wb_todo_task(patient_id);
 | reviewerName | join reviewer user.display_name | 🟢 |
 | reviewedAt | `reviewed_at` | 🟢 |
 | reviewerNote | `reviewer_note` | 🟢 |
+| signoffStatus | `prescription_signoff.status`（1:1） | 🟣 **[v3 新增]** [派生] |
+| signoffPharmacistAt | `prescription_signoff.pharmacist_decided_at` | 🟣 **[v3]** |
+| signoffPhysicianAt | `prescription_signoff.physician_replied_at` | 🟣 **[v3]** |
+| signoffComplete | `prescription_signoff.status IN ('signoff_complete','billing_charged','writeback_done')` | 🟣 **[v3]** [派生] |
+| billingChargeId | `prescription_signoff.billing_charge_id` | 🟣 **[v3]** |
+| writebackProgressNoteId | `prescription_signoff.writeback_progress_note_id` | 🟣 **[v3]** |
+
+> [v3 修订] `prescription_review` 与 `prescription_signoff` 是 **1:1** 强绑定。原 `review_status / decided_by / decided_at` 字段语义重新定义如下：
+> - `prescription_review.review_status` 保留，作为前端列表筛选的"轻量状态"；其取值由 `prescription_signoff.status` 派生 / 维护（仍然实际入库以便索引），具体映射：
+>   ```
+>   ai_flagged          → review_status='pending'
+>   pharmacist_decided + decision='accept' → 'approved'
+>   pharmacist_decided + decision='amend'  → 'amendment_requested'
+>   pharmacist_decided + decision='reject' → 'rejected'
+>   physician_replied + response='accept'  → 'physician_accepted'
+>   physician_replied + response='disagree'→ 'physician_disagreed'
+>   signoff_complete                       → 'signed_off'
+>   billing_charged / writeback_done       → 'closed'
+>   closed_no_charge                       → 'closed_no_charge'
+>   ```
+> - `decided_by / decided_at` 字段保留作"最新一次决策动作"的快照（药师层）；细粒度的 AI/药师/医生三方时间戳 + 签字 hash 全部存 `prescription_signoff`。
+> - 新建处方决策必须走 `POST /prescriptions/{id}/review-decisions`，**禁止**直接 PATCH `prescription_review.review_status`。
+> - 前端 TS type 待同步：`PrescriptionReview` 加 `signoffStatus / signoffPharmacistAt / signoffPhysicianAt / signoffComplete / billingChargeId / writebackProgressNoteId` 字段。
 
 #### 2.3.3 MonitoringTask（`monitoring_task` 已有）
 
@@ -1038,10 +1927,31 @@ V7 已建。
 | followUpAt | follow_up_at | 🟢 |
 | nationalSubmitted | national_submitted | 🟢 |
 | extensionJson | extension_json | 🟢 |
+| externalSubmissions `AdrExternalSubmission[]` | `adr_external_submission` WHERE adr_report_id=? | 🟣 **[v3 新增]** 见 0.5.3.6 |
+| externalAckStatus | 取 `adr_external_submission` 最新一条 ack_status | 🟣 **[v3 新增]** [派生] |
+| nmpaRefNo | `adr_external_submission` WHERE target_system='nmpa_national' 的 external_ref_no | 🟣 **[v3 新增]** [派生] |
+
+> [v3 修订] `adr_report` 增加与 `adr_external_submission` 的一对多关系（详见 0.5.3.6 节）：
+> - 仅当 `adr_report.status='approved'`（药师审核通过）时，才允许触发 NMPA / 省药监上报；
+> - 上报 payload 经 `AdrPayloadSanitizer` 脱敏（去 name / phone / id_card / address）；
+> - 上报走 `connector_push_log` outbox + 5 次重试 + 死信告警；
+> - `nationalSubmitted` 字段保留语义为：是否已成功推送至 NMPA（取 `adr_external_submission` WHERE target_system='nmpa_national' AND ack_status='accepted' 存在性）。
 
 #### 2.3.5 DischargeEducation（`discharge_education` 已有）
 
 V7 已建。content_json 形态参考前端 mock。
+
+> [v3 修订] 增加与 `discharge_doc_writeback` 一对一关联（详见 0.5.3.4 节）：
+> - 仅当 `discharge_education.status='delivered'`（已对患者宣教完成）时，才允许触发出院小结回写；
+> - 回写后 `discharge_doc_writeback.his_writeback_status='acked'` 即视为"出院小结归档完毕"；
+> - 患者出院当日如未完成回写，触发 sys_alert 并提示药师人工处理。
+>
+> DTO 增加派生字段：
+> - `writebackStatus`：取 `discharge_doc_writeback.his_writeback_status`
+> - `hisDocId`：取 `discharge_doc_writeback.his_doc_id`
+> - `writebackAt`：取 `discharge_doc_writeback.his_writeback_at`
+>
+> 前端 TS type 待同步：`DischargeEducation` 加 `writebackStatus / hisDocId / writebackAt` 字段。
 
 #### 2.3.6 ExecutionBatch（`wb_execution_batch` 新表）
 
@@ -1672,6 +2582,12 @@ V3 已建主表，缺很多前端字段。
 | vendor / vendorVersion | `config_json` 或新表 `connector_source_ext` | 🔴 |
 | ownerName | join created_by | 🟢 [派生] |
 | description | description | 🟢 |
+| vendorType | `connector_source.vendor_type` | 🟣 **[v3 新增]** CHECK in 12 种 |
+| direction | `connector_source.direction` | 🟣 **[v3 新增]** `'pull' / 'push' / 'bidirectional'` |
+| adapterClass | `connector_source.adapter_class` | 🟣 **[v3 新增]** Java adapter 类全名 |
+| vendorBrand | `connector_source.vendor_brand` | 🟣 **[v3 新增]** `'dongruan' / 'winning' / 'jiahe' / 'haitai' / 'in_house'` |
+
+> [v3 修订] `connector_source` 在 v2 基础上扩展 `vendor_type` / `direction` / `adapter_class` / `vendor_brand` / `vendor_version`，完整定义见 0.5.2 节。`vendor_type` 取值 12 种：`his / lis / cis / pacs / finance / nmpa / nhc / insurance / ad_ldap / sso_cas / sso_oauth / compliance / security`。`direction='push'` 的 connector 必须配套 `connector_push_log`（见 0.5.3.5）。
 | resourceTypes `string[]` | 新列 `resource_types TEXT[]` | 🔴 |
 | syncMode `realtime/incremental/batch` | 新列 `sync_mode VARCHAR(16)` | 🔴 |
 | syncIntervalSec | 新列 `sync_interval_sec INTEGER` | 🔴 |
@@ -2663,6 +3579,21 @@ MonitoringData → Prometheus + ai-engine /internal/gpu-status 代理
 
 > [v2 修订] 新增 ADR D13–D22，共 22 个决策点。
 
+> [v3 修订] 新增 ADR D23–D30（HIS 集成 / 三方签字 / 回写兜底 / NMPA 上报 / 用户双源 / 加收规则 / 病程模板 / 证据归档），共 30 个决策点。
+
+| # | 决策点 | 建议 | 理由 |
+|---|---|---|---|
+| D23 | **[v3]** HIS 厂商适配策略：绑死单一厂商 vs 通用矩阵 + adapter 模式 | **通用矩阵 + adapter 模式**：抽象 `IHisConnector` / `INmpaConnector` / `ISsoConnector` 接口，每个厂商一个 adapter 实现类（运行期通过 `connector_source.adapter_class` 反射加载，编译期可被信创 profile 替换）。先按 HL7 v2 + FHIR R4 + REST + WebService 通用协议矩阵设计；东软 / 卫宁 / 嘉和 / 海泰 / 自研 各一个 adapter。 | 私有化部署每家医院 HIS 不同，绑死厂商会导致代码分叉；通过 adapter 接口隔离协议细节，业务层不感知。 |
+| D24 | **[v3]** 三方签字凭证方案：CA 数字证书 vs SSO 票据 + 时间戳哈希 | **SSO 票据 + SHA-256 时间戳哈希**：用户登录 → 院内 SSO（CAS / OAuth2 / OIDC / AD-LDAP）颁发 token → 签字 API 携带 token → 后端验证 token + `sign_hash = SHA-256(token + payload_canonical + iso_ts)` → 票据原文 AES-256-GCM 加密保留 30 天 + hash 永久保留。 | CA 采购贵 + 部署复杂 + 医院侧用户教育成本高；SSO 票据 + 哈希在合规性（医保抽查）上等效，且与现有 SSO 体系天然集成。30 天票据原文保留覆盖大部分实时抽查窗口，30 天后靠 hash + audit_log 时间链保证不可篡改。 |
+| D25 | **[v3]** HIS / NMPA / 省药监回写失败兜底策略 | **outbox 模式 + 5 次指数退避重试 + 死信告警**：所有"我们 → 外部系统"写动作在业务事务内 INSERT `connector_push_log(status='queued')`；独立 worker 异步消费；重试退避 1min / 5min / 30min / 2h / 12h；5 次失败 → `status='dead'` + `sys_alert` + 邮件 / 钉钉 / 工单告警 + admin 端手动重试 / 标记已处理。 | 医院网络环境复杂、HIS 重启 / 维护窗口频繁；任何回写失败都不能丢，必须自动重试 + 人工兜底。outbox 保证业务事务与外部推送解耦，不阻塞主流程。 |
+| D26 | **[v3]** NMPA / 省药监上报数据脱敏策略 | **脱敏 + 保留**：去除 `name / phone / id_card / address`；保留 `gender / age_group ('0-17' / '18-44' / '45-64' / '65+') / weight_kg / drug_info / reaction_info / outcome / reporter_hospital`；脱敏由 `AdrPayloadSanitizer` 服务统一执行，结果写入 `adr_external_submission.submission_payload`。 | 国家药品监督管理局上报要求最小必要原则；姓名 / 联系方式 / 身份证 / 详细地址不属于药品安全分析必要数据，按《个人信息保护法》必须去除；年龄段而非生日同理。 |
+| D27 | **[v3]** 用户 / 科室双源管理策略（HIS 同步 vs 本地维护） | **行级 source + 字段级 editable_locally**：`iam_user.source ∈ ('his_sync','manual','ad_ldap')`；同一行可同时承载"HIS 同步字段"（name / employee_no / dept_id / title 不可本地编辑）与"本地补充字段"（mfa / preferences / bindings 始终可编辑）。HIS 删除某用户 → `deleted_at` + 清会话，不物理删；HR 复用同 employee_no 时 reactivate。 | 部分医院 HIS 用户主数据全，部分医院只能 AD-LDAP 同步，部分医院药学部独立加用户；行级 source + 字段级 editable_locally 同时满足。本地 MFA / 偏好独立于 HIS 同步，避免 HIS 同步覆盖。 |
+| D28 | **[v3]** 15 元加收"一床一日一笔"幂等实现策略 | **DB 唯一约束 + 触发器双校验**：`billing_charge` 表 `UNIQUE (encounter_id, charge_date, charge_type)` 兜底；业务层在写入前 SELECT 近 30 天 SUM(amount_cents) 并校验：30 天累计 ≤ 9000 分（住院 < 30 天）或 ≤ 15000 分（住院 ≥ 30 天）；超额则不 INSERT，写 sys_alert。 | 医保规则刚性（30 天 ≤ 90 / 总累计 ≤ 150），任何重复加收都会被抽查否决并扣分；DB 级唯一约束是最强幂等保证，业务层校验仅作 UX 提示。 |
+| D29 | **[v3]** 病程回写模板化策略 | **`note_template_code` 引用 `sys_config` 内置模板 + `note_render_vars` JSONB 保存渲染变量快照**：首版内置 5-10 个模板（抗菌药物审方建议、PIVAS 配置审核、TDM 解读、药物相互作用警示、患者用药教育、ADR 报告摘要、出院用药交代 等）；模板版本化（与 prompt 版本化机制对齐）；渲染快照便于 5 年后取证时还原。 | 病程记录是医保抽查证据，必须格式规范、内容齐全、可追溯；模板化降低药师工作量同时保证合规。 |
+| D30 | **[v3]** 医保抽查证据包归档与保留 | **保留 5 年（医保规定）+ 对象存储归档**：每个 `signoff_complete` 处方自动生成 evidence_bundle（JSON envelope + 关联资源），打包为 zip 归档到 MinIO（开发环境）或 OSS（生产）；`billing_charge.evidence_bundle_uri` 记录位置；`evidence_retention_until` 设为 charge_date + 5 年；定时任务在 retention_until 之后才允许冷归档 / 删除。 | 医保规定医疗服务证据保留至少 5 年；对象存储成本低 + 可灰度恢复；JSON envelope + zip 双形态便于医保人员检索（json）或离线提交（zip）。 |
+
+> [v3 修订] 新增 ADR D23–D30，全部围绕 HIS 深度集成。
+
 ---
 
 ## 第 5 章 · 实施分期（B1–B7）
@@ -2834,6 +3765,64 @@ MonitoringData → Prometheus + ai-engine /internal/gpu-status 代理
 - `CohortSnapshotDTO`
 - `UnitDictionaryDTO`
 
+### B8 · HIS 集成与三方签字闭环 [v3 新增]
+
+> [v3 新增] 5 步业务主流程的数据模型、回写 outbox、ADR 上报、用户 / 科室双源、医保抽查证据包 全部集中实施。
+
+**Flyway**（接续 V46，从 **V47** 起）：
+- `V47__prescription_signoff.sql`：`prescription_signoff` 表（三方签字 + 状态机 + SSO 票据加密列 + sign_hash）
+- `V48__billing_charge.sql`：`billing_charge` 表（15 元加收 + 月度累计 + HIS 回写 + 证据包）+ 触发器幂等校验
+- `V49__progress_note_writeback.sql`：`progress_note_writeback` 表（病程回写）
+- `V50__connector_push_log.sql`：`connector_push_log` 表（统一 outbox + 死信） + 索引
+- `V51__adr_external_submission.sql`：`adr_external_submission` 表（NMPA / 省药监 / 院内）
+- `V52__discharge_doc_writeback.sql`：`discharge_doc_writeback` 表（出院小结回写）
+- `V53__iam_user_dept_source_columns.sql`：`iam_user / iam_dept` 加 source / source_system / source_id / synced_at / sync_version / sync_batch_id / editable_locally 列 + 唯一索引
+- `V54__cdr_source_metadata_columns.sql`：CDR 全表（patient / encounter / condition / medication_request / observation / diagnostic_report / microbiology / progress_note / surgery / intake_output / allergy_intolerance / patient_ext / bed_day_stat / ward_status_daily / finance_drug_revenue / finance_drug_ratio / inventory_turnover / compliance_event）加元数据列 + 唯一索引（source_system, source_id）
+- `V55__connector_source_extend_vendor.sql`：`connector_source` 加 vendor_type / direction / adapter_class / vendor_brand / vendor_version 列 + CHECK 扩展
+- `V56__sys_config_signing_keys.sql`：sys_config 加签字密钥 / 加密主密钥配置项（encrypted=true）
+- `V57__progress_note_templates_seed.sql`：内置 5-10 个病程模板种子数据（写入 sys_config，分类 'progress_note_template'）
+- `V58__his_callback_token_secret.sql`：HIS callback 验证用 HMAC secret 配置（sys_config encrypted）
+
+**Controller**（包 `cn.chocwell.inpatient.his` / `cn.chocwell.inpatient.signoff` / `cn.chocwell.inpatient.billing` / `cn.chocwell.inpatient.nmpa`）：
+- `HisIntegrationController`（webhook 入口：ADT / ORM / ORU 事件接收、physician callback 回调、ack 回调）
+- `SignoffController`（三方签字 endpoint：`POST /prescriptions/{id}/review-decisions`、`GET /signoff/{id}`、`GET /signoff/{id}/_verify-hash`）
+- `BillingController`（`GET /billing/charges`、`POST /billing/charges/_recalculate`、`GET /billing/monthly-summary`）
+- `NmpaSubmissionController`（`POST /adr-reports/{id}/_submit-nmpa`、`POST /adr-reports/{id}/_submit-prov`、`GET /adr-reports/{id}/submissions`）
+- `EvidenceBundleController`（`GET /prescriptions/{id}/_evidence-bundle?format=json|zip`、`GET /prescriptions/{id}/_evidence-bundle/_verify`）
+- `PushLogAdminController`（`GET /admin/push-log/dead`、`POST /admin/push-log/{id}/retry`、`POST /admin/push-log/{id}/mark-resolved`、`GET /admin/push-log/{id}`）
+- `WriteBackProgressNoteController`（药师起草 + 推送病程到 HIS）
+- `DischargeDocWritebackController`（出院小结回写）
+
+**Adapter / Service 接口设计**（包 `cn.chocwell.inpatient.connector.adapter`）：
+- `IHisConnector`（抽象类）
+  - `syncPatient(...)`、`syncEncounter(...)`、`syncMedicationRequest(...)`
+  - `pushReviewDecision(SignoffDecisionPayload): HisAck`
+  - `pushBillingCharge(BillingChargePayload): HisAck`
+  - `pushProgressNote(ProgressNotePayload): HisAck`
+  - `pushDischargeDoc(DischargeDocPayload): HisAck`
+  - `queryPhysicianResponse(signoffId): PhysicianResponse | null`
+  - 实现类：`DongruanHisConnector / WinningHisConnector / JiaheHisConnector / HaitaiHisConnector / InHouseHisConnector`
+- `INmpaConnector`（抽象类）
+  - `submitAdrReport(SanitizedAdrPayload): NmpaAck`
+  - `queryAdrStatus(externalRefNo): NmpaAckStatus`
+  - 实现类：`NmpaNationalConnector` / 各省 `ProvDrugAdminConnector_xxx`
+- `ISsoConnector`（抽象类）
+  - `validateTicket(ticket: String): UserClaims`
+  - 实现类：`CasSsoConnector / OAuth2SsoConnector / OidcSsoConnector / AdLdapSsoConnector / SamlSsoConnector`
+- `ILdapConnector`（抽象类）：`syncUsers(...) / syncDepts(...)`
+- `IFinanceConnector`（抽象类）：`syncDrugRevenue(...) / syncDrugRatio(...)`
+
+**DTO**：
+- `SignoffDecisionRequest / SignoffDecisionResponse / SignoffStatusVO / SignoffVerifyVO`
+- `BillingChargeDTO / BillingMonthlySummaryVO / BillingRuleCheckVO`
+- `ProgressNoteWritebackDTO / ProgressNoteTemplateDTO / ProgressNoteRenderRequest`
+- `DischargeDocWritebackDTO`
+- `AdrExternalSubmissionDTO / AdrSanitizedPayloadDTO`
+- `ConnectorPushLogDTO / PushLogDeadListVO / PushLogRetryRequest`
+- `EvidenceBundleEnvelopeDTO`（JSON envelope schema 见 0.5.5.2）
+- `HisCallbackRequest / PhysicianCallbackRequest / HisAckCallbackRequest`
+- `IHisConnectorPayload` 系列：`SignoffDecisionPayload / BillingChargePayload / ProgressNotePayload / DischargeDocPayload`
+
 ---
 
 ## 第 6 章 · 全局通用约束
@@ -2908,6 +3897,48 @@ MonitoringData → Prometheus + ai-engine /internal/gpu-status 代理
 - SQL 保持 PG 标准方言，避免 `MERGE` / 复杂 `LATERAL`（金仓兼容）
 - 自动 schema 升级走 Flyway，不允许手工改库
 - 编译期信创分流：`-Pxinchuang` profile → 不同 application.yml
+
+### 6.14 镜像表只读约束 [v3 修订]
+
+- 所有 CDR 镜像表（见附录 0.A）：
+  - DB 层面：建议为业务模块 PG 用户授予 `SELECT` only，仅 `connector` 模块用户 / 同步 worker 拥有 `INSERT/UPDATE/DELETE`；
+  - 应用层面：`MirrorReadOnlyInterceptor` MyBatis 拦截器拦截所有非 `cn.chocwell.inpatient.connector.*` 包对 `cdr_*` 表的写操作 → 抛 `MirrorTableReadOnlyException`；
+  - 单元测试强制：所有 service 改 CDR 表的 PR 自动失败（静态扫描）。
+- iam_user / iam_dept 的"HIS 同步行"在字段级强制只读：`editable_locally=FALSE` + 字段在不可编辑白名单时拒绝 UPDATE。
+
+### 6.15 回写 outbox 强制约束 [v3 修订]
+
+- 所有"我们 → 外部系统"的写动作（HIS / NMPA / 省药监 / 财务 / 卫健委 / 出院文档）必须走 outbox：
+  - 业务事务内同时写业务表 + `connector_push_log(status='queued')`；
+  - **禁止**在业务 service 内直接调用 `IHisConnector / INmpaConnector` 等的 push 方法（这些方法只能由 `PushLogWorker` 调用）；
+  - 静态扫描规则：任何业务 service / controller 含 `connector.push(...)` 调用即视为违规；
+  - 集成测试覆盖：模拟 HIS down 时业务事务仍能完成、push_log 入队、worker 重试 5 次最终 dead 并触发 sys_alert。
+
+### 6.16 签字哈希校验 [v3 修订]
+
+- 所有"决策 / 签字"动作 API（药师审方决策 / 医生回复 / ADR 提交 / 出院教育宣教完成）必须：
+  - 携带 `X-Sso-Provider` + `X-Sso-Ticket` header；
+  - 后端 `SsoVerifier` aspect 自动验证 ticket 有效；
+  - 计算 `sign_hash = SHA-256(ticket + canonicalize_json(body) + iso_ts)` 存对应 `*_sign_hash` 列；
+  - 加密保存 ticket 原文（AES-256-GCM）30 天；
+  - 取证 API 校验 hash 一致性。
+- 任何"决策" / "签字"动作如缺少 sign_hash 列写入，**禁止**推进状态机；状态机迁移由 service 层 + DB 触发器双校验。
+
+### 6.17 SSO 票据生命周期管理 [v3 修订]
+
+- 加密 ticket 原文保留窗口：**30 天**（由 `sys_config.sso_ticket_retention_days` 配置，默认 30）；
+- cron 任务 `SsoTicketPurgeJob` 每日 03:00 执行：
+  ```sql
+  UPDATE prescription_signoff
+  SET pharmacist_sso_ticket_encrypted = NULL,
+      pharmacist_ticket_purged_at = NOW()
+  WHERE pharmacist_decided_at < NOW() - INTERVAL '30 days'
+    AND pharmacist_sso_ticket_encrypted IS NOT NULL;
+  -- 同理 physician_sso_ticket_encrypted
+  ```
+- `sign_hash` 永久保留；
+- 取证窗口 30 天内：可重新调用 SSO server 验证 ticket 当时是否有效；
+- 取证窗口 30 天外：仅靠 `sign_hash` + `audit_log` 时间链证明不可篡改。
 
 ### 6.13 命名一致性修复表 [v2 修订]
 
@@ -3616,6 +4647,19 @@ FROM raw_event WHERE connector_id = ? AND received_at > NOW() - INTERVAL '1 hour
 | 单位 / 时区 / 金额 / 时长 / Token 全局约定 7 项 | 第 1.9 节 + 7.F + 6.13 | ✅ |
 | 驾驶舱数据源 / 聚合 SQL / 外部接入 | 第 2.10.5 + 7.G | ✅ |
 | 实施分期 B6 → B7 拆分 | 第 5 章 + 7.H | ✅ |
+| **[v3] 18.** 5 步业务流程的数据点齐全（AI / 药师 / 医生 三方签字 + 收费 + 病程回写）| 第 0.2 + 0.5.3.1-0.5.3.4 | ✅ |
+| **[v3] 19.** HIS 对接矩阵（13 个业务场景 × 协议 × 实时性）| 第 0.5.1 | ✅ |
+| **[v3] 20.** connector_source 扩展 vendor_type / direction / adapter_class | 第 0.5.2 + 2.8.1 | ✅ |
+| **[v3] 21.** 三方签字 + SSO 票据 + 时间戳哈希方案 | 第 0.5.6 + ADR D24 + 6.16 / 6.17 | ✅ |
+| **[v3] 22.** HIS 回写 outbox + 5 次重试 + 死信 | 第 0.5.7 + 0.5.3.5 + ADR D25 + 6.15 | ✅ |
+| **[v3] 23.** NMPA / 省药监 ADR 上报脱敏 + 状态机 | 第 0.5.3.6 + ADR D26 + 2.3.4 | ✅ |
+| **[v3] 24.** 用户 / 科室双源管理（HIS sync + manual + AD-LDAP）| 第 0.5.4 + 2.1.1 + 2.1.7 + ADR D27 | ✅ |
+| **[v3] 25.** 医保抽查证据包 + 5 年归档 | 第 0.5.5 + ADR D30 + 6.16 | ✅ |
+| **[v3] 26.** 15 元加收一床一日一笔幂等（DB 唯一约束 + 触发器）| 第 0.5.3.2 + ADR D28 | ✅ |
+| **[v3] 27.** 病程回写模板化（5-10 个内置模板 + render_vars 快照）| 第 0.5.3.3 + ADR D29 | ✅ |
+| **[v3] 28.** CDR 全表镜像只读（source_system / source_id / synced_at / sync_version + 拦截器）| 第 0.A + 2.2 头注 + 6.14 | ✅ |
+| **[v3] 29.** 实施分期新增 B8 · HIS 集成与三方签字闭环（V47-V58）| 第 5 章 B8 | ✅ |
+| **[v3] 30.** 双向 HIS 互动（药师决策 push + 医生回复 callback + 兜底主动查询）| 第 0.5.8 | ✅ |
 
 ---
 
@@ -3628,3 +4672,5 @@ FROM raw_event WHERE connector_id = ? AND received_at > NOW() - INTERVAL '1 hour
 > 否则视为破坏契约。
 >
 > v2 修订（2026-05-20）：补漏 160+ 项，新增 ADR D13–D22，实施分期拆 B6→B7。前端待同步项已在 6.13 表与 7.C 表标注。
+>
+> v3 修订（2026-05-20）：将系统从"独立 AI 系统"重新定调为"HIS 深度集成系统"。新增第 0 章（数据流分层与责任边界，含商业模式约束 + 5 步流程 + 4 层架构 + 镜像 / 业务 / 回写 表归属附录 0.A-0.C）；新增第 0.5 章（HIS 对接矩阵 + connector_source 扩展 + 三方签字 5 步流程数据模型 + 用户 / 科室双源 + 医保抽查证据包 + SSO 票据 + 时间戳哈希 + outbox 回写兜底 + 双向 HIS 互动）；新增 6 张核心表（`prescription_signoff` / `billing_charge` / `progress_note_writeback` / `discharge_doc_writeback` / `connector_push_log` / `adr_external_submission`）；新增 ADR D23–D30（HIS adapter 模式 / SSO 签字 / 回写 outbox / NMPA 脱敏 / 用户双源 / 加收幂等 / 病程模板 / 证据归档）；新增 B8 实施分期（V47-V58 + 7 个 Controller + 5 个 adapter 接口 + 完整 DTO 矩阵）；新增 6.14-6.17 全局约束（镜像只读 / outbox 强制 / 签字哈希校验 / 票据生命周期）；新增第 8 章自查清单条目 18-30。所有 v3 内容用 `> [v3 修订]` 或 `**[v3 新增]**` 标记。

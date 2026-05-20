@@ -1,174 +1,287 @@
-import { Space, Button, Select, Tooltip, Table } from 'antd';
-import { ClockCircleOutlined, ArrowRightOutlined, ExportOutlined } from '@ant-design/icons';
+// 审方列表 v3 · 7 状态过滤 + 流程进度 + 三方签字 + HIS 回写
+import { Space, Button, Table, Tooltip, message } from 'antd';
+import {
+  ExportOutlined, RobotOutlined, UserOutlined, MedicineBoxOutlined,
+  CheckOutlined, ReloadOutlined, BellOutlined,
+} from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { prescriptionReviews } from '@/mock';
-import { RiskBadge, StatusPill, Surface, ViewToggle } from '@/components/ui';
-import { useViewMode } from '@/hooks/useViewMode';
-import type { PrescriptionReview, RiskLevel } from '@/types';
+import { RiskBadge, Surface } from '@/components/ui';
+import type { PrescriptionReview, SignoffStatus, HisPushStatus } from '@/types';
 
-function PrescriptionCard({ r, navigate }: { r: PrescriptionReview; navigate: any }) {
-  const mins = Math.floor((Date.now() - new Date(r.submittedAt).getTime()) / 60000);
-  const minsStr = mins < 60 ? `${mins}m` : `${Math.floor(mins / 60)}h${mins % 60}m`;
+const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
+
+const STATUS_LIST: Array<{ key: SignoffStatus | 'all'; label: string; color: string }> = [
+  { key: 'all',                 label: '全部',          color: '#71717a' },
+  { key: 'ai_flagged',          label: 'AI 已标红',     color: '#dc2626' },
+  { key: 'pharmacist_decided',  label: '药师已决策',    color: '#2563eb' },
+  { key: 'physician_replied',   label: '医生已回复',    color: '#7c3aed' },
+  { key: 'signoff_complete',    label: '三方齐全',      color: '#16a34a' },
+  { key: 'billing_charged',     label: '已加收',        color: '#16a34a' },
+  { key: 'writeback_done',      label: '已写病程',      color: '#16a34a' },
+  { key: 'closed_no_charge',    label: '未收费',        color: '#a1a1aa' },
+];
+
+// 5 步进度索引（用于绘制流程进度条）
+const STAGE_INDEX: Record<SignoffStatus, number> = {
+  ai_flagged: 1,
+  pharmacist_decided: 2,
+  physician_replied: 3,
+  signoff_complete: 3,    // 三方齐 = 完成第 3 步
+  billing_charged: 4,
+  writeback_done: 5,
+  closed_no_charge: 2,
+};
+
+const hisStatusColor: Record<HisPushStatus, { color: string; label: string }> = {
+  pending: { color: '#71717a', label: 'pending' },
+  sent:    { color: '#2563eb', label: 'sent' },
+  acked:   { color: '#16a34a', label: 'acked' },
+  failed:  { color: '#dc2626', label: 'failed' },
+  dead:    { color: '#dc2626', label: 'dead' },
+};
+
+function HisBadge({ status }: { status?: HisPushStatus }) {
+  if (!status) return <span style={{ color: '#d4d4d8', fontFamily: mono, fontSize: 11 }}>—</span>;
+  const c = hisStatusColor[status];
   return (
-    <Surface hoverable onClick={() => navigate(`/prescription-review/${r.id}`)} padding={14}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10 }}>
-        <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
-            <RiskBadge level={r.aiRiskLevel} />
-            <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>#{r.id}</code>
-          </div>
-          <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#09090b', letterSpacing: '-0.01em' }}>
-            {r.drugName}
-          </h3>
-          <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#3f3f46', marginTop: 3 }}>
-            {r.dosageText}
-          </div>
-        </div>
-        <Tooltip title={new Date(r.submittedAt).toLocaleString('zh-CN')}>
-          <Space size={4} style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>
-            <ClockCircleOutlined style={{ fontSize: 10 }} />
-            <span>{minsStr} ago</span>
-          </Space>
-        </Tooltip>
-      </div>
-
-      <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 10 }}>
-        <StatusPill tone="accent">{r.patientName}</StatusPill>
-        <StatusPill tone="neutral">床 {r.bedNo}</StatusPill>
-        <StatusPill tone="neutral">{r.deptName}</StatusPill>
-      </div>
-
-      {r.aiFindings.length > 0 && (
-        <div style={{
-          padding: '10px 12px', background: r.aiRiskLevel === 'high' ? '#fef2f2' : '#fafaf9',
-          borderLeft: `2px solid ${r.aiRiskLevel === 'high' ? '#dc2626' : r.aiRiskLevel === 'medium' ? '#d97706' : '#71717a'}`,
-          borderRadius: '0 5px 5px 0', marginBottom: 12,
-        }}>
-          <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: r.aiRiskLevel === 'high' ? '#991b1b' : '#71717a', marginBottom: 4 }}>
-            AI 发现
-          </div>
-          <div style={{ fontSize: 12, color: '#3f3f46', lineHeight: 1.55 }}>
-            {r.aiFindings.slice(0, 2).map((f, i) => (
-              <div key={i} style={{ marginTop: i > 0 ? 4 : 0 }}>· {f.title}</div>
-            ))}
-            {r.aiFindings.length > 2 && (
-              <div style={{ marginTop: 4, color: '#a1a1aa' }}>还有 {r.aiFindings.length - 2} 条...</div>
-            )}
-          </div>
-        </div>
-      )}
-
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', paddingTop: 10, borderTop: '1px solid rgba(9,9,11,0.04)' }}>
-        <Space size={6} style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>
-          <span>开方 {r.prescriberName}</span>
-        </Space>
-        <Button size="small" type="primary" icon={<ArrowRightOutlined />} onClick={(e) => { e.stopPropagation(); navigate(`/prescription-review/${r.id}`); }}>
-          审查
-        </Button>
-      </div>
-    </Surface>
+    <span style={{
+      padding: '1px 6px', borderRadius: 4, fontSize: 10, fontWeight: 600,
+      fontFamily: mono, letterSpacing: '0.04em', textTransform: 'uppercase',
+      background: `${c.color}14`, color: c.color, border: `1px solid ${c.color}33`,
+      display: 'inline-flex', alignItems: 'center', gap: 3,
+    }}>
+      {status === 'dead' && <span style={{ fontWeight: 700 }}>!</span>}
+      {c.label}
+    </span>
   );
+}
+
+function SignoffIcons({ r }: { r: PrescriptionReview }) {
+  const s = r.signoff;
+  const aiDone = !!s?.aiFlagged?.signatureHash;
+  const pharmDone = !!s?.pharmacistDecided?.signatureHash;
+  const physDone = !!s?.physicianReplied?.signatureHash;
+  const Item = ({ ok, Icon, tip }: { ok: boolean; Icon: any; tip: string }) => (
+    <Tooltip title={tip}>
+      <span style={{
+        display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+        width: 22, height: 22, borderRadius: 11,
+        background: ok ? '#f0fdf4' : '#fafaf9',
+        color: ok ? '#16a34a' : '#d4d4d8',
+        border: `1px solid ${ok ? '#16a34a55' : 'rgba(9,9,11,0.06)'}`,
+        fontSize: 11,
+      }}>
+        <Icon style={{ fontSize: 11 }} />
+        {ok && <CheckOutlined style={{ fontSize: 8, marginLeft: 1 }} />}
+      </span>
+    </Tooltip>
+  );
+  return (
+    <Space size={4}>
+      <Item ok={aiDone} Icon={RobotOutlined} tip={aiDone ? `AI 已签 · ${s?.aiFlagged?.actorName}` : 'AI 待签'} />
+      <Item ok={pharmDone} Icon={UserOutlined} tip={pharmDone ? `药师 ${s?.pharmacistDecided?.actorName} 已签` : '药师待签'} />
+      <Item ok={physDone} Icon={MedicineBoxOutlined} tip={physDone ? `医生 ${s?.physicianReplied?.actorName} 已签` : '医生待签'} />
+    </Space>
+  );
+}
+
+function FlowProgress({ status }: { status?: SignoffStatus }) {
+  const step = status ? STAGE_INDEX[status] : 0;
+  const total = 5;
+  const failed = status === 'closed_no_charge';
+  return (
+    <div style={{ minWidth: 110 }}>
+      <div style={{ display: 'flex', gap: 2 }}>
+        {Array.from({ length: total }).map((_, i) => {
+          const reached = i < step;
+          const color = failed && reached ? '#a1a1aa'
+                       : reached ? (step === total ? '#16a34a' : '#2563eb')
+                       : '#e4e4e7';
+          return (
+            <div key={i} style={{
+              flex: 1, height: 4, borderRadius: 2, background: color,
+              transition: 'background 200ms ease',
+            }} />
+          );
+        })}
+      </div>
+      <div style={{ marginTop: 4, fontSize: 10, color: '#71717a', fontFamily: mono }}>
+        {step}/{total} 步
+      </div>
+    </div>
+  );
+}
+
+function isStale(r: PrescriptionReview): boolean {
+  // 药师已决策 > 2h，医生未回复
+  if (r.signoffStatus !== 'pharmacist_decided') return false;
+  const at = r.signoff?.pharmacistDecided?.occurredAt;
+  if (!at) return false;
+  return (Date.now() - new Date(at).getTime()) > 2 * 3600 * 1000;
 }
 
 export default function PrescriptionList() {
   const navigate = useNavigate();
-  const [view, setView] = useViewMode('prescriptions', 'cards');
-  const [risk, setRisk] = useState<RiskLevel | 'all'>('all');
+  const [filter, setFilter] = useState<SignoffStatus | 'all'>('all');
 
-  const pending = prescriptionReviews.filter((r) => r.reviewStatus === 'pending');
-  const approved = prescriptionReviews.filter((r) => r.reviewStatus === 'approved');
-  const order = { high: 0, medium: 1, low: 2, normal: 3 };
-  const sorted = [...pending].sort((a, b) => order[a.aiRiskLevel] - order[b.aiRiskLevel]);
-  const filtered = risk === 'all' ? sorted : sorted.filter((r) => r.aiRiskLevel === risk);
+  const all = prescriptionReviews;
+  const counts: Record<string, number> = { all: all.length };
+  STATUS_LIST.forEach((s) => {
+    if (s.key === 'all') return;
+    counts[s.key] = all.filter((r) => r.signoffStatus === s.key).length;
+  });
+
+  const filtered = filter === 'all' ? all : all.filter((r) => r.signoffStatus === filter);
 
   return (
     <div>
-      {/* Toolbar - 一行：筛选 + 键盘 + 视图 + 操作按钮 */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, gap: 12, flexWrap: 'wrap' }}>
-        <Space wrap size={6}>
-          <Select
-            mode="multiple" allowClear placeholder="风险"
-            value={risk === 'all' ? [] : [risk]}
-            onChange={(v) => setRisk(v.length > 0 ? v[v.length - 1] : 'all')}
-            style={{ minWidth: 170 }} maxTagCount="responsive"
-            options={[
-              { value: 'high',   label: `高危 (${pending.filter((p) => p.aiRiskLevel === 'high').length})` },
-              { value: 'medium', label: `中危 (${pending.filter((p) => p.aiRiskLevel === 'medium').length})` },
-              { value: 'low',    label: `关注 (${pending.filter((p) => p.aiRiskLevel === 'low').length})` },
-              { value: 'normal', label: `正常 (${pending.filter((p) => p.aiRiskLevel === 'normal').length})` },
-            ]}
-          />
-          <Select
-            allowClear placeholder="药品类别" style={{ minWidth: 140 }}
-            options={[{ value: 'antibiotic', label: '抗菌药' }, { value: 'anticoagulant', label: '抗凝药' }]}
-          />
-          <Select
-            defaultValue="today" style={{ minWidth: 110 }}
-            options={[{ value: 'today', label: '今日' }, { value: 'week', label: '本周' }, { value: 'all', label: '全部' }]}
-          />
+      {/* Toolbar - 状态 chip */}
+      <div style={{ marginBottom: 10, display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+        <Space size={6} wrap>
+          {STATUS_LIST.map((s) => {
+            const active = filter === s.key;
+            const count = counts[s.key as string] ?? 0;
+            return (
+              <button key={s.key as string}
+                onClick={() => setFilter(s.key)}
+                style={{
+                  padding: '5px 12px',
+                  background: active ? s.color : '#ffffff',
+                  color: active ? '#ffffff' : '#3f3f46',
+                  border: `1px solid ${active ? s.color : 'rgba(9,9,11,0.12)'}`,
+                  borderRadius: 999,
+                  fontSize: 12, fontWeight: 500, cursor: 'pointer',
+                  display: 'inline-flex', alignItems: 'center', gap: 6,
+                  transition: 'all 140ms ease',
+                }}>
+                <span>{s.label}</span>
+                <span style={{
+                  padding: '0 6px', minWidth: 18, height: 16, borderRadius: 8,
+                  background: active ? 'rgba(255,255,255,0.25)' : '#f4f4f5',
+                  color: active ? '#ffffff' : '#71717a',
+                  fontSize: 10, fontFamily: mono, lineHeight: '16px', textAlign: 'center',
+                }}>{count}</span>
+              </button>
+            );
+          })}
         </Space>
         <Space size={8}>
-          <Space size={4} style={{ fontSize: 11, color: '#a1a1aa' }}>
-            <span style={{ letterSpacing: '0.08em', textTransform: 'uppercase' }}>键盘</span>
-            {['j', 'k', '↵', 'y', 'n', 'r'].map((k) => <kbd key={k}>{k}</kbd>)}
-          </Space>
-          <ViewToggle value={view} onChange={setView} />
           <Button icon={<ExportOutlined />}>导出 PDF</Button>
           <Button type="primary">批量审方</Button>
         </Space>
       </div>
 
-      {/* 表格左上角统计行 */}
-      <div style={{ marginBottom: 10, fontSize: 12, color: '#71717a' }}>
-        待审 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{pending.length}</strong>
-        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
-        <span style={{ color: '#dc2626' }}>{pending.filter((p) => p.aiRiskLevel === 'high').length} 高危</span>
-        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
-        <span style={{ color: '#d97706' }}>{pending.filter((p) => p.aiRiskLevel === 'medium').length} 中危</span>
-        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
-        <span style={{ color: '#2563eb' }}>{pending.filter((p) => p.aiRiskLevel === 'low').length} 关注</span>
-        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
-        今日已审 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{approved.length}</strong>
-        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
-        采纳率 <strong style={{ color: '#16a34a', fontFamily: "'JetBrains Mono'" }}>87%</strong>
-        <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
-        显示 <strong style={{ color: '#09090b', fontFamily: "'JetBrains Mono'" }}>{filtered.length}</strong>
-      </div>
-
-      {view === 'cards' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(360px, 1fr))', gap: 12 }}>
-          {filtered.map((r) => <PrescriptionCard key={r.id} r={r} navigate={navigate} />)}
-        </div>
-      )}
-
-      {view === 'list' && (
-        <Surface padding={0}>
-          <Table dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
-            scroll={{ x: 'max-content' }}
-            onRow={(r) => ({ onClick: () => navigate(`/prescription-review/${r.id}`), style: { cursor: 'pointer' } })}
-            columns={[
-              { title: '#', width: 50, render: (_, __, i) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#a1a1aa' }}>{String(i + 1).padStart(2, '0')}</span> },
-              { title: '风险', dataIndex: 'aiRiskLevel', width: 80, render: (l: any) => <RiskBadge level={l} /> },
-              { title: '患者', width: 160, render: (_, r: PrescriptionReview) => (
-                <div><div style={{ fontWeight: 500 }}>{r.patientName}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{r.bedNo} · {r.deptName}</div></div>
-              )},
-              { title: '医嘱', render: (_, r: PrescriptionReview) => (
-                <div><div style={{ fontWeight: 500 }}>{r.drugName}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#475569' }}>{r.dosageText}</div></div>
-              )},
-              { title: 'AI 发现', width: 280, render: (_, r: PrescriptionReview) => r.aiFindings.length > 0 ? (
-                <div style={{ fontSize: 11, color: '#475569' }}>{r.aiFindings.slice(0, 2).map((f, i) => <div key={i}>· {f.title}</div>)}</div>
-              ) : <span style={{ color: '#cbd5e1' }}>—</span> },
-              { title: '开方', dataIndex: 'prescriberName', width: 80 },
-              { title: '提交', dataIndex: 'submittedAt', width: 100, render: (v: string) => {
+      <Surface padding={0}>
+        <Table
+          dataSource={filtered}
+          rowKey="id"
+          size="middle"
+          pagination={{ pageSize: 20 }}
+          scroll={{ x: 'max-content' }}
+          onRow={(r) => ({ onClick: () => navigate(`/prescription-review/${r.id}`), style: { cursor: 'pointer' } })}
+          columns={[
+            {
+              title: '#', dataIndex: 'id', width: 70,
+              render: (v: number) => <span style={{ fontFamily: mono, fontSize: 11, color: '#71717a' }}>#{v}</span>,
+            },
+            {
+              title: '风险', dataIndex: 'aiRiskLevel', width: 76,
+              render: (l: any) => <RiskBadge level={l} />,
+            },
+            {
+              title: '患者', width: 150,
+              render: (_, r: PrescriptionReview) => (
+                <div>
+                  <div style={{ fontWeight: 500 }}>{r.patientName}</div>
+                  <div style={{ fontFamily: mono, fontSize: 11, color: '#71717a' }}>{r.bedNo} · {r.deptName}</div>
+                </div>
+              ),
+            },
+            {
+              title: '医嘱', width: 180,
+              render: (_, r: PrescriptionReview) => (
+                <div>
+                  <div style={{ fontWeight: 500 }}>{r.drugName}</div>
+                  <div style={{ fontFamily: mono, fontSize: 11, color: '#475569' }}>{r.dosageText}</div>
+                </div>
+              ),
+            },
+            {
+              title: '流程状态', width: 200,
+              render: (_, r: PrescriptionReview) => {
+                const s = STATUS_LIST.find((x) => x.key === r.signoffStatus);
+                return (
+                  <div>
+                    <div style={{ fontSize: 11, fontWeight: 600, color: s?.color ?? '#71717a', marginBottom: 4 }}>
+                      {s?.label ?? '—'}
+                    </div>
+                    <FlowProgress status={r.signoffStatus} />
+                  </div>
+                );
+              },
+            },
+            {
+              title: '三方签字', width: 110,
+              render: (_, r) => <SignoffIcons r={r} />,
+            },
+            {
+              title: 'HIS 回写', width: 170,
+              render: (_, r: PrescriptionReview) => (
+                <div>
+                  <div style={{ fontSize: 10, color: '#71717a', marginBottom: 3 }}>
+                    加收 <HisBadge status={r.billingCharge?.hisPushStatus} />
+                    {r.billingCharge && r.billingCharge.retryCount > 0 && (
+                      <span style={{ marginLeft: 6, fontSize: 10, fontFamily: mono, color: '#dc2626' }}>
+                        重试 {r.billingCharge.retryCount}
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ fontSize: 10, color: '#71717a' }}>
+                    病程 <HisBadge status={r.progressNoteWriteback?.hisPushStatus} />
+                  </div>
+                </div>
+              ),
+            },
+            {
+              title: '提交时间', dataIndex: 'submittedAt', width: 100,
+              render: (v: string) => {
                 const m = Math.floor((Date.now() - new Date(v).getTime()) / 60000);
-                return <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{m < 60 ? `${m}m` : `${Math.floor(m / 60)}h${m % 60}m`}</span>;
-              }},
-              { title: '操作', width: 60, align: 'right' as const, render: (_, r: PrescriptionReview) => <a onClick={(e) => { e.stopPropagation(); navigate(`/prescription-review/${r.id}`); }} style={{ color: '#2563eb' }}>查看</a> },
-            ]}
-          />
-        </Surface>
-      )}
+                return <span style={{ fontFamily: mono, fontSize: 11, color: '#71717a' }}>
+                  {m < 60 ? `${m}m` : m < 1440 ? `${Math.floor(m / 60)}h${m % 60}m` : `${Math.floor(m / 1440)}d`} ago
+                </span>;
+              },
+            },
+            {
+              title: '操作', width: 140, align: 'right' as const, fixed: 'right' as const,
+              render: (_, r: PrescriptionReview) => {
+                const stale = isStale(r);
+                const billingFailed = r.billingCharge?.hisPushStatus === 'failed' || r.billingCharge?.hisPushStatus === 'dead';
+                return (
+                  <Space size={4} onClick={(e) => e.stopPropagation()}>
+                    {stale && (
+                      <Button size="small" icon={<BellOutlined />}
+                        onClick={() => message.info(`已向医生 ${r.signoff?.pharmacistDecided?.actorName ?? ''} 发送催办`)}>
+                        催办
+                      </Button>
+                    )}
+                    {billingFailed && (
+                      <Button size="small" type="primary" danger icon={<ReloadOutlined />}
+                        onClick={() => message.success(`已加入重试队列 · ${r.billingCharge?.id}`)}>
+                        重试回写
+                      </Button>
+                    )}
+                    {!stale && !billingFailed && (
+                      <a style={{ color: '#2563eb' }} onClick={() => navigate(`/prescription-review/${r.id}`)}>查看</a>
+                    )}
+                  </Space>
+                );
+              },
+            },
+          ]}
+        />
+      </Surface>
     </div>
   );
 }
