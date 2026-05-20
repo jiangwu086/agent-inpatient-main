@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.iam.mapper.UserExtMapper">
+    <insert id="upsert">
+        INSERT INTO iam_user_ext (
+            user_id, title, gender, avatar_color, joined_at, last_login_ip,
+            backup_email, security_question, security_question_hash,
+            office_location, birth_year, remark, updated_at
+        ) VALUES (
+            #{e.userId}, #{e.title}, #{e.gender}, #{e.avatarColor}, #{e.joinedAt}, #{e.lastLoginIp},
+            #{e.backupEmail}, #{e.securityQuestion}, #{e.securityQuestionHash},
+            #{e.officeLocation}, #{e.birthYear}, #{e.remark}, NOW()
+        )
+        ON CONFLICT (user_id) DO UPDATE SET
+            title = COALESCE(EXCLUDED.title, iam_user_ext.title),
+            gender = COALESCE(EXCLUDED.gender, iam_user_ext.gender),
+            avatar_color = COALESCE(EXCLUDED.avatar_color, iam_user_ext.avatar_color),
+            joined_at = COALESCE(EXCLUDED.joined_at, iam_user_ext.joined_at),
+            last_login_ip = COALESCE(EXCLUDED.last_login_ip, iam_user_ext.last_login_ip),
+            backup_email = COALESCE(EXCLUDED.backup_email, iam_user_ext.backup_email),
+            security_question = COALESCE(EXCLUDED.security_question, iam_user_ext.security_question),
+            security_question_hash = COALESCE(EXCLUDED.security_question_hash, iam_user_ext.security_question_hash),
+            office_location = COALESCE(EXCLUDED.office_location, iam_user_ext.office_location),
+            birth_year = COALESCE(EXCLUDED.birth_year, iam_user_ext.birth_year),
+            remark = COALESCE(EXCLUDED.remark, iam_user_ext.remark),
+            updated_at = NOW()
+    </insert>
+</mapper>

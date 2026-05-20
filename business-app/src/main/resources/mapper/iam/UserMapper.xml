@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.iam.mapper.UserMapper">
+
+    <select id="selectUserPage" resultType="java.util.LinkedHashMap">
+        SELECT u.id,
+               u.username,
+               u.display_name        AS displayName,
+               u.staff_no            AS staffNo,
+               u.phone,
+               u.email,
+               u.avatar_url          AS avatarUrl,
+               u.status,
+               u.last_login_at       AS lastLoginAt,
+               ux.title,
+               ux.gender,
+               ux.avatar_color       AS avatarColor,
+               ux.last_login_ip      AS lastLoginIp,
+               ux.joined_at          AS joinedAt,
+               ux.remark,
+               u.mfa_enabled         AS mfaEnabled,
+               u.must_change_password AS mustChangePassword,
+               u.source,
+               u.source_system       AS sourceSystem,
+               u.source_id           AS sourceId,
+               u.synced_at           AS syncedAt,
+               u.sync_version        AS syncVersion,
+               u.editable_locally    AS editableLocally
+        FROM iam_user u
+        LEFT JOIN iam_user_ext ux ON ux.user_id = u.id
+        <where>
+            u.deleted_at IS NULL
+            <if test="q != null and q != ''">
+                AND (u.username LIKE CONCAT('%', #{q}, '%')
+                  OR u.display_name LIKE CONCAT('%', #{q}, '%')
+                  OR u.staff_no LIKE CONCAT('%', #{q}, '%')
+                  OR u.phone LIKE CONCAT('%', #{q}, '%'))
+            </if>
+            <if test="status != null and status != ''">
+                AND u.status = #{status}
+            </if>
+            <if test="roleCode != null and roleCode != ''">
+                AND EXISTS (SELECT 1 FROM iam_user_role ur
+                            JOIN iam_role r ON r.id = ur.role_id
+                            WHERE ur.user_id = u.id AND r.code = #{roleCode})
+            </if>
+            <if test="deptId != null">
+                AND EXISTS (SELECT 1 FROM iam_user_dept ud
+                            WHERE ud.user_id = u.id AND ud.dept_id = #{deptId})
+            </if>
+        </where>
+        ORDER BY u.id DESC
+    </select>
+
+    <select id="selectUserDetail" resultType="java.util.LinkedHashMap">
+        SELECT u.id,
+               u.username,
+               u.display_name        AS displayName,
+               u.staff_no            AS staffNo,
+               u.phone,
+               u.email,
+               u.avatar_url          AS avatarUrl,
+               u.status,
+               u.last_login_at       AS lastLoginAt,
+               ux.title,
+               ux.gender,
+               ux.avatar_color       AS avatarColor,
+               ux.last_login_ip      AS lastLoginIp,
+               ux.joined_at          AS joinedAt,
+               ux.office_location    AS officeLocation,
+               ux.birth_year         AS birthYear,
+               ux.backup_email       AS backupEmail,
+               ux.remark,
+               u.mfa_enabled         AS mfaEnabled,
+               u.must_change_password AS mustChangePassword,
+               u.password_changed_at AS passwordChangedAt,
+               u.source,
+               u.source_system       AS sourceSystem,
+               u.source_id           AS sourceId,
+               u.synced_at           AS syncedAt,
+               u.sync_version        AS syncVersion,
+               u.editable_locally    AS editableLocally
+        FROM iam_user u
+        LEFT JOIN iam_user_ext ux ON ux.user_id = u.id
+        WHERE u.id = #{id} AND u.deleted_at IS NULL
+    </select>
+
+    <select id="selectPermissionsByUserId" resultType="java.lang.String">
+        SELECT DISTINCT p.code
+        FROM iam_user_role ur
+        JOIN iam_role_permission rp ON rp.role_id = ur.role_id
+        JOIN iam_permission p ON p.id = rp.permission_id
+        WHERE ur.user_id = #{userId}
+    </select>
+
+    <select id="selectRoleCodesByUserId" resultType="java.lang.String">
+        SELECT r.code
+        FROM iam_user_role ur
+        JOIN iam_role r ON r.id = ur.role_id
+        WHERE ur.user_id = #{userId} AND r.deleted_at IS NULL
+    </select>
+
+    <select id="selectDeptIdsByUserId" resultType="java.lang.Long">
+        SELECT dept_id FROM iam_user_dept WHERE user_id = #{userId}
+    </select>
+</mapper>

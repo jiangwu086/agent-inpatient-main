@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.audit.mapper.AuditLogMapper">
+
+    <insert id="insertAuditLog" parameterType="cn.chocwell.inpatient.audit.entity.AuditLogEntity">
+        INSERT INTO audit_log (
+            id, user_id, user_name, user_ip, user_agent, action, module,
+            resource_type, resource_id, patient_id, detail_json, result,
+            error_message, trace_id, occurred_at, category, high_risk,
+            session_id, duration_ms
+        ) VALUES (
+            #{id}, #{userId}, #{userName}, #{userIp}, #{userAgent}, #{action}, #{module},
+            #{resourceType}, #{resourceId}, #{patientId}, CAST(#{detailJson} AS JSONB),
+            #{result}, #{errorMessage}, #{traceId},
+            COALESCE(#{occurredAt}, NOW()),
+            #{category}, COALESCE(#{highRisk}, FALSE), #{sessionId}, #{durationMs}
+        )
+    </insert>
+
+    <select id="selectAuditPage" resultType="cn.chocwell.inpatient.audit.entity.AuditLogEntity">
+        SELECT
+            id, user_id, user_name, user_ip, user_agent, action, module,
+            resource_type, resource_id, patient_id, detail_json::text AS detailJson, result,
+            error_message, trace_id, occurred_at, category, high_risk,
+            session_id, duration_ms
+        FROM audit_log
+        ${ew.customSqlSegment}
+    </select>
+</mapper>

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.iam.mapper.DeptBusinessStatMapper">
+    <select id="selectRange" resultType="cn.chocwell.inpatient.iam.entity.DeptBusinessStat">
+        SELECT dept_id AS deptId, stat_date AS statDate, prescriptions, orders, rounds, consults
+        FROM iam_dept_business_stat
+        WHERE dept_id = #{deptId} AND stat_date BETWEEN #{from} AND #{to}
+        ORDER BY stat_date
+    </select>
+</mapper>

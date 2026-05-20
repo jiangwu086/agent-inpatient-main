@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.iam.mapper.UserPreferenceMapper">
+
+    <select id="selectByUserId" resultType="cn.chocwell.inpatient.iam.entity.UserPreference">
+        SELECT user_id            AS userId,
+               appearance_json::text     AS appearanceJson,
+               work_scene_json::text     AS workSceneJson,
+               default_view_json::text   AS defaultViewJson,
+               shortcuts_json::text      AS shortcutsJson,
+               notifications_json::text  AS notificationsJson,
+               data_json::text           AS dataJson,
+               privacy_json::text        AS privacyJson,
+               updated_at         AS updatedAt
+        FROM iam_user_preference
+        WHERE user_id = #{userId}
+    </select>
+
+    <insert id="upsert">
+        INSERT INTO iam_user_preference (
+            user_id, appearance_json, work_scene_json, default_view_json,
+            shortcuts_json, notifications_json, data_json, privacy_json, updated_at
+        ) VALUES (
+            #{e.userId},
+            CAST(COALESCE(#{e.appearanceJson}, '{}') AS JSONB),
+            CAST(COALESCE(#{e.workSceneJson}, '{}') AS JSONB),
+            CAST(COALESCE(#{e.defaultViewJson}, '{}') AS JSONB),
+            CAST(COALESCE(#{e.shortcutsJson}, '[]') AS JSONB),
+            CAST(COALESCE(#{e.notificationsJson}, '{}') AS JSONB),
+            CAST(COALESCE(#{e.dataJson}, '{}') AS JSONB),
+            CAST(COALESCE(#{e.privacyJson}, '{}') AS JSONB),
+            NOW()
+        )
+        ON CONFLICT (user_id) DO UPDATE SET
+            appearance_json = EXCLUDED.appearance_json,
+            work_scene_json = EXCLUDED.work_scene_json,
+            default_view_json = EXCLUDED.default_view_json,
+            shortcuts_json = EXCLUDED.shortcuts_json,
+            notifications_json = EXCLUDED.notifications_json,
+            data_json = EXCLUDED.data_json,
+            privacy_json = EXCLUDED.privacy_json,
+            updated_at = NOW()
+    </insert>
+</mapper>

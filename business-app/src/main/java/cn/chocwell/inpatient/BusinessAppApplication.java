@@ -1,9 +1,11 @@
 package cn.chocwell.inpatient;
 
+import org.mybatis.spring.annotation.MapperScan;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 
 @SpringBootApplication
+@MapperScan("cn.chocwell.inpatient.**.mapper")
 public class BusinessAppApplication {
 
     public static void main(String[] args) {

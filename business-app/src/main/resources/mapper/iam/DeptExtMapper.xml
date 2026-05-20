@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.iam.mapper.DeptExtMapper">
+    <insert id="upsert">
+        INSERT INTO iam_dept_ext (
+            dept_id, kind, his_code, manager_user_id, pharmacist_in_charge_user_id,
+            phone, location, bed_count, status, updated_at
+        ) VALUES (
+            #{e.deptId}, COALESCE(#{e.kind}, 'unit'), #{e.hisCode}, #{e.managerUserId},
+            #{e.pharmacistInChargeUserId}, #{e.phone}, #{e.location}, #{e.bedCount},
+            COALESCE(#{e.status}, 'active'), NOW()
+        )
+        ON CONFLICT (dept_id) DO UPDATE SET
+            kind = COALESCE(EXCLUDED.kind, iam_dept_ext.kind),
+            his_code = COALESCE(EXCLUDED.his_code, iam_dept_ext.his_code),
+            manager_user_id = COALESCE(EXCLUDED.manager_user_id, iam_dept_ext.manager_user_id),
+            pharmacist_in_charge_user_id = COALESCE(EXCLUDED.pharmacist_in_charge_user_id, iam_dept_ext.pharmacist_in_charge_user_id),
+            phone = COALESCE(EXCLUDED.phone, iam_dept_ext.phone),
+            location = COALESCE(EXCLUDED.location, iam_dept_ext.location),
+            bed_count = COALESCE(EXCLUDED.bed_count, iam_dept_ext.bed_count),
+            status = COALESCE(EXCLUDED.status, iam_dept_ext.status),
+            updated_at = NOW()
+    </insert>
+</mapper>
