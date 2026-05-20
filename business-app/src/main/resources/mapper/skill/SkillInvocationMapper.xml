@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.skill.mapper.SkillInvocationMapper">
+
+    <select id="selectInvocationPage" resultType="java.util.LinkedHashMap">
+        SELECT
+            i.id,
+            i.invocation_id    AS invocationId,
+            i.skill_id         AS skillId,
+            i.agent_execution_id AS agentExecutionId,
+            i.execution_id     AS executionId,
+            i.step_id          AS stepId,
+            i.status,
+            i.invoked_at       AS invokedAt,
+            i.callback_at      AS callbackAt,
+            i.timeout_at       AS timeoutAt,
+            i.http_status      AS httpStatus,
+            i.duration_ms      AS durationMs,
+            i.error_message    AS errorMessage,
+            i.retry_count      AS retryCount
+        FROM skill_invocation i
+        <where>
+            <if test="skillId != null">AND i.skill_id = #{skillId}</if>
+            <if test="status != null and status != ''">AND i.status = #{status}</if>
+            <if test="from != null">AND i.invoked_at &gt;= #{from}</if>
+            <if test="to != null">AND i.invoked_at &lt;= #{to}</if>
+        </where>
+        ORDER BY i.invoked_at DESC
+    </select>
+</mapper>

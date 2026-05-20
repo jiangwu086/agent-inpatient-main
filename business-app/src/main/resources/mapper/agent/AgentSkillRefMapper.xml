@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.agent.mapper.AgentSkillRefMapper">
+
+    <select id="selectByAgent" resultType="java.util.LinkedHashMap">
+        SELECT
+            r.id,
+            r.skill_id   AS skillId,
+            r.skill_type AS skillType,
+            r.required,
+            r.sort_order AS sortOrder,
+            s.name,
+            s.description,
+            COALESCE(s.skill_type, r.skill_type) AS type
+        FROM agent_skill_ref r
+        LEFT JOIN skill s ON s.id = r.skill_id AND s.deleted_at IS NULL
+        WHERE r.agent_id = #{agentId}
+        ORDER BY r.sort_order, r.id
+    </select>
+
+    <delete id="deleteAllByAgent">
+        DELETE FROM agent_skill_ref WHERE agent_id = #{agentId}
+    </delete>
+</mapper>

@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.agent.mapper.AgentExecutionContextLogMapper">
+
+    <select id="selectByExecution" resultType="java.util.LinkedHashMap">
+        SELECT
+            l.id,
+            l.execution_id   AS executionId,
+            l.ts,
+            l.action,
+            l.payload_json::text AS payloadJson
+        FROM agent_execution_context_log l
+        WHERE l.execution_id = #{executionId}
+        ORDER BY l.ts
+    </select>
+
+    <insert id="insertLog" parameterType="cn.chocwell.inpatient.agent.entity.AgentExecutionContextLog"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO agent_execution_context_log (execution_id, ts, action, payload_json, org_id)
+        VALUES (
+            #{executionId}, COALESCE(#{ts}, NOW()), #{action},
+            CAST(#{payloadJson} AS JSONB), COALESCE(#{orgId}, 1)
+        )
+    </insert>
+</mapper>

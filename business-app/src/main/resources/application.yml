@@ -61,7 +61,11 @@ chocwell:
     enabled: true
     default-qps: 30
   auth:
-    whitelist: /api/healthz,/api/hello,/api/v1/iam/auth/login,/api/v1/iam/auth/sso,/v3/api-docs/**,/swagger-ui/**,/swagger-ui.html,/actuator/**
+    whitelist: /api/healthz,/api/hello,/api/v1/iam/auth/login,/api/v1/iam/auth/sso,/api/v1/settings/alerts/_webhook,/api/v1/monitoring/heartbeat,/v3/api-docs/**,/swagger-ui/**,/swagger-ui.html,/actuator/**
+  crypto:
+    master-key: ${CRYPTO_MASTER_KEY:change-me-in-prod-please-rotate-this-key-32b}
+  alerts:
+    webhook-secret: ${ALERT_WEBHOOK_SECRET:}
 
 logging:
   level:

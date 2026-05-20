@@ -19,4 +19,7 @@ public interface TodoTaskMapper extends BaseMapper<TodoTask> {
                                               @Param("status") String status,
                                               @Param("assignedTo") Long assignedTo,
                                               @Param("slaWithinHours") Integer slaWithinHours);
+
+    /** 自带 JSONB CAST 的插入 */
+    int insertWithJson(@Param("t") TodoTask t);
 }

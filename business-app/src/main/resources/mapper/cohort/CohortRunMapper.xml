@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.cohort.mapper.CohortRunMapper">
+
+    <select id="listByCohort" resultType="cn.chocwell.inpatient.cohort.entity.CohortRun">
+        SELECT
+            id,
+            cohort_id           AS cohortId,
+            agent_id            AS agentId,
+            triggered_by_id     AS triggeredById,
+            triggered_at        AS triggeredAt,
+            status,
+            members_total       AS membersTotal,
+            success_count       AS successCount,
+            failed_count        AS failedCount,
+            attention_count     AS attentionCount,
+            duration_ms         AS durationMs,
+            completed_at        AS completedAt,
+            execution_batch_id  AS executionBatchId,
+            org_id              AS orgId
+          FROM cohort_run
+         WHERE cohort_id = #{cohortId}
+         ORDER BY triggered_at DESC
+    </select>
+</mapper>

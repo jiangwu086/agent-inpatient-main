@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.agent.mapper.AgentGroupNodeMapper">
+
+    <select id="selectByGroup" resultType="java.util.LinkedHashMap">
+        SELECT
+            n.id,
+            n.group_id   AS groupId,
+            n.node_id    AS nodeId,
+            n.node_key   AS nodeKey,
+            n.node_type  AS nodeType,
+            n.agent_id   AS agentId,
+            n.skill_id   AS skillId,
+            n.position_x AS positionX,
+            n.position_y AS positionY,
+            n.agent_name AS agentName,
+            n.config_json::text AS configJson,
+            (SELECT name FROM agent WHERE id = n.agent_id) AS agentNameJoined
+        FROM agent_group_node n
+        WHERE n.group_id = #{groupId} AND (n.deleted_at IS NULL)
+        ORDER BY n.id
+    </select>
+
+    <insert id="insertNode" parameterType="cn.chocwell.inpatient.agent.entity.AgentGroupNode">
+        INSERT INTO agent_group_node (
+            id, group_id, node_key, node_id, node_type, agent_id, skill_id,
+            config_json, position_x, position_y, agent_name, org_id, created_at
+        ) VALUES (
+            #{id}, #{groupId}, #{nodeKey}, #{nodeId},
+            COALESCE(#{nodeType}, 'agent'),
+            #{agentId}, #{skillId},
+            CAST(COALESCE(#{configJson}, '{}') AS JSONB),
+            #{positionX}, #{positionY}, #{agentName},
+            COALESCE(#{orgId}, 1), NOW()
+        )
+    </insert>
+
+    <delete id="deleteByGroup">
+        DELETE FROM agent_group_node WHERE group_id = #{groupId}
+    </delete>
+</mapper>

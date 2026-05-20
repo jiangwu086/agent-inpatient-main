@@ -5,11 +5,14 @@ import cn.chocwell.inpatient.common.api.ErrorCode;
 import cn.chocwell.inpatient.common.api.PageResult;
 import cn.chocwell.inpatient.workbench.dto.ExecutionBatchDto;
 import cn.chocwell.inpatient.workbench.entity.ExecutionBatch;
+import cn.chocwell.inpatient.workbench.entity.ExecutionBatchItem;
 import cn.chocwell.inpatient.workbench.mapper.ExecutionBatchMapper;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -17,9 +20,11 @@ import java.util.stream.Collectors;
 public class ExecutionBatchService {
 
     private final ExecutionBatchMapper mapper;
+    private final ExecutionBatchItemService itemService;
 
-    public ExecutionBatchService(ExecutionBatchMapper mapper) {
+    public ExecutionBatchService(ExecutionBatchMapper mapper, ExecutionBatchItemService itemService) {
         this.mapper = mapper;
+        this.itemService = itemService;
     }
 
     public PageResult<ExecutionBatchDto> page(long page, long size, String status, Long deptId) {
@@ -36,6 +41,27 @@ public class ExecutionBatchService {
     public ExecutionBatchDto detail(Long id) {
         ExecutionBatch b = mapper.selectById(id);
         if (b == null) throw new BusinessException(ErrorCode.NOT_FOUND);
+        return toDto(b);
+    }
+
+    public List<ExecutionBatchItem> items(Long id) {
+        ExecutionBatch b = mapper.selectById(id);
+        if (b == null) throw new BusinessException(ErrorCode.NOT_FOUND);
+        return itemService.list(id);
+    }
+
+    @Transactional
+    public ExecutionBatchDto cancel(Long id) {
+        ExecutionBatch b = mapper.selectById(id);
+        if (b == null) throw new BusinessException(ErrorCode.NOT_FOUND);
+        if ("completed".equals(b.getStatus()) || "failed".equals(b.getStatus())) {
+            throw new BusinessException(ErrorCode.VALIDATION, "已结束的批次不可取消");
+        }
+        b.setStatus("failed");
+        b.setCompletedAt(OffsetDateTime.now());
+        b.setLastActivityAt(OffsetDateTime.now());
+        b.setUpdatedAt(OffsetDateTime.now());
+        mapper.updateById(b);
         return toDto(b);
     }
 

@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.skill.mapper.SkillMapper">
+
+    <sql id="cols">
+        s.id,
+        s.code,
+        s.name,
+        s.description,
+        s.invocation_mode  AS invocationMode,
+        s.endpoint_url     AS endpointUrl,
+        s.timeout_seconds  AS timeoutSeconds,
+        s.timeout_ms       AS timeoutMs,
+        s.retry_count      AS retryCount,
+        s.status,
+        s.source,
+        s.version,
+        s.doc_url          AS docUrl,
+        s.category,
+        s.skill_type       AS skillType,
+        s.synced_at        AS syncedAt,
+        s.last_synced_at   AS lastSyncedAt,
+        s.input_schema_json::text  AS inputSchemaJson,
+        s.output_schema_json::text AS outputSchemaJson,
+        s.example_json::text       AS exampleJson,
+        s.created_at       AS createdAt,
+        s.updated_at       AS updatedAt
+    </sql>
+
+    <select id="selectSkillPage" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM skill s
+        <where>
+            s.deleted_at IS NULL
+            <if test="q != null and q != ''">
+                AND (s.code ILIKE CONCAT('%', #{q}, '%') OR s.name ILIKE CONCAT('%', #{q}, '%'))
+            </if>
+            <if test="category != null and category != ''">
+                AND s.category = #{category}
+            </if>
+            <if test="status != null and status != ''">
+                AND s.status = #{status}
+            </if>
+        </where>
+        ORDER BY s.id DESC
+    </select>
+
+    <select id="selectSkillDetail" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM skill s
+        WHERE s.id = #{id} AND s.deleted_at IS NULL
+    </select>
+
+    <insert id="insertSkill" parameterType="cn.chocwell.inpatient.skill.entity.Skill">
+        INSERT INTO skill (
+            id, code, name, description, invocation_mode,
+            endpoint_url, auth_method, timeout_seconds, status,
+            source, version, doc_url, category, skill_type,
+            timeout_ms, retry_count, owner_user_id, synced_at,
+            input_schema_json, output_schema_json, example_json,
+            created_at, updated_at
+        ) VALUES (
+            #{id}, #{code}, #{name}, #{description},
+            COALESCE(#{invocationMode}, 'async'),
+            #{endpointUrl}, #{authMethod},
+            COALESCE(#{timeoutSeconds}, 300),
+            COALESCE(#{status}, 'active'),
+            #{source}, #{version}, #{docUrl},
+            #{category}, #{skillType},
+            COALESCE(#{timeoutMs}, 30000),
+            COALESCE(#{retryCount}, 0),
+            #{ownerUserId}, #{syncedAt},
+            CAST(COALESCE(#{inputSchemaJson}, '{}') AS JSONB),
+            CAST(COALESCE(#{outputSchemaJson}, '{}') AS JSONB),
+            CAST(#{exampleJson} AS JSONB),
+            NOW(), NOW()
+        )
+    </insert>
+
+    <update id="updateSkill" parameterType="cn.chocwell.inpatient.skill.entity.Skill">
+        UPDATE skill SET
+            name = COALESCE(#{name}, name),
+            description = COALESCE(#{description}, description),
+            invocation_mode = COALESCE(#{invocationMode}, invocation_mode),
+            endpoint_url = COALESCE(#{endpointUrl}, endpoint_url),
+            status = COALESCE(#{status}, status),
+            source = COALESCE(#{source}, source),
+            version = COALESCE(#{version}, version),
+            doc_url = COALESCE(#{docUrl}, doc_url),
+            category = COALESCE(#{category}, category),
+            skill_type = COALESCE(#{skillType}, skill_type),
+            timeout_ms = COALESCE(#{timeoutMs}, timeout_ms),
+            retry_count = COALESCE(#{retryCount}, retry_count),
+            input_schema_json = CAST(COALESCE(#{inputSchemaJson}, input_schema_json::text) AS JSONB),
+            output_schema_json = CAST(COALESCE(#{outputSchemaJson}, output_schema_json::text) AS JSONB),
+            example_json = CAST(COALESCE(#{exampleJson}, example_json::text) AS JSONB),
+            updated_at = NOW()
+        WHERE id = #{id} AND deleted_at IS NULL
+    </update>
+</mapper>

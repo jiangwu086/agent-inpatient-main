@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.prompt.mapper.PromptTemplateMapper">
+
+    <sql id="cols">
+        t.id,
+        t.code,
+        t.name,
+        t.category,
+        t.description,
+        t.current_version_id AS currentVersionId,
+        t.owner_name         AS ownerName,
+        t.owner_user_id      AS ownerUserId,
+        t.created_at         AS createdAt,
+        t.updated_at         AS lastModifiedAt
+    </sql>
+
+    <select id="selectTemplatePage" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>,
+            (SELECT version FROM prompt_template_version WHERE id = t.current_version_id) AS currentVersion
+        FROM prompt_template t
+        <where>
+            t.deleted_at IS NULL
+            <if test="q != null and q != ''">
+                AND (t.code ILIKE CONCAT('%', #{q}, '%') OR t.name ILIKE CONCAT('%', #{q}, '%'))
+            </if>
+            <if test="category != null and category != ''">
+                AND t.category = #{category}
+            </if>
+        </where>
+        ORDER BY t.id DESC
+    </select>
+
+    <select id="selectTemplateDetail" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>,
+            (SELECT version FROM prompt_template_version WHERE id = t.current_version_id) AS currentVersion
+        FROM prompt_template t
+        WHERE t.id = #{id} AND t.deleted_at IS NULL
+    </select>
+
+    <select id="selectUsedByAgents" resultType="java.util.LinkedHashMap">
+        SELECT DISTINCT
+            a.id, a.name
+        FROM agent a
+        JOIN agent_version v ON v.agent_id = a.id
+        WHERE v.prompt_template_id = #{templateId}
+          AND a.deleted_at IS NULL
+    </select>
+</mapper>

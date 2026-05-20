@@ -38,6 +38,12 @@ public class ExecutionBatch {
     @TableField(exist = false)
     private String extensionJson;
 
+    // V31 新增
+    private Long cohortRunId;
+    private Integer attentionCount;
+    private OffsetDateTime estimatedCompletionAt;
+    private String triggeredBy;
+
     private OffsetDateTime createdAt;
     private OffsetDateTime updatedAt;
     private Long orgId;

@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.agent.mapper.AgentGroupMapper">
+
+    <sql id="cols">
+        g.id,
+        g.code,
+        g.name,
+        g.description,
+        g.status,
+        g.created_at  AS createdAt,
+        g.updated_at  AS lastModifiedAt
+    </sql>
+
+    <select id="selectGroupPage" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM agent_group g
+        <where>
+            g.deleted_at IS NULL
+            <if test="q != null and q != ''">
+                AND (g.code ILIKE CONCAT('%', #{q}, '%') OR g.name ILIKE CONCAT('%', #{q}, '%'))
+            </if>
+            <if test="status != null and status != ''">
+                AND g.status = #{status}
+            </if>
+        </where>
+        ORDER BY g.id DESC
+    </select>
+
+    <select id="selectGroupDetail" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM agent_group g
+        WHERE g.id = #{id} AND g.deleted_at IS NULL
+    </select>
+
+    <insert id="insertGroup" parameterType="cn.chocwell.inpatient.agent.entity.AgentGroup">
+        INSERT INTO agent_group (id, tenant_id, code, name, description, dag_json, status, created_at, created_by, updated_at, updated_by, version)
+        VALUES (
+            #{id}, COALESCE(#{tenantId}, 1), #{code}, #{name}, #{description},
+            CAST(COALESCE(#{dagJson}, '{}') AS JSONB),
+            COALESCE(#{status}, 'draft'),
+            NOW(), #{createdBy}, NOW(), #{updatedBy}, COALESCE(#{version}, 0)
+        )
+    </insert>
+
+    <update id="updateGroup" parameterType="cn.chocwell.inpatient.agent.entity.AgentGroup">
+        UPDATE agent_group
+        SET name = #{name},
+            description = #{description},
+            status = COALESCE(#{status}, status),
+            dag_json = CAST(COALESCE(#{dagJson}, dag_json::text) AS JSONB),
+            updated_at = NOW(),
+            updated_by = #{updatedBy}
+        WHERE id = #{id} AND deleted_at IS NULL
+    </update>
+</mapper>

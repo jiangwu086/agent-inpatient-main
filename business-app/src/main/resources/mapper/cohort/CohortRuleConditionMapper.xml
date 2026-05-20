@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.cohort.mapper.CohortRuleConditionMapper">
+
+    <resultMap id="ruleMap" type="cn.chocwell.inpatient.cohort.entity.CohortRuleCondition">
+        <id column="id" property="id"/>
+        <result column="cohort_id" property="cohortId"/>
+        <result column="field" property="field"/>
+        <result column="field_detail" property="fieldDetail"/>
+        <result column="operator" property="operator"/>
+        <result column="value_json" property="valueJson"/>
+        <result column="logic_op" property="logicOp"/>
+        <result column="sort_order" property="sortOrder"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="org_id" property="orgId"/>
+    </resultMap>
+
+    <select id="listByCohort" resultMap="ruleMap">
+        SELECT id, cohort_id, field, field_detail, operator, value_json::text AS value_json,
+               logic_op, sort_order, created_at, org_id
+          FROM cohort_rule_condition
+         WHERE cohort_id = #{cohortId}
+         ORDER BY sort_order ASC, id ASC
+    </select>
+
+    <delete id="deleteByCohort">
+        DELETE FROM cohort_rule_condition WHERE cohort_id = #{cohortId}
+    </delete>
+
+    <insert id="insertCondition" useGeneratedKeys="true" keyProperty="c.id" keyColumn="id">
+        INSERT INTO cohort_rule_condition (
+            cohort_id, field, field_detail, operator, value_json, logic_op, sort_order, created_at, org_id
+        ) VALUES (
+            #{c.cohortId}, #{c.field}, #{c.fieldDetail}, #{c.operator},
+            CAST(#{c.valueJson} AS JSONB), COALESCE(#{c.logicOp},'AND'),
+            COALESCE(#{c.sortOrder},0), NOW(), COALESCE(#{c.orgId}, 1)
+        )
+    </insert>
+</mapper>

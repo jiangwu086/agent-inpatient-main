@@ -1,6 +1,7 @@
 package cn.chocwell.inpatient.workbench.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.annotation.TableName;
@@ -25,7 +26,11 @@ public class TodoTask {
     private String status;
     private Long assignedToId;
 
+    @TableField(exist = false)
     private String originsJson;
+
+    private String resourceType;
+    private Long resourceId;
 
     private String linkPath;
     private Long sourceRefId;

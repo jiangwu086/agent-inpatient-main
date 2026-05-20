@@ -1,0 +1,113 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.cohort.mapper.CohortMapper">
+
+    <select id="selectCohortPage" resultType="java.util.LinkedHashMap">
+        SELECT
+            c.id,
+            c.code,
+            c.name,
+            c.description,
+            c.type,
+            c.refresh_cron            AS refreshCron,
+            c.last_refreshed_at       AS lastRefreshedAt,
+            c.member_count            AS memberCount,
+            c.owner_user_id           AS ownerUserId,
+            COALESCE(u.display_name, c.created_by::text) AS ownerName,
+            c.visibility,
+            c.subscriber_count        AS subscriberCount,
+            c.agent_run_count         AS agentRunCount,
+            c.alert_count             AS alertCount,
+            c.risk_distribution_json::text AS riskDistributionJson,
+            c.created_at              AS createdAt,
+            c.filter_json::text       AS filterJson
+        FROM cohort c
+        LEFT JOIN iam_user u ON u.id = c.owner_user_id
+        <where>
+            c.deleted_at IS NULL
+            <if test="type != null and type != ''">
+                AND c.type = #{type}
+            </if>
+            <if test="visibility != null and visibility != ''">
+                AND c.visibility = #{visibility}
+            </if>
+            <if test="ownerId != null">
+                AND c.owner_user_id = #{ownerId}
+            </if>
+            <if test="q != null and q != ''">
+                AND (c.name LIKE CONCAT('%', #{q}, '%') OR c.code LIKE CONCAT('%', #{q}, '%'))
+            </if>
+        </where>
+        ORDER BY c.created_at DESC
+    </select>
+
+    <select id="selectCohortDetail" resultType="java.util.LinkedHashMap">
+        SELECT
+            c.id,
+            c.code,
+            c.name,
+            c.description,
+            c.type,
+            c.refresh_cron            AS refreshCron,
+            c.last_refreshed_at       AS lastRefreshedAt,
+            c.member_count            AS memberCount,
+            c.owner_user_id           AS ownerUserId,
+            COALESCE(u.display_name, c.created_by::text) AS ownerName,
+            c.visibility,
+            c.subscriber_count        AS subscriberCount,
+            c.agent_run_count         AS agentRunCount,
+            c.alert_count             AS alertCount,
+            c.risk_distribution_json::text AS riskDistributionJson,
+            c.created_at              AS createdAt,
+            c.filter_json::text       AS filterJson
+        FROM cohort c
+        LEFT JOIN iam_user u ON u.id = c.owner_user_id
+        WHERE c.id = #{id} AND c.deleted_at IS NULL
+    </select>
+
+    <insert id="insertCohortWithJson">
+        INSERT INTO cohort (
+            id, tenant_id, code, name, description, type, filter_json,
+            refresh_cron, member_count, owner_id, owner_user_id, visibility,
+            risk_distribution_json, subscriber_count, agent_run_count, alert_count,
+            org_id, created_at, created_by, updated_at, updated_by, version
+        ) VALUES (
+            #{e.id}, COALESCE(#{e.tenantId}, 1), #{e.code}, #{e.name}, #{e.description},
+            #{e.type}, CAST(COALESCE(#{e.filterJson},'{}') AS JSONB),
+            #{e.refreshCron}, COALESCE(#{e.memberCount}, 0),
+            #{e.ownerId}, #{e.ownerUserId}, COALESCE(#{e.visibility},'private'),
+            CAST(COALESCE(#{e.riskDistributionJson},'{}') AS JSONB),
+            COALESCE(#{e.subscriberCount},0), COALESCE(#{e.agentRunCount},0),
+            COALESCE(#{e.alertCount},0),
+            COALESCE(#{e.orgId}, 1),
+            NOW(), #{e.createdBy}, NOW(), #{e.updatedBy}, 0
+        )
+    </insert>
+
+    <update id="updateCohortJson">
+        UPDATE cohort
+           SET
+               filter_json = CASE WHEN #{filterJson} IS NULL THEN filter_json ELSE CAST(#{filterJson} AS JSONB) END,
+               risk_distribution_json = CASE WHEN #{riskDistJson} IS NULL THEN risk_distribution_json ELSE CAST(#{riskDistJson} AS JSONB) END,
+               updated_at = NOW()
+         WHERE id = #{id}
+    </update>
+
+    <update id="incrementSubscriberCount">
+        UPDATE cohort SET subscriber_count = GREATEST(0, subscriber_count + #{delta}), updated_at = NOW()
+         WHERE id = #{id}
+    </update>
+
+    <update id="incrementAgentRunCount">
+        UPDATE cohort SET agent_run_count = agent_run_count + 1, updated_at = NOW() WHERE id = #{id}
+    </update>
+
+    <update id="updateMemberStats">
+        UPDATE cohort
+           SET member_count = #{count},
+               risk_distribution_json = CAST(#{riskDistJson} AS JSONB),
+               last_refreshed_at = #{at},
+               updated_at = NOW()
+         WHERE id = #{id}
+    </update>
+</mapper>

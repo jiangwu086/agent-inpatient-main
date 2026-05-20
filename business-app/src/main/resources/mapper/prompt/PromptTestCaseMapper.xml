@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.prompt.mapper.PromptTestCaseMapper">
+
+    <sql id="cols">
+        c.id,
+        c.template_id AS templateId,
+        c.name,
+        c.description,
+        c.input_json::text AS inputJson,
+        c.expected_keywords::text AS expectedKeywordsJson,
+        c.created_at  AS createdAt,
+        c.updated_at  AS updatedAt
+    </sql>
+
+    <select id="selectByTemplate" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM prompt_test_case c
+        WHERE c.template_id = #{templateId} AND c.deleted_at IS NULL
+        ORDER BY c.id
+    </select>
+
+    <select id="selectDetail" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM prompt_test_case c
+        WHERE c.id = #{id} AND c.deleted_at IS NULL
+    </select>
+
+    <insert id="insertCase" parameterType="cn.chocwell.inpatient.prompt.entity.PromptTestCase"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO prompt_test_case (template_id, name, description, input_json, expected_keywords, created_at, created_by, org_id)
+        VALUES (
+            #{templateId}, #{name}, #{description},
+            CAST(COALESCE(#{inputJson}, '{}') AS JSONB),
+            CAST(COALESCE(#{expectedKeywordsJson}, '[]') AS JSONB),
+            NOW(), #{createdBy}, COALESCE(#{orgId}, 1)
+        )
+    </insert>
+
+    <update id="updateCase" parameterType="cn.chocwell.inpatient.prompt.entity.PromptTestCase">
+        UPDATE prompt_test_case
+        SET name = #{name},
+            description = #{description},
+            input_json = CAST(COALESCE(#{inputJson}, input_json::text) AS JSONB),
+            expected_keywords = CAST(COALESCE(#{expectedKeywordsJson}, expected_keywords::text) AS JSONB),
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+</mapper>

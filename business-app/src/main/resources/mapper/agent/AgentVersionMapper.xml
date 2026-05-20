@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.agent.mapper.AgentVersionMapper">
+
+    <select id="selectVersionList" resultType="java.util.LinkedHashMap">
+        SELECT
+            v.id,
+            v.version,
+            v.change_note     AS changelog,
+            v.model,
+            v.temperature,
+            v.max_tokens      AS maxTokens,
+            v.canary_pct      AS canaryPct,
+            v.prompt_template_id AS promptTemplateId,
+            v.published_at    AS publishedAt,
+            v.created_at      AS createdAt,
+            v.created_by      AS createdBy,
+            CASE
+                WHEN v.id = (SELECT current_version_id FROM agent WHERE id = v.agent_id) THEN 'active'
+                WHEN v.canary_pct > 0 THEN 'canary'
+                WHEN v.published_at IS NOT NULL THEN 'archived'
+                ELSE 'draft'
+            END AS status
+        FROM agent_version v
+        WHERE v.agent_id = #{agentId}
+        ORDER BY v.version DESC
+    </select>
+
+    <select id="selectMaxVersion" resultType="java.lang.Integer">
+        SELECT COALESCE(MAX(version), 0) FROM agent_version WHERE agent_id = #{agentId}
+    </select>
+
+    <insert id="insertVersion" parameterType="cn.chocwell.inpatient.agent.entity.AgentVersion">
+        INSERT INTO agent_version (
+            id, agent_id, version, prompt_template_id, prompt_inline,
+            input_schema_json, output_schema_json, tools_json,
+            model, temperature, max_tokens, canary_pct, change_note,
+            created_at, created_by
+        ) VALUES (
+            #{id}, #{agentId}, #{version}, #{promptTemplateId}, #{promptInline},
+            CAST(COALESCE(#{inputSchemaJson}, '{}') AS JSONB),
+            CAST(COALESCE(#{outputSchemaJson}, '{}') AS JSONB),
+            CAST(COALESCE(#{toolsJson}, '[]') AS JSONB),
+            #{model}, #{temperature}, #{maxTokens}, COALESCE(#{canaryPct}, 0), #{changeNote},
+            NOW(), #{createdBy}
+        )
+    </insert>
+
+    <update id="updateCanaryPct">
+        UPDATE agent_version SET canary_pct = #{canaryPct} WHERE id = #{id}
+    </update>
+
+    <update id="updatePublishedAt">
+        UPDATE agent_version SET published_at = NOW() WHERE id = #{id}
+    </update>
+</mapper>

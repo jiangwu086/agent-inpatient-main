@@ -2,6 +2,25 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="cn.chocwell.inpatient.workbench.mapper.TodoTaskMapper">
 
+    <insert id="insertWithJson">
+        INSERT INTO wb_todo_task (
+            id, task_type, title, description, patient_id, encounter_id, dept_id,
+            attending_physician_id, risk_level, sla_due_at, status, assigned_to_id,
+            origins_json, link_path, source_ref_id, source_ref_type,
+            resource_type, resource_id,
+            created_at, updated_at, org_id
+        ) VALUES (
+            #{t.id}, #{t.taskType}, #{t.title}, #{t.description}, #{t.patientId}, #{t.encounterId}, #{t.deptId},
+            #{t.attendingPhysicianId}, #{t.riskLevel}, #{t.slaDueAt}, COALESCE(#{t.status},'pending'),
+            #{t.assignedToId},
+            CAST(COALESCE(#{t.originsJson},'[]') AS JSONB),
+            #{t.linkPath}, #{t.sourceRefId}, #{t.sourceRefType},
+            #{t.resourceType}, #{t.resourceId},
+            COALESCE(#{t.createdAt}, NOW()), COALESCE(#{t.updatedAt}, NOW()),
+            COALESCE(#{t.orgId}, 1)
+        )
+    </insert>
+
     <!--
       首版聚合实现：UNION 多源（prescription_review / monitoring_task / wb_todo_task 自建项）。
       考虑性能后续可改物化视图。

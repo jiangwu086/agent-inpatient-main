@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.cohort.mapper.CohortSnapshotMapper">
+
+    <resultMap id="snapMap" type="cn.chocwell.inpatient.cohort.entity.CohortSnapshot">
+        <id column="id" property="id"/>
+        <result column="cohort_id" property="cohortId"/>
+        <result column="snapshot_at" property="snapshotAt"/>
+        <result column="member_count" property="memberCount"/>
+        <result column="risk_high" property="riskHigh"/>
+        <result column="risk_medium" property="riskMedium"/>
+        <result column="risk_low" property="riskLow"/>
+        <result column="risk_unknown" property="riskUnknown"/>
+        <result column="members_json" property="membersJson"/>
+        <result column="rule_snapshot_json" property="ruleSnapshotJson"/>
+        <result column="created_by" property="createdBy"/>
+        <result column="org_id" property="orgId"/>
+    </resultMap>
+
+    <select id="listByCohort" resultMap="snapMap">
+        SELECT id, cohort_id, snapshot_at, member_count, risk_high, risk_medium, risk_low, risk_unknown,
+               members_json::text AS members_json,
+               rule_snapshot_json::text AS rule_snapshot_json,
+               created_by, org_id
+          FROM cohort_snapshot
+         WHERE cohort_id = #{cohortId}
+         ORDER BY snapshot_at DESC
+         LIMIT #{limit}
+    </select>
+
+    <insert id="insertSnapshot" useGeneratedKeys="true" keyProperty="s.id" keyColumn="id">
+        INSERT INTO cohort_snapshot (
+            cohort_id, snapshot_at, member_count, risk_high, risk_medium, risk_low, risk_unknown,
+            members_json, rule_snapshot_json, created_by, org_id
+        ) VALUES (
+            #{s.cohortId}, COALESCE(#{s.snapshotAt}, NOW()),
+            COALESCE(#{s.memberCount}, 0),
+            COALESCE(#{s.riskHigh}, 0), COALESCE(#{s.riskMedium}, 0),
+            COALESCE(#{s.riskLow}, 0), COALESCE(#{s.riskUnknown}, 0),
+            CAST(COALESCE(#{s.membersJson},'[]') AS JSONB),
+            CAST(COALESCE(#{s.ruleSnapshotJson},'{}') AS JSONB),
+            #{s.createdBy}, COALESCE(#{s.orgId}, 1)
+        )
+    </insert>
+</mapper>

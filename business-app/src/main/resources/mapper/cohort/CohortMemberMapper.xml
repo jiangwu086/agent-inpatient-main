@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.cohort.mapper.CohortMemberMapper">
+
+    <select id="selectMemberPage" resultType="java.util.LinkedHashMap">
+        SELECT
+            cm.id,
+            cm.patient_id   AS patientId,
+            cm.snapshot_at  AS snapshotAt,
+            p.mrn,
+            p.name,
+            p.gender,
+            p.birth_date    AS birthDate,
+            px.risk_level   AS riskLevel,
+            e.bed_no        AS bedNo,
+            d.name          AS deptName
+        FROM cohort_member cm
+        LEFT JOIN cdr_patient p ON p.id = cm.patient_id
+        LEFT JOIN cdr_patient_ext px ON px.patient_id = p.id
+        LEFT JOIN LATERAL (
+            SELECT * FROM cdr_encounter ec
+             WHERE ec.patient_id = p.id AND ec.deleted_at IS NULL
+             ORDER BY (ec.discharged_at IS NULL) DESC, ec.admitted_at DESC NULLS LAST
+             LIMIT 1
+        ) e ON TRUE
+        LEFT JOIN iam_dept d ON d.id = e.current_dept_id
+        WHERE cm.cohort_id = #{cohortId} AND cm.removed_at IS NULL
+        ORDER BY cm.snapshot_at DESC
+    </select>
+
+    <delete id="deleteAllByCohort">
+        DELETE FROM cohort_member WHERE cohort_id = #{cohortId}
+    </delete>
+
+    <insert id="batchInsert">
+        INSERT INTO cohort_member (id, cohort_id, patient_id, snapshot_at)
+        VALUES
+        <foreach collection="rows" item="r" separator=",">
+            (#{r.id}, #{cohortId}, #{r.patientId}, NOW())
+        </foreach>
+    </insert>
+
+    <select id="selectPatientIds" resultType="long">
+        SELECT patient_id FROM cohort_member
+         WHERE cohort_id = #{cohortId} AND removed_at IS NULL
+    </select>
+</mapper>

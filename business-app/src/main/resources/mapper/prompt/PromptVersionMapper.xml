@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.prompt.mapper.PromptVersionMapper">
+
+    <select id="selectByTemplate" resultType="java.util.LinkedHashMap">
+        SELECT
+            v.id,
+            v.template_id   AS templateId,
+            v.version,
+            v.content,
+            v.system_prompt AS systemPrompt,
+            v.changelog,
+            v.status,
+            v.canary_pct    AS canaryPct,
+            v.variables_json::text AS variablesJson,
+            v.published_at  AS publishedAt,
+            v.created_at    AS createdAt,
+            v.created_by    AS createdBy
+        FROM prompt_template_version v
+        WHERE v.template_id = #{templateId}
+        ORDER BY v.version DESC
+    </select>
+
+    <select id="selectMaxVersion" resultType="java.lang.Integer">
+        SELECT COALESCE(MAX(version), 0) FROM prompt_template_version WHERE template_id = #{templateId}
+    </select>
+
+    <insert id="insertVersion" parameterType="cn.chocwell.inpatient.prompt.entity.PromptVersion">
+        INSERT INTO prompt_template_version (
+            id, template_id, version, content, system_prompt, changelog,
+            variables_json, status, canary_pct, created_at, created_by
+        ) VALUES (
+            #{id}, #{templateId}, #{version}, #{content}, #{systemPrompt}, #{changelog},
+            CAST(COALESCE(#{variablesJson}, '[]') AS JSONB),
+            COALESCE(#{status}, 'draft'),
+            COALESCE(#{canaryPct}, 0),
+            NOW(), #{createdBy}
+        )
+    </insert>
+
+    <update id="updateStatus">
+        UPDATE prompt_template_version SET status = #{status},
+            published_at = CASE WHEN #{status} IN ('active','published') THEN NOW() ELSE published_at END
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateCanaryPct">
+        UPDATE prompt_template_version SET canary_pct = #{canaryPct} WHERE id = #{id}
+    </update>
+</mapper>

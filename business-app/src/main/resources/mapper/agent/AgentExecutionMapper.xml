@@ -1,0 +1,114 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.agent.mapper.AgentExecutionMapper">
+
+    <sql id="cols">
+        e.id,
+        e.agent_id            AS agentId,
+        e.agent_version_id    AS agentVersionId,
+        e.agent_group_id      AS agentGroupId,
+        e.trigger_type        AS triggerType,
+        e.trigger_ref         AS triggerRef,
+        e.trigger_detail      AS triggerDetail,
+        e.trigger_actor_id    AS triggerActorId,
+        e.triggered_by_name   AS triggeredBy,
+        e.agent_name          AS agentName,
+        e.agent_version_label AS agentVersion,
+        e.patient_id          AS patientId,
+        e.patient_name        AS patientName,
+        e.patient_mrn         AS patientMrn,
+        e.dept_id             AS deptId,
+        e.status,
+        e.started_at          AS startedAt,
+        e.ended_at            AS endedAt,
+        e.duration_ms         AS durationMs,
+        e.error_message       AS errorMessage,
+        e.error_code          AS errorCode,
+        e.error_stack         AS errorStack,
+        e.tokens_in           AS tokensIn,
+        e.tokens_out          AS tokensOut,
+        e.step_count          AS stepCount
+    </sql>
+
+    <select id="selectExecutionPage" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM agent_execution e
+        <where>
+            <if test="agentId != null">AND e.agent_id = #{agentId}</if>
+            <if test="status != null and status != ''">AND e.status = #{status}</if>
+            <if test="triggerType != null and triggerType != ''">AND e.trigger_type = #{triggerType}</if>
+            <if test="patientId != null">AND e.patient_id = #{patientId}</if>
+            <if test="from != null">AND e.started_at &gt;= #{from}</if>
+            <if test="to != null">AND e.started_at &lt;= #{to}</if>
+        </where>
+        ORDER BY e.started_at DESC
+    </select>
+
+    <select id="selectExecutionDetail" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>,
+            e.input_json::text  AS inputJson,
+            e.output_json::text AS outputJson
+        FROM agent_execution e
+        WHERE e.id = #{id}
+        LIMIT 1
+    </select>
+
+    <insert id="insertExecution" parameterType="cn.chocwell.inpatient.agent.entity.AgentExecution">
+        INSERT INTO agent_execution (
+            id, agent_id, agent_version_id, agent_group_id,
+            trigger_type, trigger_ref, trigger_detail, trigger_actor_id, triggered_by_name,
+            agent_name, agent_version_label,
+            patient_id, patient_name, patient_mrn, dept_id,
+            input_json, output_json, status,
+            started_at, ended_at, duration_ms,
+            error_message, error_code, error_stack,
+            tokens_in, tokens_out, step_count, workflow_instance_id
+        ) VALUES (
+            #{id}, #{agentId}, #{agentVersionId}, #{agentGroupId},
+            COALESCE(#{triggerType}, 'manual'), #{triggerRef}, #{triggerDetail}, #{triggerActorId}, #{triggeredByName},
+            #{agentName}, #{agentVersionLabel},
+            #{patientId}, #{patientName}, #{patientMrn}, #{deptId},
+            CAST(COALESCE(#{inputJson}, '{}') AS JSONB),
+            CAST(#{outputJson} AS JSONB),
+            COALESCE(#{status}, 'running'),
+            COALESCE(#{startedAt}, NOW()), #{endedAt}, #{durationMs},
+            #{errorMessage}, #{errorCode}, #{errorStack},
+            COALESCE(#{tokensIn}, 0), COALESCE(#{tokensOut}, 0), COALESCE(#{stepCount}, 0),
+            #{workflowInstanceId}
+        )
+    </insert>
+
+    <update id="updateExecution" parameterType="cn.chocwell.inpatient.agent.entity.AgentExecution">
+        UPDATE agent_execution
+        SET status = COALESCE(#{status}, status),
+            ended_at = COALESCE(#{endedAt}, ended_at),
+            duration_ms = COALESCE(#{durationMs}, duration_ms),
+            error_message = #{errorMessage},
+            error_code = #{errorCode},
+            error_stack = #{errorStack},
+            tokens_in = COALESCE(#{tokensIn}, tokens_in),
+            tokens_out = COALESCE(#{tokensOut}, tokens_out),
+            step_count = COALESCE(#{stepCount}, step_count),
+            output_json = CAST(COALESCE(#{outputJson}, output_json::text) AS JSONB)
+        WHERE id = #{id} AND started_at = #{startedAt}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE agent_execution SET status = #{status} WHERE id = #{id}
+    </update>
+
+    <select id="selectByPatient" resultType="java.util.LinkedHashMap">
+        SELECT
+            e.id,
+            e.agent_id     AS agentId,
+            e.agent_name   AS agentName,
+            (SELECT category FROM agent WHERE id = e.agent_id) AS agentCategory,
+            e.patient_id   AS patientId,
+            e.status,
+            e.started_at   AS recordedAt
+        FROM agent_execution e
+        WHERE e.patient_id = #{patientId}
+        ORDER BY e.started_at DESC
+        LIMIT #{limit}
+    </select>
+</mapper>

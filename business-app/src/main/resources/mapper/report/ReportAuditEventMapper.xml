@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.report.mapper.ReportAuditEventMapper">
+
+    <resultMap id="evtMap" type="cn.chocwell.inpatient.report.entity.ReportAuditEvent">
+        <id column="id" property="id"/>
+        <result column="report_id" property="reportId"/>
+        <result column="action" property="action"/>
+        <result column="by_user_id" property="byUserId"/>
+        <result column="by_user_name" property="byUserName"/>
+        <result column="at" property="at"/>
+        <result column="comment" property="comment"/>
+        <result column="meta_json" property="metaJson"/>
+        <result column="org_id" property="orgId"/>
+    </resultMap>
+
+    <select id="listByReport" resultMap="evtMap">
+        SELECT id, report_id, action, by_user_id, by_user_name, at, comment,
+               meta_json::text AS meta_json, org_id
+          FROM rpt_audit_event
+         WHERE report_id = #{reportId}
+         ORDER BY at ASC, id ASC
+    </select>
+
+    <insert id="insertEvent" useGeneratedKeys="true" keyProperty="e.id" keyColumn="id">
+        INSERT INTO rpt_audit_event (
+            report_id, action, by_user_id, by_user_name, at, comment, meta_json, org_id
+        ) VALUES (
+            #{e.reportId}, #{e.action}, #{e.byUserId}, #{e.byUserName},
+            COALESCE(#{e.at}, NOW()), #{e.comment},
+            CASE WHEN #{e.metaJson} IS NULL THEN NULL ELSE CAST(#{e.metaJson} AS JSONB) END,
+            COALESCE(#{e.orgId}, 1)
+        )
+    </insert>
+</mapper>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.report.mapper.ReportReferenceMapper">
+
+    <select id="listByReport" resultType="cn.chocwell.inpatient.report.entity.ReportReference">
+        SELECT
+            id,
+            report_id   AS reportId,
+            ref_type    AS refType,
+            name,
+            detail,
+            url,
+            sort_order  AS sortOrder,
+            created_at  AS createdAt,
+            org_id      AS orgId
+          FROM rpt_reference
+         WHERE report_id = #{reportId}
+         ORDER BY sort_order ASC, id ASC
+    </select>
+</mapper>

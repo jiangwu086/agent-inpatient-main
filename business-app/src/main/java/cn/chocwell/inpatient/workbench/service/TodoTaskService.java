@@ -1,12 +1,17 @@
 package cn.chocwell.inpatient.workbench.service;
 
 import cn.chocwell.inpatient.common.api.PageResult;
+import cn.chocwell.inpatient.common.util.IdGenerator;
+import cn.chocwell.inpatient.common.web.CurrentUserHolder;
 import cn.chocwell.inpatient.workbench.dto.TodoTaskDto;
+import cn.chocwell.inpatient.workbench.entity.TodoTask;
 import cn.chocwell.inpatient.workbench.mapper.TodoTaskMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
 import java.util.*;
@@ -18,8 +23,35 @@ public class TodoTaskService {
     private final TodoTaskMapper mapper;
     private final ObjectMapper json = new ObjectMapper();
 
+    @Autowired(required = false)
+    private IdGenerator idGen;
+
     public TodoTaskService(TodoTaskMapper mapper) {
         this.mapper = mapper;
+    }
+
+    /**
+     * 通用待办创建接口：其他模块（cohort / report 等）在创建跨模块任务时调用。
+     */
+    @Transactional
+    public TodoTask create(TodoTask t) {
+        if (t == null || t.getTaskType() == null || t.getTitle() == null) {
+            throw new IllegalArgumentException("taskType / title required");
+        }
+        if (t.getId() == null) {
+            t.setId(idGen == null ? System.nanoTime() : idGen.nextId());
+        }
+        if (t.getStatus() == null) t.setStatus("pending");
+        if (t.getOriginsJson() == null) t.setOriginsJson("[]");
+        if (t.getOrgId() == null) t.setOrgId(1L);
+        if (t.getCreatedAt() == null) t.setCreatedAt(OffsetDateTime.now());
+        if (t.getUpdatedAt() == null) t.setUpdatedAt(OffsetDateTime.now());
+        var u = CurrentUserHolder.get();
+        if (u != null && t.getAssignedToId() == null) {
+            // 默认不指派；如果业务需要可由 caller 自行指定
+        }
+        mapper.insertWithJson(t);
+        return t;
     }
 
     public PageResult<TodoTaskDto> page(long page, long size, String type, String origin, Long deptId,

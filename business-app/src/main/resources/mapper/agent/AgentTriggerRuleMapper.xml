@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.agent.mapper.AgentTriggerRuleMapper">
+
+    <select id="selectByAgent" resultType="java.util.LinkedHashMap">
+        SELECT
+            r.id,
+            r.rule_type      AS ruleType,
+            r.trigger_event  AS triggerEvent,
+            r.cron_expr      AS cronExpr,
+            r.enabled,
+            r.priority,
+            r.description,
+            r.detail,
+            r.conditions_json::text AS conditionsJson
+        FROM agent_trigger_rule r
+        WHERE r.agent_id = #{agentId} AND r.deleted_at IS NULL
+        ORDER BY r.priority, r.id
+    </select>
+
+    <insert id="insertWithJson" parameterType="cn.chocwell.inpatient.agent.entity.AgentTriggerRule"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO agent_trigger_rule (
+            agent_id, rule_type, trigger_event, cron_expr, conditions_json,
+            enabled, priority, description, detail, created_at, org_id
+        ) VALUES (
+            #{agentId}, #{ruleType}, #{triggerEvent}, #{cronExpr},
+            CAST(#{conditionsJson} AS JSONB),
+            COALESCE(#{enabled}, TRUE), COALESCE(#{priority}, 100),
+            #{description}, #{detail}, NOW(), COALESCE(#{orgId}, 1)
+        )
+    </insert>
+
+    <update id="updateWithJson" parameterType="cn.chocwell.inpatient.agent.entity.AgentTriggerRule">
+        UPDATE agent_trigger_rule
+        SET rule_type      = #{ruleType},
+            trigger_event  = #{triggerEvent},
+            cron_expr      = #{cronExpr},
+            conditions_json = CAST(#{conditionsJson} AS JSONB),
+            enabled        = #{enabled},
+            priority       = #{priority},
+            description    = #{description},
+            detail         = #{detail}
+        WHERE id = #{id}
+    </update>
+</mapper>

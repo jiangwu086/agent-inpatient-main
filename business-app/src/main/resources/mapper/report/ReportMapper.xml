@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.report.mapper.ReportMapper">
+
+    <select id="selectReportPage" resultType="java.util.LinkedHashMap">
+        SELECT
+            r.id,
+            r.report_no       AS reportNo,
+            r.title,
+            r.type,
+            r.version,
+            r.agent_id        AS agentId,
+            r.agent_name      AS agentName,
+            r.patient_id      AS patientId,
+            r.patient_name    AS patientName,
+            r.cohort_id       AS cohortId,
+            r.cohort_name     AS cohortName,
+            r.dept_id         AS deptId,
+            r.dept_name       AS deptName,
+            r.creator_id      AS creatorId,
+            r.creator_name    AS creatorName,
+            r.reviewer_name   AS reviewerName,
+            r.reviewed_at     AS reviewedAt,
+            r.publisher_name  AS publisherName,
+            r.status,
+            r.summary,
+            r.view_count      AS viewCount,
+            r.download_count  AS downloadCount,
+            r.created_at      AS createdAt,
+            r.published_at    AS publishedAt
+        FROM rpt_report r
+        <where>
+            r.deleted_at IS NULL
+            <if test="type != null and type != ''">
+                AND r.type = #{type}
+            </if>
+            <if test="status != null and status != ''">
+                AND r.status = #{status}
+            </if>
+            <if test="deptId != null">
+                AND r.dept_id = #{deptId}
+            </if>
+            <if test="patientId != null">
+                AND r.patient_id = #{patientId}
+            </if>
+            <if test="cohortId != null">
+                AND r.cohort_id = #{cohortId}
+            </if>
+            <if test="q != null and q != ''">
+                AND (r.title LIKE CONCAT('%', #{q}, '%') OR r.report_no LIKE CONCAT('%', #{q}, '%'))
+            </if>
+        </where>
+        ORDER BY r.created_at DESC
+    </select>
+
+    <insert id="insertWithJson" useGeneratedKeys="true" keyProperty="e.id" keyColumn="id">
+        INSERT INTO rpt_report (
+            report_no, title, type, version,
+            agent_id, agent_name, agent_version, patient_id, patient_name, encounter_id,
+            cohort_id, cohort_name, dept_id, dept_name,
+            creator_id, creator_name,
+            status, summary, view_count, download_count,
+            extension_json,
+            created_at, updated_at, version_num, org_id
+        ) VALUES (
+            #{e.reportNo}, #{e.title}, #{e.type}, COALESCE(#{e.version},'v1.0'),
+            #{e.agentId}, #{e.agentName}, #{e.agentVersion}, #{e.patientId}, #{e.patientName}, #{e.encounterId},
+            #{e.cohortId}, #{e.cohortName}, #{e.deptId}, #{e.deptName},
+            #{e.creatorId}, #{e.creatorName},
+            COALESCE(#{e.status},'draft'), #{e.summary},
+            COALESCE(#{e.viewCount},0), COALESCE(#{e.downloadCount},0),
+            CAST(COALESCE(#{e.extensionJson},'{}') AS JSONB),
+            NOW(), NOW(), 0, COALESCE(#{e.orgId}, 1)
+        )
+    </insert>
+
+    <update id="incrementView">
+        UPDATE rpt_report SET view_count = view_count + 1, updated_at = NOW() WHERE id = #{id}
+    </update>
+
+    <update id="incrementDownload">
+        UPDATE rpt_report SET download_count = download_count + 1, updated_at = NOW() WHERE id = #{id}
+    </update>
+</mapper>

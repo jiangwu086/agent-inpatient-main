@@ -1,13 +1,17 @@
 package cn.chocwell.inpatient.workbench.controller;
 
+import cn.chocwell.inpatient.audit.annotation.AuditLog;
 import cn.chocwell.inpatient.common.api.PageResult;
 import cn.chocwell.inpatient.common.api.Result;
 import cn.chocwell.inpatient.common.web.RequiresPermission;
 import cn.chocwell.inpatient.workbench.dto.ExecutionBatchDto;
+import cn.chocwell.inpatient.workbench.entity.ExecutionBatchItem;
 import cn.chocwell.inpatient.workbench.service.ExecutionBatchService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 @RequestMapping("/api/v1/workbench/execution-batches")
@@ -35,5 +39,21 @@ public class ExecutionBatchController {
     @RequiresPermission("workbench:view")
     public Result<ExecutionBatchDto> detail(@PathVariable Long id) {
         return Result.ok(service.detail(id));
+    }
+
+    @GetMapping("/{id}/items")
+    @Operation(summary = "批次明细列表")
+    @RequiresPermission("workbench:view")
+    public Result<List<ExecutionBatchItem>> items(@PathVariable Long id) {
+        return Result.ok(service.items(id));
+    }
+
+    @PostMapping("/{id}/_cancel")
+    @Operation(summary = "取消批次")
+    @RequiresPermission("workbench:view")
+    @AuditLog(action = "execution_batch_cancel", resourceType = "execution_batch",
+              module = "workbench", category = "data", risk = "medium")
+    public Result<ExecutionBatchDto> cancel(@PathVariable Long id) {
+        return Result.ok(service.cancel(id));
     }
 }

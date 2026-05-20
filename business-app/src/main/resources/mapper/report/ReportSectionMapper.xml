@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.report.mapper.ReportSectionMapper">
+
+    <resultMap id="secMap" type="cn.chocwell.inpatient.report.entity.ReportSection">
+        <id column="id" property="id"/>
+        <result column="report_id" property="reportId"/>
+        <result column="sort_order" property="sortOrder"/>
+        <result column="title" property="title"/>
+        <result column="content_json" property="contentJson"/>
+        <result column="created_at" property="createdAt"/>
+        <result column="org_id" property="orgId"/>
+    </resultMap>
+
+    <select id="listByReport" resultMap="secMap">
+        SELECT id, report_id, sort_order, title,
+               content_json::text AS content_json,
+               created_at, org_id
+          FROM rpt_report_section
+         WHERE report_id = #{reportId}
+         ORDER BY sort_order ASC, id ASC
+    </select>
+
+    <delete id="deleteByReport">
+        DELETE FROM rpt_report_section WHERE report_id = #{reportId}
+    </delete>
+
+    <insert id="insertSection" useGeneratedKeys="true" keyProperty="s.id" keyColumn="id">
+        INSERT INTO rpt_report_section (
+            report_id, sort_order, title, content_json, created_at, org_id
+        ) VALUES (
+            #{s.reportId}, COALESCE(#{s.sortOrder},0), #{s.title},
+            CAST(COALESCE(#{s.contentJson},'{}') AS JSONB),
+            NOW(), COALESCE(#{s.orgId}, 1)
+        )
+    </insert>
+</mapper>
