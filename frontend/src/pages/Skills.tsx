@@ -1,16 +1,25 @@
 // Skill 库列表（/skills）
 import { Space, Button, Table, Select, Switch, message } from 'antd';
-import { PlusOutlined, CloudDownloadOutlined } from '@ant-design/icons';
+import {
+  PlusOutlined, CloudDownloadOutlined,
+  SettingOutlined, BookOutlined, CloudOutlined, BellOutlined,
+} from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
+import type { ReactNode } from 'react';
 import { skillsLibrary } from '@/mock';
 import { StatusPill, Surface, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
 import type { SkillItem } from '@/types';
 
 // ─── helpers ───────────────────────────────────────────
-const typeIcon = (t: SkillItem['type']) =>
-  ({ function_call: '⚙️', rag: '📚', external_api: '☁', webhook: '🔔' } as Record<string, string>)[t] ?? '◆';
+const typeIcon = (t: SkillItem['type']): ReactNode =>
+  ({
+    function_call: <SettingOutlined />,
+    rag: <BookOutlined />,
+    external_api: <CloudOutlined />,
+    webhook: <BellOutlined />,
+  } as Record<string, ReactNode>)[t] ?? <SettingOutlined />;
 
 const typeLabel = (t: SkillItem['type']) =>
   ({ function_call: 'Function', rag: 'RAG', external_api: 'External API', webhook: 'Webhook' } as Record<string, string>)[t] ?? t;

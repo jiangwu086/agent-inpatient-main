@@ -73,20 +73,6 @@ export default function AgentExecutions() {
     });
   }, [quickRange, agentFilter, statusFilter, triggerFilter, patientFilter, keyword]);
 
-  // KPI
-  const today = useMemo(() => {
-    const now = new Date('2026-05-20T23:59:59+08:00').getTime();
-    const cutoff = now - 86400 * 1000;
-    return agentExecutions.filter((e) => new Date(e.startedAt).getTime() >= cutoff);
-  }, []);
-  const todayCount = today.length;
-  const todaySuccess = today.filter((e) => e.status === 'success').length;
-  const successRate = todayCount ? (todaySuccess / todayCount * 100).toFixed(1) + '%' : '—';
-  const sorted = useMemo(() => [...agentExecutions].filter((e) => e.durationMs > 0).sort((a, b) => a.durationMs - b.durationMs), []);
-  const p95 = sorted.length ? fmtDuration(sorted[Math.floor(sorted.length * 0.95)]?.durationMs ?? 0) : '—';
-  const failedCount = agentExecutions.filter((e) => e.status === 'failed' || e.status === 'timeout').length;
-  const tokenTotal = agentExecutions.reduce((acc, e) => acc + e.tokensIn + e.tokensOut, 0);
-
   const agentNames = useMemo(() => Array.from(new Set(agentExecutions.map((e) => e.agentName))), []);
 
   return (
@@ -100,14 +86,6 @@ export default function AgentExecutions() {
           <Button icon={<ExportOutlined />} onClick={() => message.success('导出 CSV（mock）')}>导出</Button>
           <Button icon={<ReloadOutlined />} onClick={() => message.success('已刷新')}>刷新</Button>
         </Space>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
-        <KpiCard label="今日执行" value={todayCount} sub="24h 滚动" color="#2563eb" />
-        <KpiCard label="成功率" value={successRate} sub={`${todaySuccess}/${todayCount}`} color="#16a34a" />
-        <KpiCard label="P95 耗时" value={p95} sub="全量分位" color="#0f172a" />
-        <KpiCard label="失败数" value={failedCount} sub="failed + timeout" color="#dc2626" />
-        <KpiCard label="Token 消耗" value={tokenTotal.toLocaleString('zh-CN')} sub="in + out" color="#d97706" />
       </div>
 
       <Surface padding={0}>
@@ -288,17 +266,3 @@ function QuickRangeBtn({ label, active, onClick }: { label: string; active: bool
   );
 }
 
-function KpiCard({ label, value, sub, color }: { label: string; value: number | string; sub?: string; color?: string }) {
-  return (
-    <Surface padding={14}>
-      <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 10 }}>{label}</div>
-      <div style={{
-        fontFamily: MONO,
-        fontSize: 24, fontWeight: 600, lineHeight: 1, letterSpacing: '-0.02em',
-        color: color ?? '#0f172a',
-        fontVariantNumeric: 'tabular-nums',
-      }}>{value}</div>
-      {sub && <div style={{ marginTop: 8, fontSize: 11, color: '#a1a1aa' }}>{sub}</div>}
-    </Surface>
-  );
-}

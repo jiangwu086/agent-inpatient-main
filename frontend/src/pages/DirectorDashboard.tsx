@@ -1,171 +1,159 @@
-// 药事主任 / 质控 概览视图 —— 不是 inbox，是 dashboard
-import { useNavigate } from 'react-router-dom';
-import { ArrowRightOutlined, RiseOutlined, FallOutlined } from '@ant-design/icons';
-import { Surface, PageTitle, StatusPill } from '@/components/ui';
-import { useCurrentRole } from '@/stores/role';
+// 药剂科主任驾驶舱 · 蓝色大屏风格
+// 路由：/cockpit/director · 同名导出兼容 Dashboard.tsx 的 layoutMode=dashboard 分支
+import { useState } from 'react';
+import { useHideChromeOnMount } from '@/stores/ui';
+import { cockpitDirector } from '@/mock/cockpit';
+import {
+  CockpitFrame, CockpitCard, BigNumber, SmallStat,
+  Sparkline, BarRow, Donut, mono, blue,
+} from './cockpit/_shared';
 
 export function DirectorDashboard() {
-  const role = useCurrentRole();
-  const navigate = useNavigate();
+  useHideChromeOnMount();
+  const data = cockpitDirector;
+  const [range, setRange] = useState<'today' | 'month' | 'quarter'>('month');
+
+  const w = data.workload;
+  const a = data.antibiotics;
+  const ag = data.agents;
+  const maxPharm = Math.max(...data.pharmacists.map((p) => p.monthWorkload));
 
   return (
-    <div style={{ padding: 0 }}>
-      <PageTitle
-        eyebrow={role.shortName}
-        title="药事管理概览"
-        description={`${role.scope.label} · ${role.scope.detail ?? ''} · 实时同步`}
-      />
-
-      {/* 核心 KPI */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginBottom: 16 }}>
-        <KPI label="本月审方" value="2,847" trend="+12%" trendUp />
-        <KPI label="本月报告" value="158"   trend="+8%"  trendUp />
-        <KPI label="采纳率"   value="89%"  trend="+3%"  trendUp accent="success" />
-        <KPI label="平均 SLA" value="42 m" trend="-8m" trendUp accent="success" />
+    <CockpitFrame
+      hospital={data.hospital}
+      viewName="药剂科主任驾驶舱"
+      subtitle={`${data.department} · 截至 ${data.asOf}`}
+      range={range}
+      onRangeChange={setRange}
+    >
+      {/* Row 1 · 工作量 6 数字 */}
+      <div style={{
+        display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)',
+        gap: 12, marginBottom: 12,
+      }}>
+        <BigNumber label="今日审方"  value={w.todayReview}   subline={`本月 ${w.monthReview.toLocaleString()}`} />
+        <BigNumber label="今日查房"  value={w.todayRound}    subline={`本月 ${w.monthRound}`} />
+        <BigNumber label="今日会诊"  value={w.todayConsult}  subline={`本月 ${w.monthConsult}`} />
+        <BigNumber label="今日教育"  value={w.todayEducation} subline={`本月 ${w.monthEducation}`} />
+        <BigNumber label="临床干预"  value={data.intervention.monthCount.toLocaleString()} subline={`接受率 ${(data.intervention.acceptRate * 100).toFixed(1)}%`} accent="success" />
+        <BigNumber label="节省费用"  value={`¥${(data.intervention.savedCostYuan / 10000).toFixed(1)}万`} subline={`本月估算`} accent="success" />
       </div>
 
-      {/* 抗菌药专项指标 */}
-      <Surface style={{ marginBottom: 16 }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 12 }}>
-          <div>
-            <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 2 }}>
-              抗菌药物使用 · 本月
-            </div>
-            <div style={{ fontSize: 14, fontWeight: 600 }}>合理性指标</div>
+      {/* Row 2 · 抗菌药 + AI 智能体 */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
+        <CockpitCard title="抗菌药物指标 · 本月" hint="DDDs/100 床日">
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18, marginBottom: 16 }}>
+            <SmallStat label="月 DDD 总值" value={a.monthDddTotal.toLocaleString()} unit="DDDs" />
+            <SmallStat label="使用强度"   value={a.intensity.toFixed(1)} unit="DDDs/100" />
+            <SmallStat label="限制+特殊级" value={`${(a.restrictedRatio * 100).toFixed(1)}%`} tone={a.restrictedRatio > 0.3 ? 'warn' : 'ok'} />
+            <SmallStat label="拦截高危用药" value={data.intervention.highRiskBlocked} unit="次" />
           </div>
-          <button onClick={() => navigate('/reports?type=special_review')} style={{ background: 'transparent', border: 'none', color: '#2563eb', fontSize: 12, cursor: 'pointer' }}>
-            查看详细报表 <ArrowRightOutlined />
-          </button>
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
-          <Sub label="使用率"     value="38.4%" target="≤ 40%" ok />
-          <Sub label="DDDs/100"   value="42.6"  target="≤ 50"  ok />
-          <Sub label="送检率"     value="91%"   target="≥ 80%" ok />
-          <Sub label="特殊级占比" value="6.2%"  target="≤ 8%"  ok />
-          <Sub label="联用比例"   value="11%"   target="≤ 10%" warn />
-        </div>
-      </Surface>
+          <div style={{ fontSize: 10, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 6 }}>
+            近 7 日强度趋势
+          </div>
+          <Sparkline values={a.trend7d} height={56} showAxis />
+        </CockpitCard>
 
-      {/* 药师产能 */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 12, marginBottom: 16 }}>
-        <Surface>
-          <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 10 }}>
-            药师产能 · 本周
+        <CockpitCard title="AI 智能体表现 · 本月" hint="按调用量排序">
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 18, marginBottom: 16 }}>
+            <SmallStat label="本月调用量" value={ag.monthCalls.toLocaleString()} unit="次" />
+            <SmallStat label="总采纳率"   value={`${(ag.overallAcceptRate * 100).toFixed(1)}%`} tone="ok" />
           </div>
-          {[
-            { name: '张药师', dept: '心内', done: 142, accept: 0.91, sla: '38m' },
-            { name: '王药师', dept: '心内', done: 98,  accept: 0.85, sla: '52m' },
-            { name: '李药师', dept: 'ICU',  done: 67,  accept: 0.94, sla: '21m' },
-            { name: '陈药师', dept: '消化', done: 124, accept: 0.88, sla: '45m' },
-            { name: '林药师', dept: '门诊', done: 38,  accept: 0.92, sla: '—' },
-          ].map((p) => (
-            <div key={p.name} style={{
-              display: 'grid', gridTemplateColumns: '70px 60px 1fr 60px 50px',
-              gap: 10, alignItems: 'center', padding: '8px 0',
-              borderBottom: '1px solid rgba(9,9,11,0.04)', fontSize: 13,
-            }}>
-              <div style={{ fontWeight: 500 }}>{p.name}</div>
-              <div style={{ fontSize: 11, color: '#71717a' }}>{p.dept}</div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                <div style={{ flex: 1, height: 4, background: '#f4f4f5', borderRadius: 2, overflow: 'hidden' }}>
-                  <div style={{ width: `${(p.done / 150) * 100}%`, height: '100%', background: '#2563eb' }} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {ag.top5.map((t) => (
+              <BarRow
+                key={t.name}
+                label={t.name}
+                value={t.calls}
+                max={ag.top5[0].calls}
+                rightText={`${(t.acceptRate * 100).toFixed(0)}%`}
+                rightTone={t.acceptRate > 0.9 ? 'ok' : 'neutral'}
+              />
+            ))}
+          </div>
+        </CockpitCard>
+      </div>
+
+      {/* Row 3 · 药师排行 + 质量警报 */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr', gap: 12 }}>
+        <CockpitCard title="药师工作量排行 · 本月" hint={`${data.pharmacists.length} 位药师`}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {data.pharmacists.map((p) => (
+              <div key={p.name} style={{
+                display: 'grid', gridTemplateColumns: '64px 48px 1fr 56px',
+                alignItems: 'center', gap: 12,
+              }}>
+                <div style={{ fontSize: 13, color: '#e2e8f0', fontWeight: 500 }}>{p.name}</div>
+                <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.06em' }}>{p.dept}</div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ flex: 1, height: 6, background: 'rgba(96,165,250,0.15)', borderRadius: 3, overflow: 'hidden' }}>
+                    <div style={{
+                      width: `${(p.monthWorkload / maxPharm) * 100}%`, height: '100%',
+                      background: `linear-gradient(90deg, ${blue.line} 0%, #93c5fd 100%)`,
+                    }} />
+                  </div>
+                  <span style={{ fontFamily: mono, fontSize: 12, color: blue.line, minWidth: 40, textAlign: 'right' }}>
+                    {p.monthWorkload}
+                  </span>
                 </div>
-                <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#3f3f46', minWidth: 30, textAlign: 'right' }}>{p.done}</span>
+                <span style={{
+                  fontFamily: mono, fontSize: 11, textAlign: 'right',
+                  color: p.acceptRate > 0.9 ? '#34d399' : '#fbbf24',
+                }}>
+                  {(p.acceptRate * 100).toFixed(0)}%
+                </span>
               </div>
-              <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: p.accept > 0.9 ? '#16a34a' : '#d97706', textAlign: 'right' }}>
-                {Math.round(p.accept * 100)}%
-              </div>
-              <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a', textAlign: 'right' }}>{p.sla}</div>
-            </div>
-          ))}
-        </Surface>
-
-        <Surface>
-          <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 10 }}>
-            重点风险事件 · 近 7 天
+            ))}
           </div>
-          {[
-            { tone: 'danger',  label: 'ADR 重度+', count: 2, sub: '需 24h 上报' },
-            { tone: 'warning', label: '危急值响应超时', count: 1, sub: '已生成整改' },
-            { tone: 'warning', label: '高警示药差错', count: 0, sub: '本周无' },
-            { tone: 'info',    label: '特殊级抗菌药超 7d', count: 3, sub: '点评中' },
-          ].map((r) => (
-            <div key={r.label} style={{
-              display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-              padding: '10px 0', borderBottom: '1px solid rgba(9,9,11,0.04)',
-            }}>
-              <div>
-                <StatusPill tone={r.tone as any} dot>{r.label}</StatusPill>
-                <div style={{ fontSize: 11, color: '#a1a1aa', marginTop: 3, marginLeft: 2 }}>{r.sub}</div>
-              </div>
-              <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 20, fontWeight: 600, color: r.count > 0 ? '#09090b' : '#a1a1aa' }}>
-                {r.count}
-              </span>
+        </CockpitCard>
+
+        <CockpitCard title="质量警报 · 本月">
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <AlertRow tone="warn"   label="不合理处方"      value={data.quality.irrationalRx}        unit="张" />
+            <AlertRow tone="info"   label="ADR 上报"        value={data.quality.adrReports}          unit="例" />
+            <AlertRow tone="ok"     label="危急值响应均时"   value={data.quality.criticalValueAvgMin} unit="分钟" />
+            <AlertRow tone="ok"     label="干预接受率"      value={`${(data.intervention.acceptRate * 100).toFixed(1)}%`} />
+            <AlertRow tone="danger" label="拦截高危"        value={data.intervention.highRiskBlocked} unit="次" />
+          </div>
+          <div style={{ marginTop: 18, paddingTop: 12, borderTop: '1px solid rgba(96,165,250,0.15)' }}>
+            <div style={{ fontSize: 10, color: '#94a3b8', textTransform: 'uppercase', letterSpacing: '0.08em', marginBottom: 8 }}>
+              智能体覆盖率
             </div>
-          ))}
-        </Surface>
+            <Donut value={ag.overallAcceptRate} label="采纳" />
+          </div>
+        </CockpitCard>
       </div>
+    </CockpitFrame>
+  );
+}
 
-      {/* 待你审批 */}
-      <Surface>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
-          <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>
-            待你审批
-          </div>
-          <button onClick={() => navigate('/reports')} style={{ background: 'transparent', border: 'none', color: '#2563eb', fontSize: 12, cursor: 'pointer' }}>
-            全部 <ArrowRightOutlined />
-          </button>
-        </div>
-        {[
-          { type: '月度抗菌药点评', dept: '心内 / 张药师', sub: '5 月度合理性评价', sla: '5-25 前' },
-          { type: '智能体上线申请', dept: '李药师 v1.2', sub: 'ICU TDM 解读 v1.2 灰度→ 全量', sla: '本周' },
-          { type: 'Prompt 模板变更', dept: '王药师', sub: '抗菌药审查 v4.1 → v4.2', sla: '本周' },
-        ].map((r, i) => (
-          <div key={i} style={{
-            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-            padding: '12px 0', borderBottom: '1px solid rgba(9,9,11,0.04)',
-          }}>
-            <div>
-              <div style={{ fontSize: 13, fontWeight: 500 }}>{r.type}</div>
-              <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>{r.dept} · {r.sub}</div>
-            </div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-              <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#d97706' }}>{r.sla}</span>
-              <ArrowRightOutlined style={{ color: '#a1a1aa', fontSize: 11 }} />
-            </div>
-          </div>
-        ))}
-      </Surface>
+// 默认导出供路由 import
+export default DirectorDashboard;
+
+function AlertRow({ tone, label, value, unit }: {
+  tone: 'ok' | 'warn' | 'danger' | 'info';
+  label: string;
+  value: number | string;
+  unit?: string;
+}) {
+  const color =
+    tone === 'ok'     ? '#34d399' :
+    tone === 'warn'   ? '#fbbf24' :
+    tone === 'danger' ? '#f87171' :
+                        '#60a5fa';
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'baseline', justifyContent: 'space-between',
+      paddingBottom: 10, borderBottom: '1px dashed rgba(96,165,250,0.12)',
+    }}>
+      <div>
+        <div style={{ fontSize: 11, color: '#94a3b8', letterSpacing: '0.06em', textTransform: 'uppercase' }}>{label}</div>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 6 }}>
+        <span style={{ fontFamily: mono, fontSize: 28, fontWeight: 600, color }}>{value}</span>
+        {unit && <span style={{ fontSize: 11, color: '#94a3b8' }}>{unit}</span>}
+      </div>
     </div>
   );
 }
 
-function KPI({ label, value, trend, trendUp, accent }: { label: string; value: string; trend: string; trendUp?: boolean; accent?: 'success' }) {
-  const color = accent === 'success' ? '#16a34a' : '#09090b';
-  return (
-    <Surface padding={16}>
-      <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 6 }}>
-        {label}
-      </div>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-        <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 26, fontWeight: 600, letterSpacing: '-0.02em', color }}>
-          {value}
-        </span>
-        <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: trendUp ? '#16a34a' : '#dc2626' }}>
-          {trendUp ? <RiseOutlined /> : <FallOutlined />} {trend}
-        </span>
-      </div>
-    </Surface>
-  );
-}
-
-function Sub({ label, value, target, ok, warn }: { label: string; value: string; target: string; ok?: boolean; warn?: boolean }) {
-  const color = warn ? '#d97706' : ok ? '#16a34a' : '#09090b';
-  return (
-    <div>
-      <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.06em', textTransform: 'uppercase', color: '#a1a1aa', marginBottom: 4 }}>{label}</div>
-      <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 20, fontWeight: 600, color, letterSpacing: '-0.01em' }}>{value}</div>
-      <div style={{ fontSize: 10, color: '#a1a1aa', marginTop: 2 }}>目标 {target}</div>
-    </div>
-  );
-}

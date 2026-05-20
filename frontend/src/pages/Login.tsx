@@ -1,190 +1,241 @@
 import { Form, Input, Button, Checkbox, message } from 'antd';
-import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+
+const RX_WATERMARK = [
+  'J01CR02  amoxicillin/clavulanic acid  1.2g q8h  iv',
+  'J01DD04  ceftriaxone  2g qd  iv',
+  'J01XA01  vancomycin  1g q12h  iv  TDM',
+  'C09AA05  ramipril  5mg qd  po',
+  'C07AB07  bisoprolol  2.5mg qd  po',
+  'B01AC06  aspirin  100mg qd  po',
+  'A10BA02  metformin  0.5g tid  po',
+  'N02BE01  paracetamol  0.5g prn  po',
+  'J01MA02  ciprofloxacin  0.4g q12h  iv',
+  'C10AA05  atorvastatin  20mg qn  po',
+];
 
 export default function Login() {
   const navigate = useNavigate();
-  const [isNarrow, setIsNarrow] = useState<boolean>(
-    typeof window !== 'undefined' ? window.innerWidth < 900 : false,
-  );
-
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    const onResize = () => setIsNarrow(window.innerWidth < 900);
-    window.addEventListener('resize', onResize);
-    return () => window.removeEventListener('resize', onResize);
-  }, []);
 
   return (
     <div style={{
       minHeight: '100vh',
-      display: 'grid',
-      gridTemplateColumns: isNarrow ? '1fr' : '1fr 1fr',
       background: '#fafaf9',
+      position: 'relative',
+      display: 'flex',
+      flexDirection: 'column',
+      alignItems: 'center',
+      justifyContent: 'flex-start',
+      padding: '64px 24px 24px',
+      overflow: 'hidden',
+      fontFeatureSettings: '"tnum"',
     }}>
-      {/* 左侧 - 品牌区 (深色) */}
+      {/* 背景处方水印 - 极淡，几乎看不到 */}
+      <div
+        aria-hidden
+        style={{
+          position: 'absolute',
+          inset: 0,
+          pointerEvents: 'none',
+          fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace",
+          fontSize: 11,
+          lineHeight: 2.4,
+          color: '#0f172a',
+          opacity: 0.025,
+          padding: '120px 0 0 6%',
+          whiteSpace: 'pre',
+          userSelect: 'none',
+        }}
+      >
+        {Array.from({ length: 3 }, () => RX_WATERMARK.join('\n')).join('\n')}
+      </div>
+
+      {/* 顶部 logo + 标题 */}
       <div style={{
-        display: isNarrow ? 'none' : 'flex',
-        background: '#0f172a',
-        color: '#f8fafc',
-        padding: '48px 56px',
-        flexDirection: 'column',
-        justifyContent: 'space-between',
         position: 'relative',
-        overflow: 'hidden',
+        display: 'flex',
+        alignItems: 'center',
+        gap: 12,
+        marginBottom: 40,
       }}>
-        {/* 几何装饰 */}
         <div style={{
-          position: 'absolute', top: -100, right: -100, width: 400, height: 400,
-          borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(37, 99, 235, 0.15) 0%, transparent 70%)',
-          pointerEvents: 'none',
-        }} />
+          width: 28, height: 28,
+          background: '#0f172a',
+          color: '#fafaf9',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+          fontSize: 12,
+          fontWeight: 700,
+        }}>
+          CW
+        </div>
         <div style={{
-          position: 'absolute', bottom: -80, left: -80, width: 280, height: 280,
-          background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.08), transparent)',
-          transform: 'rotate(35deg)',
-          pointerEvents: 'none',
-        }} />
-
-        {/* 顶部 logo */}
-        <div style={{ position: 'relative' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-            <div style={{
-              width: 32, height: 32, borderRadius: 6,
-              background: 'linear-gradient(135deg, #3b82f6, #2563eb)',
-              display: 'flex', alignItems: 'center', justifyContent: 'center',
-              fontFamily: "'JetBrains Mono', monospace",
-              fontSize: 16, fontWeight: 600,
-            }}>cw</div>
-            <span style={{ fontSize: 12, color: '#94a3b8', letterSpacing: '0.1em', textTransform: 'uppercase' }}>chocwell</span>
-          </div>
-        </div>
-
-        {/* 中部 - slogan */}
-        <div style={{ position: 'relative' }}>
-          <div style={{
-            fontSize: 11, fontWeight: 600, letterSpacing: '0.2em',
-            textTransform: 'uppercase', color: '#93c5fd', marginBottom: 20,
-          }}>药学智能体平台</div>
-          <h1 style={{
-            margin: 0, fontSize: 44, fontWeight: 600, letterSpacing: '-0.025em',
-            lineHeight: 1.1, color: '#f8fafc',
-          }}>
-            院内 AI 系统<br/>
-            <span style={{ color: '#93c5fd' }}>精准 · 安全 · 高效</span>
-          </h1>
-          <p style={{
-            margin: '24px 0 0', fontSize: 15, lineHeight: 1.7, color: '#cbd5e1',
-            maxWidth: 440,
-          }}>
-            37 个药学智能体覆盖入院、院中、出院、院外全流程。<br/>
-            从医嘱审核、用药监护，到出院教育、慢病随访。
-          </p>
-        </div>
-
-        {/* 底部 - 元信息 */}
-        <div style={{ position: 'relative', display: 'flex', gap: 32 }}>
-          <div>
-            <div style={{ fontSize: 11, color: '#64748b', letterSpacing: '0.08em', textTransform: 'uppercase' }}>合规</div>
-            <div style={{ marginTop: 4, fontSize: 13, color: '#cbd5e1', fontWeight: 500 }}>等保三级</div>
-          </div>
-          <div>
-            <div style={{ fontSize: 11, color: '#64748b', letterSpacing: '0.08em', textTransform: 'uppercase' }}>部署</div>
-            <div style={{ marginTop: 4, fontSize: 13, color: '#cbd5e1', fontWeight: 500 }}>纯私有化</div>
-          </div>
-          <div>
-            <div style={{ fontSize: 11, color: '#64748b', letterSpacing: '0.08em', textTransform: 'uppercase' }}>支持</div>
-            <div style={{ marginTop: 4, fontSize: 13, color: '#cbd5e1', fontWeight: 500 }}>信创适配</div>
-          </div>
+          fontSize: 14,
+          color: '#1f2937',
+          fontWeight: 500,
+        }}>
+          协和医院 <span style={{ color: '#cbd5e1', margin: '0 6px' }}>·</span> 院内 AI 系统
         </div>
       </div>
 
-      {/* 右侧 - 表单 */}
+      {/* 表单卡片 */}
       <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 56,
+        position: 'relative',
+        width: '100%',
+        maxWidth: 380,
+        background: '#ffffff',
+        border: '1px solid #e5e7eb',
+        borderRadius: 8,
+        padding: '36px 32px 28px',
       }}>
-        <div style={{ width: '100%', maxWidth: 380 }}>
-          <div style={{ marginBottom: 36 }}>
+        <div style={{ marginBottom: 24 }}>
+          <h2 style={{
+            margin: 0,
+            fontSize: 18,
+            fontWeight: 600,
+            color: '#111827',
+          }}>登录工作台</h2>
+          <p style={{
+            margin: '6px 0 0',
+            fontSize: 12,
+            color: '#6b7280',
+            lineHeight: 1.6,
+          }}>
+            使用工号或手机号登录，未注册请联系信息科
+          </p>
+        </div>
+
+        <Form
+          layout="vertical"
+          initialValues={{ username: 'admin', password: 'admin123', captcha: 'AB12' }}
+          onFinish={() => {
+            message.success('登录成功');
+            navigate('/dashboard');
+          }}
+        >
+          <Form.Item label={<Label>工号 / 手机号</Label>} name="username" rules={[{ required: true }]}>
+            <Input size="large" placeholder="请输入工号或手机号" autoComplete="username" />
+          </Form.Item>
+          <Form.Item label={<Label>密码</Label>} name="password" rules={[{ required: true }]}>
+            <Input.Password size="large" placeholder="请输入密码" autoComplete="current-password" />
+          </Form.Item>
+          <Form.Item label={<Label>验证码</Label>} name="captcha" rules={[{ required: true }]}>
+            <Input
+              size="large"
+              placeholder="请输入验证码"
+              suffix={
+                <span style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  width: 72,
+                  height: 26,
+                  borderRadius: 3,
+                  background: '#f3f4f6',
+                  border: '1px solid #e5e7eb',
+                  color: '#4b5563',
+                  fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+                  fontSize: 13,
+                  fontWeight: 500,
+                  letterSpacing: '0.12em',
+                  fontStyle: 'italic',
+                }}>AB12</span>
+              }
+            />
+          </Form.Item>
+
+          <Form.Item style={{ marginBottom: 16 }}>
             <div style={{
-              fontSize: 11, fontWeight: 600, letterSpacing: '0.1em',
-              textTransform: 'uppercase', color: '#2563eb', marginBottom: 8,
-            }}>welcome back</div>
-            <h2 style={{
-              margin: 0, fontSize: 28, fontWeight: 600, letterSpacing: '-0.02em',
-              color: '#0f172a',
-            }}>登录工作台</h2>
-            <p style={{ margin: '8px 0 0', fontSize: 13, color: '#64748b' }}>
-              使用工号或手机号登录，未注册请联系信息科
-            </p>
-          </div>
-
-          <Form
-            layout="vertical"
-            initialValues={{ username: 'admin', password: 'admin123', captcha: 'AB12' }}
-            onFinish={() => {
-              message.success('登录成功');
-              navigate('/dashboard');
-            }}
-          >
-            <Form.Item label={<Label>工号 / 手机号</Label>} name="username" rules={[{ required: true }]}>
-              <Input size="large" placeholder="请输入工号或手机号" autoComplete="username" />
-            </Form.Item>
-            <Form.Item label={<Label>密码</Label>} name="password" rules={[{ required: true }]}>
-              <Input.Password size="large" placeholder="请输入密码" autoComplete="current-password" />
-            </Form.Item>
-            <Form.Item label={<Label>验证码</Label>} name="captcha" rules={[{ required: true }]}>
-              <Input
-                size="large" placeholder="请输入验证码"
-                suffix={
-                  <span style={{
-                    display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-                    width: 80, height: 28, borderRadius: 4,
-                    background: '#0f172a', color: '#93c5fd',
-                    fontFamily: "'JetBrains Mono', monospace", fontWeight: 600, letterSpacing: '0.2em',
-                  }}>AB12</span>
-                }
-              />
-            </Form.Item>
-
-            <Form.Item>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <Checkbox style={{ fontSize: 13 }}>记住我</Checkbox>
-                <a style={{ fontSize: 13, color: '#2563eb' }}>忘记密码？</a>
-              </div>
-            </Form.Item>
-
-            <Button type="primary" htmlType="submit" size="large" block style={{ height: 44, fontWeight: 500 }}>
-              登 录
-            </Button>
-
-            <div style={{
-              margin: '24px 0', display: 'flex', alignItems: 'center', gap: 12,
-              fontSize: 11, color: '#94a3b8', letterSpacing: '0.05em',
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
             }}>
-              <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
-              <span style={{ textTransform: 'uppercase' }}>其他方式</span>
-              <div style={{ flex: 1, height: 1, background: '#e2e8f0' }} />
+              <Checkbox style={{ fontSize: 12, color: '#4b5563' }}>记住我</Checkbox>
+              <a style={{ fontSize: 12, color: '#6b7280' }}>忘记密码？</a>
             </div>
+          </Form.Item>
 
-            <Button size="large" block style={{ height: 44, fontWeight: 500 }}>
-              使用 院内 SSO（AD/LDAP）登录
-            </Button>
-          </Form>
+          <Button
+            type="primary"
+            htmlType="submit"
+            size="large"
+            block
+            style={{ height: 42, fontWeight: 500 }}
+          >
+            登 录
+          </Button>
 
           <div style={{
-            marginTop: 48, paddingTop: 20, borderTop: '1px solid #e2e8f0',
-            display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#94a3b8',
+            marginTop: 16,
+            textAlign: 'center',
           }}>
-            <span>© 2026 chocwell · 苏ICP备XXXXX</span>
-            <span>版本 v0.1.0 · 协和医院</span>
+            <a style={{
+              fontSize: 12,
+              color: '#6b7280',
+              textDecoration: 'underline',
+              textUnderlineOffset: 2,
+              textDecorationColor: '#d1d5db',
+            }}>使用 院内 SSO（AD/LDAP）登录</a>
           </div>
-        </div>
+        </Form>
+      </div>
+
+      {/* 卡片下方说明 */}
+      <div style={{
+        position: 'relative',
+        marginTop: 16,
+        width: '100%',
+        maxWidth: 380,
+        fontSize: 11,
+        color: '#9ca3af',
+        textAlign: 'center',
+        lineHeight: 1.8,
+      }}>
+        技术支持 · chocwell · v0.1.0 · 苏ICP备 2026 0001 号
+      </div>
+
+      {/* 左下角 mock 院内身份 - 暗示已绑定 */}
+      <div style={{
+        position: 'fixed',
+        left: 20,
+        bottom: 16,
+        fontSize: 11,
+        color: '#9ca3af',
+        fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+        lineHeight: 1.7,
+        pointerEvents: 'none',
+      }}>
+        <div>terminal-id  ICU-CARD-08</div>
+        <div>bound-staff  心内 ICU · 张药师（主管药师）</div>
+      </div>
+
+      {/* 右下角版本 / 院区 */}
+      <div style={{
+        position: 'fixed',
+        right: 20,
+        bottom: 16,
+        fontSize: 11,
+        color: '#9ca3af',
+        fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+        textAlign: 'right',
+        lineHeight: 1.7,
+        pointerEvents: 'none',
+      }}>
+        <div>build  2026.05.20</div>
+        <div>region  协和医院 · 东院区</div>
       </div>
     </div>
   );
 }
 
 function Label({ children }: { children: any }) {
-  return <span style={{ fontSize: 12, fontWeight: 500, color: '#475569', letterSpacing: '0.005em' }}>{children}</span>;
+  return (
+    <span style={{
+      fontSize: 12,
+      fontWeight: 500,
+      color: '#374151',
+    }}>{children}</span>
+  );
 }

@@ -32,14 +32,6 @@ export default function DictionaryList() {
 
   const filteredByDict = useMemo(() => dictionaryEntriesFull.filter((e) => e.dictCode === activeTab), [activeTab]);
 
-  const stats = useMemo(() => {
-    const auto = filteredByDict.filter((e) => e.matchStatus === 'auto').length;
-    const human = filteredByDict.filter((e) => e.matchStatus === 'human_confirmed').length;
-    const pending = filteredByDict.filter((e) => e.matchStatus === 'unmatched').length;
-    const rejected = filteredByDict.filter((e) => e.matchStatus === 'rejected').length;
-    return { auto, human, pending, rejected, total: filteredByDict.length };
-  }, [filteredByDict]);
-
   const filtered = useMemo(() => filteredByDict.filter((e) => {
     if (statusFilter !== 'all' && e.matchStatus !== statusFilter) return false;
     if (search && !(`${e.sourceCode}${e.sourceLabel}${e.standardCode ?? ''}${e.standardLabel ?? ''}`.toLowerCase().includes(search.toLowerCase()))) return false;
@@ -63,14 +55,6 @@ export default function DictionaryList() {
           <Button type="primary" icon={<ThunderboltOutlined />}
             onClick={() => message.success('已触发 LLM 自动匹配（mock）')}>批量自动匹配</Button>
         </Space>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
-        <Kpi label="条目总数" value={stats.total} accent="#0f172a" />
-        <Kpi label="自动匹配" value={stats.auto} accent="#16a34a" sub="LLM 高置信度自动确认" />
-        <Kpi label="人工确认" value={stats.human} accent="#2563eb" sub="药师/医生人工校验" />
-        <Kpi label="待人工" value={stats.pending} accent="#d97706" sub="需要人工介入" />
-        <Kpi label="已拒绝" value={stats.rejected} accent="#dc2626" />
       </div>
 
       <Surface padding={0}>
@@ -276,18 +260,6 @@ function DictDrawer({ open, entry, onClose }: { open: boolean; entry: Dictionary
         </div>
       </Surface>
     </Drawer>
-  );
-}
-
-function Kpi({ label, value, accent, sub }: { label: string; value: number | string; accent: string; sub?: string }) {
-  return (
-    <Surface padding={14}>
-      <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 8 }}>{label}</div>
-      <div style={{ fontFamily: MONO, fontSize: 24, fontWeight: 600, color: accent, lineHeight: 1, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums' }}>
-        {typeof value === 'number' ? value.toLocaleString('zh-CN') : value}
-      </div>
-      {sub && <div style={{ marginTop: 6, fontSize: 11, color: '#94a3b8' }}>{sub}</div>}
-    </Surface>
   );
 }
 

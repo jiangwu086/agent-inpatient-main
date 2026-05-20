@@ -4,7 +4,7 @@ import { ArrowLeftOutlined, ExportOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { agents } from '@/mock';
-import { Surface, PageTitle, StatusPill, Metric } from '@/components/ui';
+import { Surface, PageTitle, StatusPill } from '@/components/ui';
 
 const executions = [
   { id: 'exec-9912', patient: '王某某 02-15', trigger: 'event',  status: 'completed', risk: 'high',   duration: 2.8, tokens: 770, accepted: true,  occurredAt: '2026-05-19T09:32:00Z' },
@@ -21,8 +21,6 @@ export default function AgentExecutionHistory() {
   const navigate = useNavigate();
   const agent = agents.find((a) => String(a.id) === id) ?? agents[0];
 
-  const acceptanceRate = executions.filter((e) => e.status === 'completed' && e.accepted).length / executions.filter((e) => e.status === 'completed').length;
-
   return (
     <div>
       <div style={{ marginBottom: 16 }}>
@@ -35,13 +33,6 @@ export default function AgentExecutionHistory() {
         description={`v${agent.currentVersion} · 共 ${executions.length} 次记录 · 近 7 天数据`}
         action={<Button icon={<ExportOutlined />}>导出</Button>}
       />
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 16, marginBottom: 20 }}>
-        <Surface><Metric label="执行次数" value={executions.length} /></Surface>
-        <Surface><Metric label="采纳率" value={`${Math.round(acceptanceRate * 100)}%`} accent="success" /></Surface>
-        <Surface><Metric label="平均耗时" value={`${(executions.reduce((s, e) => s + e.duration, 0) / executions.length).toFixed(1)}s`} /></Surface>
-        <Surface><Metric label="失败率" value={`${Math.round(executions.filter((e) => e.status === 'failed').length / executions.length * 100)}%`} accent="danger" /></Surface>
-      </div>
 
       <Surface padding={0}>
         <div style={{ padding: '14px 20px', borderBottom: '1px solid #e2e8f0' }}>

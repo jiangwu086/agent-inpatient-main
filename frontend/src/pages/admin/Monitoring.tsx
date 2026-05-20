@@ -105,24 +105,6 @@ export default function Monitoring() {
         </Space>
       </div>
 
-      {/* KPI 4 大卡 */}
-      <div style={{
-        flexShrink: 0, padding: '12px 16px 0',
-        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12,
-        background: '#f8fafc',
-      }}>
-        <KpiCard label="系统整体状态" value={kpiLabel} accent={kpiTone} icon={<ThunderboltOutlined />}
-          sub={`${data.system.cpu.current.toFixed(0)}% CPU · ${data.system.memory.current.toFixed(0)}% MEM`} />
-        <KpiCard label="活跃告警" value={`${kpi.activeAlerts}`}
-          accent={kpi.activeAlerts === 0 ? 'success' : kpi.activeAlerts < 3 ? 'warning' : 'danger'}
-          icon={<AlertOutlined />}
-          sub={`${data.alerts.filter((a) => a.level === 'critical' && a.status === 'active').length} 严重 · ${data.alerts.filter((a) => a.status === 'acked').length} 已确认`} />
-        <KpiCard label="在线用户" value={`${kpi.onlineUsers}`} accent="info"
-          icon={<DesktopOutlined />} sub="授权 412 / 800" />
-        <KpiCard label="Agent QPS" value={kpi.agentQps.toFixed(1)} accent="info"
-          icon={<RobotOutlined />} sub={`AI Engine ${data.aiEngine.qps.current.toFixed(1)} r/s`} />
-      </div>
-
       {/* Body: 滚动 + ToC */}
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden', background: '#f8fafc' }}>
         <div style={{ flex: 1, minWidth: 0, position: 'relative', overflow: 'hidden' }}>
@@ -142,30 +124,6 @@ export default function Monitoring() {
         </div>
       </div>
     </div>
-  );
-}
-
-// ─── KPI Card ─────────────────────────────────────────
-function KpiCard({ label, value, accent, sub, icon }: {
-  label: string; value: string; accent: 'success' | 'warning' | 'danger' | 'info';
-  sub?: string; icon?: React.ReactNode;
-}) {
-  const color = ({ success: '#16a34a', warning: '#d97706', danger: '#dc2626', info: '#2563eb' } as const)[accent];
-  return (
-    <Surface padding={14}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 8 }}>
-        <div style={{
-          fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
-          textTransform: 'uppercase', color: '#71717a',
-        }}>{label}</div>
-        <div style={{ color, fontSize: 14 }}>{icon}</div>
-      </div>
-      <div style={{
-        fontFamily: MONO, fontSize: 24, fontWeight: 600, color,
-        lineHeight: 1, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums',
-      }}>{value}</div>
-      {sub && <div style={{ marginTop: 6, fontSize: 11, color: '#71717a' }}>{sub}</div>}
-    </Surface>
   );
 }
 

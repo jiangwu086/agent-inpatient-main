@@ -7,7 +7,7 @@ import {
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { connectorsFull } from '@/mock';
-import { StatusPill, Surface, Metric, ViewToggle } from '@/components/ui';
+import { StatusPill, Surface, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
 import type { ConnectorItem } from '@/types';
 
@@ -80,14 +80,6 @@ export default function ConnectorList() {
           <Button type="primary" icon={<PlusOutlined />}
             onClick={() => navigate('/admin/connectors/new')}>新建 Connector</Button>
         </Space>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
-        <Surface padding={14}><Metric label="数据源总数" value={stats.total} /></Surface>
-        <Surface padding={14}><Metric label="运行中" value={stats.active} accent="success" /></Surface>
-        <Surface padding={14}><Metric label="已暂停" value={stats.paused} accent="warning" /></Surface>
-        <Surface padding={14}><Metric label="异常" value={stats.error} accent="danger" /></Surface>
-        <Surface padding={14}><Metric label="今日事件量" value={stats.todayEvents.toLocaleString('zh-CN')} accent="info" sublabel="条" /></Surface>
       </div>
 
       {view === 'list' && (

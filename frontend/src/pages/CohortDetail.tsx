@@ -336,11 +336,11 @@ function HistoryTab({ cohort, runs }: { cohort: any; runs: any[] }) {
 function SubTab({ cohort, subscribed, onToggleSub, navigate }: { cohort: any; subscribed: boolean; onToggleSub: () => void; navigate: any }) {
   void navigate;
   return (
-    <div style={{ padding: 16, overflowY: 'auto', maxWidth: 800 }}>
+    <div style={{ padding: 16, overflowY: 'auto', display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', alignItems: 'start' }}>
       {/* 订阅 */}
-      <Surface style={{ marginBottom: 12 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-          <div>
+      <Surface>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12 }}>
+          <div style={{ minWidth: 0 }}>
             <div style={{ fontSize: 13, fontWeight: 600 }}>订阅者管理</div>
             <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>
               共 {cohort.subscriberCount ?? 0} 人订阅 · 订阅后该群组的新 AI 预警会进入你的 inbox

@@ -4,7 +4,7 @@ import {
   PlusOutlined, PauseOutlined, ReloadOutlined, SearchOutlined,
   ExclamationCircleOutlined, CheckCircleOutlined,
 } from '@ant-design/icons';
-import { Surface, StatusPill, Metric } from '@/components/ui';
+import { Surface, StatusPill } from '@/components/ui';
 import { importTasks, connectorsFull } from '@/mock';
 import type { ImportTaskItem } from '@/types';
 
@@ -72,14 +72,6 @@ export default function DataImport() {
         <Space size={8}>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>新建回灌任务</Button>
         </Space>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
-        <Surface padding={14}><Metric label="总任务" value={stats.total} /></Surface>
-        <Surface padding={14}><Metric label="进行中" value={stats.running} accent="info" /></Surface>
-        <Surface padding={14}><Metric label="累计回灌" value={`${(stats.done / 1e6).toFixed(2)}M`} accent="success" sublabel="条" /></Surface>
-        <Surface padding={14}><Metric label="失败记录" value={stats.failed.toLocaleString('zh-CN')} accent={stats.failed > 1000 ? 'warning' : 'success'} /></Surface>
-        <Surface padding={14}><Metric label="平均速率" value="289" accent="info" sublabel="rows/s · 进行中任务" /></Surface>
       </div>
 
       <Surface padding={0}>

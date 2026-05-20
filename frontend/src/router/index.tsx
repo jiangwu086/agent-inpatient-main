@@ -4,6 +4,9 @@ import { PlaceholderPage } from '@/components/Placeholder';
 
 import Login from '@/pages/Login';
 import Dashboard from '@/pages/Dashboard';
+import DirectorCockpit from '@/pages/DirectorDashboard';
+import HospitalCockpit from '@/pages/cockpit/HospitalCockpit';
+import OperationsCockpit from '@/pages/cockpit/OperationsCockpit';
 import PatientList from '@/pages/PatientList';
 import PatientDetail from '@/pages/PatientDetail';
 import PrescriptionList from '@/pages/PrescriptionList';
@@ -68,6 +71,11 @@ const router = createBrowserRouter([
 
       // 4 大核心 Entity
       { path: '/dashboard',     element: <Dashboard /> },
+
+      // 领导驾驶舱
+      { path: '/cockpit/director',   element: <DirectorCockpit /> },
+      { path: '/cockpit/hospital',   element: <HospitalCockpit /> },
+      { path: '/cockpit/operations', element: <OperationsCockpit /> },
 
       // 全局
       { path: '/messages',      element: <Messages /> },

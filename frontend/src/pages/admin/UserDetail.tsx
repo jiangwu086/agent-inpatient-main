@@ -4,7 +4,7 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Space, Tabs, Avatar, Table, Popconfirm, message } from 'antd';
 import {
   ArrowLeftOutlined, EditOutlined, ReloadOutlined, StopOutlined,
-  LockOutlined, UnlockOutlined,
+  LockOutlined, UnlockOutlined, MobileOutlined, LaptopOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { adminUsers, adminRoles, adminPermissions, adminDepartments } from '@/mock';
@@ -516,7 +516,7 @@ function SessionRow({ s }: { s: { id: string; ip: string; location?: string; use
           display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14,
           flexShrink: 0,
         }}>
-          {s.device.startsWith('iPhone') ? '📱' : '💻'}
+          {s.device.startsWith('iPhone') ? <MobileOutlined /> : <LaptopOutlined />}
         </div>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>

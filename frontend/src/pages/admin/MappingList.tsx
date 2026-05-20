@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Table, Space, Button, Input } from 'antd';
 import { PlusOutlined, EditOutlined, SearchOutlined, FileSearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { mappingRules, connectorsFull } from '@/mock';
-import { StatusPill, Surface, Metric } from '@/components/ui';
+import { StatusPill, Surface } from '@/components/ui';
 import type { MappingRuleItem } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -75,14 +75,6 @@ export default function MappingList() {
         <Space size={8}>
           <Button type="primary" icon={<PlusOutlined />} onClick={() => navigate('/admin/mappings/new')}>新建 Mapping</Button>
         </Space>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
-        <Surface padding={14}><Metric label="总 Mapping" value={stats.total} /></Surface>
-        <Surface padding={14}><Metric label="已发布" value={stats.active} accent="success" /></Surface>
-        <Surface padding={14}><Metric label="草稿" value={stats.draft} accent="warning" /></Surface>
-        <Surface padding={14}><Metric label="平均命中率" value={`${(stats.avgCov * 100).toFixed(0)}%`} accent="info" /></Surface>
-        <Surface padding={14}><Metric label="LLM 抽取字段" value={stats.llmFields} accent="info" sublabel="跨所有 Mapping" /></Surface>
       </div>
 
       {grouped.map((g) => (

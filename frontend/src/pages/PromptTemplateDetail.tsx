@@ -179,6 +179,7 @@ export default function PromptTemplateDetail() {
       <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', background: '#f8fafc' }}>
         <Tabs
           defaultActiveKey="current"
+          className="scrollable-tabs"
           tabBarStyle={{ margin: 0, padding: '0 20px', background: '#ffffff', borderBottom: '1px solid rgba(15,23,42,0.04)' }}
           items={[
             { key: 'current', label: '当前版本 Prompt',

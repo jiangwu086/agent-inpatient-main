@@ -1292,3 +1292,127 @@ export interface ConnectorSyncRate {
   lagSec: number;
   series: TimeSeriesPoint[];
 }
+
+// ─── 驾驶舱 (Leadership Cockpit) ───────────────────────────
+export interface CockpitDirectorData {
+  hospital: string;
+  department: string;
+  asOf: string;
+  /** 6 大工作量数字卡 · 当日 / 本月 */
+  workload: {
+    todayReview: number;     monthReview: number;
+    todayRound: number;      monthRound: number;
+    todayConsult: number;    monthConsult: number;
+    todayEducation: number;  monthEducation: number;
+  };
+  /** 临床干预 */
+  intervention: {
+    monthCount: number;
+    acceptRate: number;       // 0~1
+    highRiskBlocked: number;
+    savedCostYuan: number;
+  };
+  /** 抗菌药物 */
+  antibiotics: {
+    monthDddTotal: number;
+    intensity: number;          // DDDs/100 床日
+    restrictedRatio: number;    // 限制级 + 特殊级占比 0~1
+    trend7d: number[];          // 近 7 日强度
+  };
+  /** AI 智能体表现 */
+  agents: {
+    monthCalls: number;
+    overallAcceptRate: number;
+    top5: { name: string; calls: number; acceptRate: number }[];
+  };
+  /** 药师排行 */
+  pharmacists: {
+    name: string;
+    dept: string;
+    monthWorkload: number;
+    acceptRate: number;
+  }[];
+  /** 质量警报 */
+  quality: {
+    irrationalRx: number;
+    adrReports: number;
+    criticalValueAvgMin: number;
+  };
+}
+
+export interface CockpitHospitalData {
+  hospital: string;
+  asOf: string;
+  ops: {
+    inHouse: number;
+    todayDischarge: number;
+    todayAdmission: number;
+    bedUseRate: number;       // 0~1
+    avgLosDays: number;
+    criticalCount: number;
+  };
+  drugSafety: {
+    todayCriticalValue: number;
+    todayAdr: number;
+    highAlertUses: number;
+    antibioticsDdd: number;
+  };
+  aiValue: {
+    monthSavedYuan: number;
+    monthSavedHours: number;
+    monthAgentCalls: number;
+    systemSla: number;        // 0~1
+  };
+  /** 6 大科室药学工作量分布 */
+  departments: { name: string; value: number }[];
+  /** 系统健康度 */
+  health: {
+    connectors: { code: string; name: string; status: 'active' | 'paused' | 'error'; rate: number }[];
+    ingestRatePerHour: number;
+    sla7d: number[];          // 0~1 折线
+  };
+  /** 合规 */
+  compliance: {
+    insurance: { label: string; value: string; tone: 'ok' | 'warn' | 'danger' };
+    pricing:   { label: string; value: string; tone: 'ok' | 'warn' | 'danger' };
+    grade3:    { label: string; value: string; tone: 'ok' | 'warn' | 'danger' };
+    rxReview:  { label: string; value: string; tone: 'ok' | 'warn' | 'danger' };
+  };
+}
+
+export interface CockpitOperationsData {
+  hospital: string;
+  asOf: string;
+  /** 30 天调用量趋势 · 多智能体堆叠 */
+  callTrend30d: {
+    /** 30 个日期标签 */
+    dates: string[];
+    /** 智能体 -> 30 个值 */
+    series: { agent: string; values: number[] }[];
+  };
+  /** 智能体本月采纳率 */
+  agentAccept: {
+    name: string;
+    acceptRate: number;
+    calls: number;
+  }[];
+  /** Skill Top10 */
+  skillTop: {
+    name: string;
+    calls: number;
+    errorRate: number;
+  }[];
+  /** Token */
+  token: {
+    monthInput: number;
+    monthOutput: number;
+    dailyAvg: number;
+    trend7d: number[];
+  };
+  /** 模型分布 */
+  modelDist: { model: string; pct: number; calls: number }[];
+  /** Connector 7d sparkline */
+  connectors: { code: string; name: string; ratePerHour: number; series: number[] }[];
+  /** 告警 */
+  alerts: { p0: number; p1: number; p2: number };
+}

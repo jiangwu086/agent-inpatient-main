@@ -297,7 +297,19 @@ export default function Dashboard() {
             display: 'flex', alignItems: 'center', gap: 6,
           }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 600, color: '#09090b' }}>{bucket.label}</div>
+              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+                <div style={{ fontSize: 14, fontWeight: 600, color: '#09090b' }}>{bucket.label}</div>
+                <div style={{
+                  fontSize: 11, color: '#3f3f46', fontWeight: 500,
+                  fontFamily: "'JetBrains Mono'", letterSpacing: '0.01em',
+                }}>
+                  {(() => {
+                    const now = new Date();
+                    const weekday = ['日', '一', '二', '三', '四', '五', '六'][now.getDay()];
+                    return `${now.getFullYear()} 年 ${now.getMonth() + 1} 月 ${now.getDate()} 日 · 周${weekday}`;
+                  })()}
+                </div>
+              </div>
               <div style={{ fontSize: 11, color: '#71717a' }}>{filtered.length} 条 · 按 SLA 排序</div>
             </div>
             <Select mode="multiple" placeholder="风险" allowClear
@@ -415,7 +427,7 @@ export default function Dashboard() {
 
               {/* 单据 Body + 右侧 ToC nav —— absolute 浮动不占栏 */}
               <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#f8fafc' }}>
-                <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 14px', scrollbarGutter: 'stable' }}>
+                <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 104px 10px 14px', scrollbarGutter: 'stable' }}>
                 {/* ─── 病案首页 ─── */}
                 <HisBox id="sec-basic" source="HIS" title="病案首页 / 入院信息">
                   <HisGrid items={[

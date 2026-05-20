@@ -9,7 +9,7 @@ import {
   CaretRightOutlined, CaretDownOutlined,
 } from '@ant-design/icons';
 import { adminDepartments, adminUsers } from '@/mock';
-import { Surface, StatusPill, Metric } from '@/components/ui';
+import { Surface, StatusPill } from '@/components/ui';
 import { HisBox, HisGrid } from '@/components/clinical/his';
 import type { DepartmentItem, DeptKind } from '@/types';
 
@@ -133,13 +133,6 @@ export default function Departments() {
             新建科室
           </Button>
         </Space>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 20 }}>
-        <Surface><Metric label="科室节点" value={adminDepartments.length} sublabel="含医院 / 大科 / 病区 / 小组" /></Surface>
-        <Surface><Metric label="临床科室" value={adminDepartments.filter((d) => d.kind === 'clinical' || d.kind === 'ward').length} accent="success" /></Surface>
-        <Surface><Metric label="层级深度" value={Math.max(...adminDepartments.map((d) => d.level))} accent="info" /></Surface>
-        <Surface><Metric label="HIS 字典对齐" value="100%" accent="success" sublabel="人工 + 自动" /></Surface>
       </div>
 
       <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>

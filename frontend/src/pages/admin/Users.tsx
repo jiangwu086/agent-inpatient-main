@@ -7,7 +7,7 @@ import {
   LockOutlined, ReloadOutlined, StopOutlined,
 } from '@ant-design/icons';
 import { adminUsers, adminRoles, adminDepartments } from '@/mock';
-import { Surface, StatusPill, Metric, ViewToggle } from '@/components/ui';
+import { Surface, StatusPill, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
 import type { UserItem, UserStatus } from '@/types';
 
@@ -54,9 +54,6 @@ export default function Users() {
   }, [statusFilter, roleFilter, deptFilter, q]);
 
   const total = adminUsers.length;
-  const activeCount = adminUsers.filter((u) => u.status === 'active').length;
-  const lockedCount = adminUsers.filter((u) => u.status === 'locked').length;
-  const todayLoginCount = adminUsers.filter((u) => (u.lastLoginAt ?? '').startsWith('2026-05-20')).length;
 
   return (
     <div>
@@ -108,13 +105,6 @@ export default function Users() {
             新建用户
           </Button>
         </Space>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 20 }}>
-        <Surface><Metric label="账号总数" value={total} sublabel={`含 ${adminUsers.filter((u) => !u.roleIds.includes('super_admin')).length} 个业务账号`} /></Surface>
-        <Surface><Metric label="启用中" value={activeCount} accent="success" sublabel={`占比 ${Math.round(activeCount / total * 100)}%`} /></Surface>
-        <Surface><Metric label="今日已登录" value={todayLoginCount} accent="info" /></Surface>
-        <Surface><Metric label="锁定 / 停用" value={lockedCount + adminUsers.filter((u) => u.status === 'disabled').length} accent={lockedCount > 0 ? 'danger' : 'default'} /></Surface>
       </div>
 
       <Surface padding={0}>

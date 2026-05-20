@@ -19,9 +19,7 @@ function gen7d(base: number, dipAt?: number): { date: string; value: number }[] 
 }
 
 export default function DataQuality() {
-  const coverageTrend = gen7d(0.94);
   const matchTrend = gen7d(0.92, 4);
-  const parseTrend = gen7d(0.99);
 
   return (
     <div>
@@ -33,41 +31,6 @@ export default function DataQuality() {
         <Space size={8}>
           <Button icon={<ReloadOutlined />}>刷新</Button>
         </Space>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
-        <KpiCard
-          label="字段覆盖率"
-          value={`${(dataQualitySummary.fieldCoverage.value * 100).toFixed(1)}%`}
-          trend={`+${(dataQualitySummary.fieldCoverage.trend * 100).toFixed(1)}%`}
-          trendUp positive
-          baseline={`基线 ${(dataQualitySummary.fieldCoverage.baseline * 100).toFixed(0)}%`}
-          color="#16a34a"
-          mini={coverageTrend}
-        />
-        <KpiCard
-          label="字典命中率"
-          value={`${(dataQualitySummary.dictMatchRate.value * 100).toFixed(1)}%`}
-          trend={`${(dataQualitySummary.dictMatchRate.trend * 100).toFixed(1)}%`}
-          baseline={`基线 ${(dataQualitySummary.dictMatchRate.baseline * 100).toFixed(0)}%`}
-          color="#d97706"
-          mini={matchTrend}
-        />
-        <KpiCard
-          label="解析失败率"
-          value={`${(dataQualitySummary.parseFailureRate.value * 100).toFixed(2)}%`}
-          trend={`+${(dataQualitySummary.parseFailureRate.trend * 100).toFixed(2)}%`}
-          baseline="阈值 1%"
-          color="#16a34a"
-          mini={parseTrend}
-        />
-        <KpiCard
-          label="Raw 留存"
-          value={`${dataQualitySummary.rawStorageGb.toFixed(1)} GB`}
-          baseline="30 天热数据"
-          color="#2563eb"
-          mini={gen7d(0.5).map((d) => ({ ...d, value: 12 + Math.random() * 2 }))}
-        />
       </div>
 
       {/* 各数据源横向对比 */}
@@ -251,55 +214,6 @@ function heatColor(v: number) {
   // 0..1 → blue scale
   const alpha = 0.15 + v * 0.75;
   return `rgba(37, 99, 235, ${alpha.toFixed(2)})`;
-}
-
-function KpiCard({ label, value, trend, trendUp, positive, baseline, color, mini }: {
-  label: string; value: string; trend?: string; trendUp?: boolean; positive?: boolean;
-  baseline?: string; color: string; mini: { date: string; value: number }[];
-}) {
-  return (
-    <Surface padding={14}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
-        <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>{label}</div>
-        {trend && (
-          <span style={{
-            fontSize: 11, fontWeight: 600, fontFamily: MONO,
-            color: positive ? '#16a34a' : '#dc2626',
-          }}>
-            {trendUp ? '↑' : '↓'} {trend}
-          </span>
-        )}
-      </div>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
-        <div style={{
-          fontFamily: MONO, fontSize: 24, fontWeight: 600, color,
-          lineHeight: 1, letterSpacing: '-0.02em', fontVariantNumeric: 'tabular-nums',
-        }}>{value}</div>
-        {baseline && <span style={{ fontSize: 11, color: '#94a3b8' }}>{baseline}</span>}
-      </div>
-      <div style={{ marginTop: 10 }}>
-        <MiniSpark data={mini} color={color} />
-      </div>
-    </Surface>
-  );
-}
-
-function MiniSpark({ data, color }: { data: { date: string; value: number }[]; color: string }) {
-  const W = 220, H = 36;
-  const vals = data.map((d) => d.value);
-  const min = Math.min(...vals);
-  const max = Math.max(...vals);
-  const span = Math.max(0.001, max - min);
-  const step = data.length > 1 ? W / (data.length - 1) : 0;
-  const pts = data.map((d, i) => [i * step, H - ((d.value - min) / span) * (H - 4) - 2] as const);
-  const path = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H}>
-      <path d={`${path} L ${W} ${H} L 0 ${H} Z`} fill={color} opacity={0.08} />
-      <path d={path} stroke={color} fill="none" strokeWidth={1.5} />
-      {pts.map((p, i) => i === pts.length - 1 && <circle key={i} cx={p[0]} cy={p[1]} r={2.5} fill={color} />)}
-    </svg>
-  );
 }
 
 function TrendSvg({ data, baseline, color }: { data: { date: string; value: number }[]; baseline: number; color: string }) {

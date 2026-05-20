@@ -6,6 +6,7 @@ import {
 } from 'antd';
 import {
   ArrowLeftOutlined, SaveOutlined, RocketOutlined,
+  SettingOutlined, BookOutlined, CloudOutlined, BellOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { skillsLibrary } from '@/mock';
@@ -223,10 +224,10 @@ export default function SkillEditor() {
             </Field>
             <Field label="类型">
               <Radio.Group value={draft.type} onChange={(e) => update('type', e.target.value)}>
-                <Radio value="function_call">⚙️ Function</Radio>
-                <Radio value="rag">📚 RAG</Radio>
-                <Radio value="external_api">☁ External API</Radio>
-                <Radio value="webhook">🔔 Webhook</Radio>
+                <Radio value="function_call"><SettingOutlined /> Function</Radio>
+                <Radio value="rag"><BookOutlined /> RAG</Radio>
+                <Radio value="external_api"><CloudOutlined /> External API</Radio>
+                <Radio value="webhook"><BellOutlined /> Webhook</Radio>
               </Radio.Group>
             </Field>
           </Row2>

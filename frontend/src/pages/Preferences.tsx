@@ -1,5 +1,4 @@
 import { useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { Button, Switch, Radio, Select, InputNumber, message as antdMessage } from 'antd';
 import {
   SaveOutlined, ReloadOutlined, BgColorsOutlined, AppstoreOutlined,
@@ -7,7 +6,7 @@ import {
   LockOutlined,
 } from '@ant-design/icons';
 import { useSectionSpy } from '@/components/clinical/his';
-import { Surface, ToolBar, PageTitle, StatusPill } from '@/components/ui';
+import { Surface, StatusPill } from '@/components/ui';
 import { roleProfiles } from '@/mock/roles';
 import { useCurrentRole } from '@/stores/role';
 import type { Preferences, MessageCategory, NotificationChannel } from '@/types';
@@ -67,7 +66,6 @@ const chanLabel: Record<NotificationChannel, string> = {
 };
 
 export default function PreferencesPage() {
-  const navigate = useNavigate();
   const [prefs, setPrefs] = useState<Preferences>(defaultPreferences);
   const [dirty, setDirty] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -81,32 +79,9 @@ export default function PreferencesPage() {
 
   return (
     <div>
-      <ToolBar
-        left={<Button type="text" onClick={() => navigate(-1)}>← 返回</Button>}
-        right={
-          <>
-            <Button icon={<ReloadOutlined />} onClick={() => {
-              setPrefs(defaultPreferences); setDirty(false);
-              antdMessage.success('已恢复默认偏好');
-            }}>重置</Button>
-            <Button type="primary" icon={<SaveOutlined />} disabled={!dirty}
-              onClick={() => { setDirty(false); antdMessage.success('偏好已保存'); }}>
-              保存偏好
-            </Button>
-          </>
-        }
-      />
-
-      <PageTitle
-        eyebrow="偏好设置"
-        title="个性化你的工作台"
-        description="主题 / 布局 / 通知 / 快捷键 / 数据展示 全部可调，作用范围限本账户"
-        action={dirty ? <StatusPill tone="warning" dot>有未保存修改</StatusPill> : <StatusPill tone="success" dot>已同步</StatusPill>}
-      />
-
       <div style={{
         display: 'grid', gridTemplateColumns: '200px 1fr', gap: 16,
-        height: 'calc(100vh - 230px)', minHeight: 480,
+        height: 'calc(100vh - 120px)', minHeight: 480,
       }}>
         {/* 左侧 SectionNav */}
         <Surface padding={8} style={{ alignSelf: 'flex-start', position: 'sticky', top: 16 }}>
@@ -147,7 +122,30 @@ export default function PreferencesPage() {
         {/* 右侧滚动内容 */}
         <div ref={scrollRef} style={{
           overflowY: 'auto', paddingRight: 8, scrollbarGutter: 'stable',
+          position: 'relative',
         }}>
+          {/* 浮动保存条 */}
+          <div style={{
+            position: 'sticky', top: 0, zIndex: 10,
+            display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 8,
+            padding: '6px 4px 10px',
+            background: 'linear-gradient(to bottom, rgba(250,250,249,0.95) 70%, rgba(250,250,249,0))',
+            backdropFilter: 'saturate(180%) blur(8px)',
+            WebkitBackdropFilter: 'saturate(180%) blur(8px)',
+          }}>
+            {dirty
+              ? <StatusPill tone="warning" dot>有未保存修改</StatusPill>
+              : <StatusPill tone="success" dot>已同步</StatusPill>}
+            <Button size="small" icon={<ReloadOutlined />} onClick={() => {
+              setPrefs(defaultPreferences); setDirty(false);
+              antdMessage.success('已恢复默认偏好');
+            }}>重置</Button>
+            <Button size="small" type="primary" icon={<SaveOutlined />} disabled={!dirty}
+              onClick={() => { setDirty(false); antdMessage.success('偏好已保存'); }}>
+              保存全部
+            </Button>
+          </div>
+
           {/* 外观 */}
           <Section id="sec-appearance" title="外观">
             <Row label="主题" desc="切换深色或跟随系统">

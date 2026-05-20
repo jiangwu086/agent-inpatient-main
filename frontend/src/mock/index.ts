@@ -18,6 +18,7 @@ export * from './admin-system';
 export * from './messages';
 export * from './profile';
 export * from './admin-audit';
+export * from './cockpit';
 export {
   users as adminUsers,
   roles as adminRoles,

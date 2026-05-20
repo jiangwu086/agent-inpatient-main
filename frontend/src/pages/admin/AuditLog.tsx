@@ -79,15 +79,6 @@ export default function AuditLog() {
     });
   }, [quickRange, categoryFilter, userFilter, resourceFilter, resultFilter, keyword]);
 
-  const todayCount = useMemo(() => {
-    const now = new Date('2026-05-20T23:59:59+08:00').getTime();
-    const cutoff = now - 86400 * 1000;
-    return auditLogsFull.filter((l) => new Date(l.occurredAt).getTime() >= cutoff).length;
-  }, []);
-  const failCount = useMemo(() => auditLogsFull.filter((l) => l.result === 'failure').length, []);
-  const uniqUsers = useMemo(() => new Set(auditLogsFull.map((l) => l.userName)).size, []);
-  const highRisk = useMemo(() => auditLogsFull.filter((l) => l.highRisk).length, []);
-
   const resourceTypes = useMemo(() => Array.from(new Set(auditLogsFull.map((l) => l.resourceType))), []);
   const users = useMemo(() => Array.from(new Set(auditLogsFull.map((l) => l.userName))), []);
 
@@ -102,13 +93,6 @@ export default function AuditLog() {
           <Button icon={<ExportOutlined />} onClick={() => message.success('导出 CSV（mock）')}>导出 CSV</Button>
           <Button icon={<ReloadOutlined />} onClick={() => message.success('已刷新')}>刷新</Button>
         </Space>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 16 }}>
-        <KpiCard label="今日操作" value={todayCount} sub="24h 滚动窗口" color="#2563eb" />
-        <KpiCard label="失败" value={failCount} sub="result=failure" color="#dc2626" />
-        <KpiCard label="活跃用户" value={uniqUsers} sub="唯一 userName" color="#0f172a" />
-        <KpiCard label="高风险操作" value={highRisk} sub="审方/配置/导出 等" color="#d97706" />
       </div>
 
       <Surface padding={0}>
@@ -280,21 +264,6 @@ function QuickRangeBtn({ label, active, onClick }: { label: string; active: bool
         fontWeight: 500, fontSize: 12, fontFamily: 'inherit',
         transition: 'all 100ms',
       }}>{label}</button>
-  );
-}
-
-function KpiCard({ label, value, sub, color }: { label: string; value: number | string; sub?: string; color?: string }) {
-  return (
-    <Surface padding={14}>
-      <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 10 }}>{label}</div>
-      <div style={{
-        fontFamily: MONO,
-        fontSize: 26, fontWeight: 600, lineHeight: 1, letterSpacing: '-0.02em',
-        color: color ?? '#0f172a',
-        fontVariantNumeric: 'tabular-nums',
-      }}>{value}</div>
-      {sub && <div style={{ marginTop: 8, fontSize: 11, color: '#a1a1aa' }}>{sub}</div>}
-    </Surface>
   );
 }
 

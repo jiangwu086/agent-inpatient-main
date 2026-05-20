@@ -341,6 +341,28 @@ code, pre, .mono, .tabular {
   border-bottom-color: var(--border-default) !important;
 }
 
+/* Tabs 内容区可滚动 —— 用在 detail 页 flex 列容器里
+   AntD 默认 .ant-tabs-content-holder 不会撑满剩余高度，
+   导致 panel children 的 overflow-y: auto 失效。 */
+.scrollable-tabs.ant-tabs {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.scrollable-tabs > .ant-tabs-content-holder {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: hidden;
+}
+.scrollable-tabs > .ant-tabs-content-holder > .ant-tabs-content {
+  height: 100%;
+}
+.scrollable-tabs > .ant-tabs-content-holder > .ant-tabs-content > .ant-tabs-tabpane {
+  height: 100%;
+  overflow-y: auto;
+}
+
 /* Layout 顶栏 —— hairline 分割 */
 .ant-layout-header {
   background: var(--surface-0) !important;

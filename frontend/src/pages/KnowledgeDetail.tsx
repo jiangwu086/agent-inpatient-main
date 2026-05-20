@@ -149,6 +149,7 @@ export default function KnowledgeDetail() {
       <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', background: '#f8fafc' }}>
         <Tabs
           defaultActiveKey="docs"
+          className="scrollable-tabs"
           tabBarStyle={{ margin: 0, padding: '0 20px', background: '#ffffff', borderBottom: '1px solid rgba(15,23,42,0.04)' }}
           items={[
             {

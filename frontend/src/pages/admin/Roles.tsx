@@ -6,7 +6,7 @@ import {
   PlusOutlined, SearchOutlined, EditOutlined, CopyOutlined,
 } from '@ant-design/icons';
 import { adminRoles, adminPermissions } from '@/mock';
-import { Surface, StatusPill, Metric } from '@/components/ui';
+import { Surface, StatusPill } from '@/components/ui';
 import type { RoleItem, PermissionCategory } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -39,9 +39,6 @@ export default function Roles() {
   }, [q, typeFilter]);
 
   const total = adminRoles.length;
-  const systemCount = adminRoles.filter((r) => r.isSystem).length;
-  const customCount = total - systemCount;
-  const usedCount = adminRoles.filter((r) => r.userCount > 0).length;
 
   return (
     <div>
@@ -74,13 +71,6 @@ export default function Roles() {
             新建角色
           </Button>
         </Space>
-      </div>
-
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 16, marginBottom: 20 }}>
-        <Surface><Metric label="角色总数" value={total} sublabel={`${systemCount} 内置 / ${customCount} 自定义`} /></Surface>
-        <Surface><Metric label="权限点" value={adminPermissions.length} sublabel="5 类 · 数据 / 智能体 / 配置 / 管理 / 审计" /></Surface>
-        <Surface><Metric label="正在被使用" value={usedCount} accent="info" /></Surface>
-        <Surface><Metric label="高危权限" value={adminPermissions.filter((p) => p.risk === 'high').length} accent="danger" sublabel="如导出、改密、设置" /></Surface>
       </div>
 
       <Surface padding={0}>

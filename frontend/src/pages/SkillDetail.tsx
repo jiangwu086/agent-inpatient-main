@@ -4,7 +4,9 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Space, Tabs, Table, Switch, Popconfirm, message } from 'antd';
 import {
   ArrowLeftOutlined, EditOutlined, CloudDownloadOutlined, RobotOutlined,
+  SettingOutlined, BookOutlined, CloudOutlined, BellOutlined,
 } from '@ant-design/icons';
+import type { ReactNode } from 'react';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { skillsLibrary } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
@@ -16,8 +18,13 @@ const fmtPct = (n?: number) => `${((n ?? 0) * 100).toFixed(2)}%`;
 const fmtDateTime = (s?: string) =>
   s ? new Date(s).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }) : '—';
 
-const typeIcon = (t: SkillItem['type']) =>
-  ({ function_call: '⚙️', rag: '📚', external_api: '☁', webhook: '🔔' } as Record<string, string>)[t] ?? '◆';
+const typeIcon = (t: SkillItem['type']): ReactNode =>
+  ({
+    function_call: <SettingOutlined />,
+    rag: <BookOutlined />,
+    external_api: <CloudOutlined />,
+    webhook: <BellOutlined />,
+  } as Record<string, ReactNode>)[t] ?? <SettingOutlined />;
 
 const typeLabel = (t: SkillItem['type']) =>
   ({ function_call: 'Function Call', rag: 'RAG', external_api: 'External API', webhook: 'Webhook' } as Record<string, string>)[t] ?? t;
@@ -164,6 +171,7 @@ export default function SkillDetail() {
       <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column', background: '#f8fafc' }}>
         <Tabs
           defaultActiveKey="overview"
+          className="scrollable-tabs"
           tabBarStyle={{ margin: 0, padding: '0 20px', background: '#ffffff', borderBottom: '1px solid rgba(15,23,42,0.04)' }}
           items={[
             { key: 'overview', label: '概览',     children: <OverviewTab skill={skill} /> },

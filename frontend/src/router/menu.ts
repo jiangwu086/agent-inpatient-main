@@ -2,7 +2,7 @@ import {
   DashboardOutlined, UserOutlined, FileTextOutlined,
   RobotOutlined, TeamOutlined, BookOutlined, SettingOutlined,
   ApartmentOutlined, ApiOutlined, DatabaseOutlined, AuditOutlined, SafetyOutlined,
-  ProfileOutlined,
+  ProfileOutlined, LineChartOutlined,
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
 import { createElement } from 'react';
@@ -25,6 +25,15 @@ export const menuConfig: MenuConfig[] = [
   {
     key: 'dashboard', label: '工作台', path: '/dashboard', icon: ic(DashboardOutlined),
     tooltip: '今日工作中心 · 所有待办在这里处理',
+  },
+  {
+    key: 'cockpit', label: '驾驶舱', icon: ic(LineChartOutlined),
+    tooltip: '领导视角的医院/药学/运营大屏',
+    children: [
+      { key: 'cockpit-director',   label: '药剂科主任', path: '/cockpit/director' },
+      { key: 'cockpit-hospital',   label: '院领导',     path: '/cockpit/hospital' },
+      { key: 'cockpit-operations', label: '运营',       path: '/cockpit/operations' },
+    ],
   },
   {
     key: 'patients', label: '患者', path: '/patients', icon: ic(UserOutlined),

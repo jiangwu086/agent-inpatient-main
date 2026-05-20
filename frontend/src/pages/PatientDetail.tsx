@@ -1029,7 +1029,7 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
   return (
     <div ref={scrollRef as any} style={{
       flex: 1, overflowY: 'auto',
-      padding: '10px 14px 60vh 14px',  // bottom padding 让最后几节也能滚到顶部
+      padding: '10px 104px 60vh 14px',  // 右侧留出 SectionNav 浮岛 (78 + 10 + 16) 空间；底部 padding 让最后几节也能滚到顶部
       scrollbarGutter: 'stable',
     }}>
       {/* 住院时间轴 —— 左侧 D# chips（最近 7 天），右侧区间选择器（最长 1 年）*/}
