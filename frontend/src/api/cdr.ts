@@ -48,12 +48,20 @@ export const patientApi = {
       }),
     );
   },
-  detail(id: number): Promise<Patient> {
-    return call<Patient>(
-      `/api/v1/cdr/patients/${id}`,
-      { method: 'GET' },
-      () => pickMockPatient(id),
-    );
+  async detail(id: number): Promise<Patient> {
+    try {
+      return await call<Patient>(
+        `/api/v1/cdr/patients/${id}`,
+        { method: 'GET' },
+        () => pickMockPatient(id),
+      );
+    } catch (err: any) {
+      // 后端无该患者 → 静默 fallback 到 mock（避免 Dashboard 因 mock 写死 id 拿 404 崩）
+      if (err?.code === 10004 || err?.response?.status === 404) {
+        return pickMockPatient(id);
+      }
+      throw err;
+    }
   },
 
   // ─── 14 子资源（懒加载）─────────────────────────────────────

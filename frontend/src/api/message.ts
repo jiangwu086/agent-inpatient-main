@@ -120,7 +120,7 @@ export const messagesApi = {
 
   unreadCount() {
     return call<UnreadCountDto>(
-      `/api/v1/inbox/unread-count`,
+      `/api/v1/message/inbox/unread-count`,
       { method: 'GET' },
       () => computeUnread(),
     );

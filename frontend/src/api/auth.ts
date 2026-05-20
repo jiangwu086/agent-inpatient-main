@@ -53,7 +53,7 @@ export const messageApi = {
       return { total, byCategory };
     }
     try {
-      return await api.get<UnreadCountDto>('/api/v1/inbox/unread-count');
+      return await api.get<UnreadCountDto>('/api/v1/message/inbox/unread-count');
     } catch {
       // 真接口出错时也回退到 mock，保证 Header 不崩
       const byCategory: Record<string, number> = {};
