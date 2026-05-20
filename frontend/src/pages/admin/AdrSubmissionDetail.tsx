@@ -104,7 +104,7 @@ function OverviewTab({ a }: { a: AdrSubmissionItem }) {
   return (
     <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
       {a.severity === 'serious' && (
-        <Surface padding={14} style={{ background: '#fef2f2', borderColor: '#fecaca' }}>
+        <div style={{ padding: 14, background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 6 }}>
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
             <AlertOutlined style={{ fontSize: 18, color: '#dc2626', marginTop: 2 }} />
             <div>
@@ -117,11 +117,11 @@ function OverviewTab({ a }: { a: AdrSubmissionItem }) {
               </div>
             </div>
           </div>
-        </Surface>
+        </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <Surface padding={14}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+        <div>
           <SectionHeader title="基本信息" />
           <KV k="上报编号" v={a.id} mono />
           <KV k="ADR 内部 ID" v={a.adrId} mono />
@@ -130,8 +130,8 @@ function OverviewTab({ a }: { a: AdrSubmissionItem }) {
           <KV k="上报时间" v={fmtDateTime(a.submittedAt)} mono />
           <KV k="受理时间" v={fmtDateTime(a.acceptedAt)} mono />
           <KV k="上报人" v={a.pharmacistName ?? '—'} />
-        </Surface>
-        <Surface padding={14}>
+        </div>
+        <div>
           <SectionHeader title="患者 / 药品 / 反应" />
           <KV k="患者（脱敏）" v={`${a.patientGender} · ${a.patientAgeBand}`} />
           <KV k="MRN（末 4 位）" v={a.patientMrnMasked ?? '—'} mono />
@@ -140,16 +140,16 @@ function OverviewTab({ a }: { a: AdrSubmissionItem }) {
           <KV k="反应类型" v={a.suspectedReaction} />
           <KV k="严重程度" v={a.severity === 'serious' ? '严重' : '一般'} />
           <KV k="关联性评价" v={a.causality ?? '—'} />
-        </Surface>
+        </div>
       </div>
 
-      <Surface padding={14}>
+      <div>
         <SectionHeader title="国家系统回执概要" />
         <KV k="状态" v={a.status === 'accepted' ? '已受理' : a.status === 'rejected' ? '已驳回' : a.status === 'submitted' ? '已提交' : '待审核'} />
         <KV k="受理号" v={a.receiptNo ?? '—'} mono />
         <KV k="审核意见" v={a.reviewerOpinion ?? '—'} />
         <KV k="备注" v={a.remark ?? '—'} />
-      </Surface>
+      </div>
     </div>
   );
 }
@@ -158,7 +158,7 @@ function OverviewTab({ a }: { a: AdrSubmissionItem }) {
 function DiffTab({ a }: { a: AdrSubmissionItem }) {
   return (
     <div style={{ padding: 16, overflowY: 'auto' }}>
-      <Surface padding={14} style={{ marginBottom: 14, background: '#fffbeb', borderColor: '#fde68a' }}>
+      <div style={{ marginBottom: 24, padding: 14, background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6 }}>
         <div style={{ fontSize: 11, fontWeight: 600, color: '#92400e', letterSpacing: '0.05em', textTransform: 'uppercase', marginBottom: 4 }}>
           差分对比说明
         </div>
@@ -166,25 +166,25 @@ function DiffTab({ a }: { a: AdrSubmissionItem }) {
           左侧 = 院内系统原始 ADR 数据（含 PII）<br />
           右侧 = 上报给 NMPA 的脱敏数据（去 PII / 改年龄段 / MRN 仅保留末 4 位）
         </div>
-      </Surface>
+      </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 14 }}>
-        <Surface padding={0}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+        <div style={{ border: '1px solid rgba(15,23,42,0.06)', borderRadius: 6, overflow: 'hidden' }}>
           <div style={{ padding: '10px 14px', borderBottom: '1px solid rgba(9,9,11,0.04)' }}>
             <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#dc2626' }}>
               脱敏前 · 源 ADR 数据
             </div>
           </div>
           <pre style={{ ...codeBlock, background: '#7f1d1d', color: '#fecaca' }}>{a.sourcePayload ?? '(无源数据)'}</pre>
-        </Surface>
-        <Surface padding={0}>
+        </div>
+        <div style={{ border: '1px solid rgba(15,23,42,0.06)', borderRadius: 6, overflow: 'hidden' }}>
           <div style={{ padding: '10px 14px', borderBottom: '1px solid rgba(9,9,11,0.04)' }}>
             <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#16a34a' }}>
               脱敏后 · 上报数据
             </div>
           </div>
           <pre style={{ ...codeBlock, background: '#14532d', color: '#bbf7d0' }}>{a.payloadPreview}</pre>
-        </Surface>
+        </div>
       </div>
     </div>
   );
@@ -193,12 +193,12 @@ function DiffTab({ a }: { a: AdrSubmissionItem }) {
 // Tab 3: 上报数据 JSON
 function PayloadTab({ a }: { a: AdrSubmissionItem }) {
   return (
-    <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <Surface padding={14}>
+    <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div>
         <SectionHeader title="完整 payload" subtitle="NMPA ADR 监测信息系统标准格式（CFDA-ADR-v2.1）" />
         <pre style={codeBlock}>{a.payloadPreview}</pre>
-      </Surface>
-      <Surface padding={14}>
+      </div>
+      <div>
         <SectionHeader title="字段说明" />
         <FieldDoc k="patient.gender" desc="性别（男/女）· 必填" />
         <FieldDoc k="patient.ageBand" desc="年龄段（10 年区间）· 脱敏后" />
@@ -208,7 +208,7 @@ function PayloadTab({ a }: { a: AdrSubmissionItem }) {
         <FieldDoc k="reaction.type" desc="不良反应类型（CTCAE 编码）· 必填" />
         <FieldDoc k="reaction.severity" desc="严重程度（serious / general）· 必填" />
         <FieldDoc k="causality" desc="关联性评价（确定/很可能/可能/可能无关）" />
-      </Surface>
+      </div>
     </div>
   );
 }
@@ -216,7 +216,7 @@ function PayloadTab({ a }: { a: AdrSubmissionItem }) {
 // Tab 4: 国家系统回执
 function EchoTab({ a }: { a: AdrSubmissionItem }) {
   return (
-    <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+    <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
         <Kpi label="受理号" value={a.receiptNo ?? '—'} color={a.receiptNo ? '#16a34a' : '#94a3b8'} />
         <Kpi label="受理时间" value={a.acceptedAt ? fmtDateTime(a.acceptedAt) : '—'} color="#0f172a" />
@@ -224,7 +224,7 @@ function EchoTab({ a }: { a: AdrSubmissionItem }) {
           color={a.status === 'accepted' ? '#16a34a' : a.status === 'rejected' ? '#dc2626' : '#d97706'} />
       </div>
 
-      <Surface padding={14}>
+      <div>
         <SectionHeader title="审核意见 · 国家专家评议结果" />
         <div style={{
           padding: '12px 14px', borderRadius: 6,
@@ -235,12 +235,12 @@ function EchoTab({ a }: { a: AdrSubmissionItem }) {
         }}>
           {a.reviewerOpinion ?? '暂无审核意见（等待国家系统反馈）'}
         </div>
-      </Surface>
+      </div>
 
-      <Surface padding={14}>
+      <div>
         <SectionHeader title="原始回执 JSON" />
         <pre style={codeBlock}>{a.responseEcho ?? '(暂无回执)'}</pre>
-      </Surface>
+      </div>
     </div>
   );
 }
@@ -260,7 +260,7 @@ function RelatedTab({ a, navigate }: { a: AdrSubmissionItem; navigate: ReturnTyp
   ];
   return (
     <div style={{ padding: 16, overflowY: 'auto' }}>
-      <Surface padding={0}>
+      <div style={{ border: '1px solid rgba(15,23,42,0.06)', borderRadius: 6, overflow: 'hidden' }}>
         {items.map((it, i) => (
           <div key={i} style={{
             display: 'grid', gridTemplateColumns: '180px 1fr 60px',
@@ -274,7 +274,7 @@ function RelatedTab({ a, navigate }: { a: AdrSubmissionItem; navigate: ReturnTyp
             )}
           </div>
         ))}
-      </Surface>
+      </div>
     </div>
   );
 }

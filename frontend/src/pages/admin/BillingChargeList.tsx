@@ -8,7 +8,7 @@ import {
 import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { billingCharges, billingMonthlyReport } from '@/mock';
-import { Surface, StatusPill } from '@/components/ui';
+import { StatusPill } from '@/components/ui';
 import type { BillingCharge, HisPushStatus, SignoffStatus } from '@/types';
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -330,7 +330,7 @@ export default function BillingChargeList() {
           sub="HIS ACKED 笔数" color="#16a34a" />
       </div>
 
-      <Surface padding={0}>
+      <div style={{ border: '1px solid rgba(15,23,42,0.06)', borderRadius: 6, overflow: 'hidden' }}>
         <Table
           dataSource={filtered} rowKey="id" size="middle"
           pagination={{ pageSize: 20 }} scroll={{ x: 'max-content' }}
@@ -424,7 +424,7 @@ export default function BillingChargeList() {
               ) },
           ]}
         />
-      </Surface>
+      </div>
     </div>
   );
 }

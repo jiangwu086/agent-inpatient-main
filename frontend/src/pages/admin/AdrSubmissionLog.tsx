@@ -7,7 +7,7 @@ import {
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adrSubmissions } from '@/mock';
-import { Surface, StatusPill } from '@/components/ui';
+import { StatusPill } from '@/components/ui';
 import type { AdrSubmissionItem } from '@/types';
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -127,7 +127,7 @@ export default function AdrSubmissionLog() {
       </div>
 
       {/* 主表 */}
-      <Surface padding={0}>
+      <div style={{ border: '1px solid rgba(15,23,42,0.06)', borderRadius: 6, overflow: 'hidden' }}>
         <Table
           dataSource={filtered} rowKey="id" size="middle"
           pagination={{ pageSize: 20 }} scroll={{ x: 'max-content' }}
@@ -196,7 +196,7 @@ export default function AdrSubmissionLog() {
               ) : null },
           ]}
         />
-      </Surface>
+      </div>
 
       {/* 底部参考分析 */}
       <div style={{
@@ -213,13 +213,13 @@ export default function AdrSubmissionLog() {
         <div style={{ flex: 1, height: 1, background: 'rgba(9,9,11,0.06)' }} />
       </div>
       <div style={{
-        display: 'grid', gridTemplateColumns: '1.6fr 1fr 1.2fr', gap: 12,
+        display: 'grid', gridTemplateColumns: '1.6fr 1fr 1.2fr', gap: 24,
       }}>
-        <Surface padding={16}>
+        <div>
           <SectionHeader title="30 天上报趋势" />
           <TrendChart data={trend30} />
-        </Surface>
-        <Surface padding={16}>
+        </div>
+        <div>
           <SectionHeader title="反应类型分布" subtitle={`${reactionDist.length} 类`} />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
             {reactionDist.slice(0, 8).map((r) => {
@@ -235,8 +235,8 @@ export default function AdrSubmissionLog() {
               );
             })}
           </div>
-        </Surface>
-        <Surface padding={16}>
+        </div>
+        <div>
           <SectionHeader title="严重 ADR 时间线" subtitle="severity = serious" />
           {seriousAdrs.length === 0 && <div style={{ padding: 20, textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>暂无严重 ADR</div>}
           <div style={{ position: 'relative', paddingLeft: 14 }}>
@@ -255,7 +255,7 @@ export default function AdrSubmissionLog() {
               </div>
             ))}
           </div>
-        </Surface>
+        </div>
       </div>
     </div>
   );

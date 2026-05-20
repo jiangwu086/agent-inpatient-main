@@ -8,7 +8,7 @@ import {
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { billingMonthlyReport } from '@/mock';
-import { Surface, StatusPill } from '@/components/ui';
+import { StatusPill } from '@/components/ui';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
@@ -63,7 +63,7 @@ export default function BillingMonthlyReport() {
 
       <div style={{ flex: 1, overflowY: 'auto', padding: 20, background: '#f8fafc' }}>
         {/* 顶部总数 */}
-        <Surface padding={20} style={{ marginBottom: 14 }}>
+        <div style={{ marginBottom: 24, paddingBottom: 16, borderBottom: '1px solid rgba(15,23,42,0.06)' }}>
           <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr 1fr 1fr 1fr', gap: 20, alignItems: 'center' }}>
             <div>
               <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 8 }}>
@@ -82,11 +82,11 @@ export default function BillingMonthlyReport() {
             <BigStat label="失败" value={String(data.failedCount)} color="#dc2626" hint="待人工处理" />
             <BigStat label="在途" value={String(data.inflightCount)} color="#d97706" hint="队列中" />
           </div>
-        </Surface>
+        </div>
 
         {/* 按科室收入排行 + 失败原因分布 */}
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 14, marginBottom: 14 }}>
-          <Surface padding={16}>
+        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 24, marginBottom: 24 }}>
+          <div>
             <SectionHeader title="按科室收入排行" subtitle={`${data.byDept.length} 个科室 · 横向柱状`} />
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {data.byDept.map((d) => {
@@ -103,9 +103,9 @@ export default function BillingMonthlyReport() {
                 );
               })}
             </div>
-          </Surface>
+          </div>
 
-          <Surface padding={16}>
+          <div>
             <SectionHeader title="失败原因分布" subtitle={`共 ${reasonsTotal} 条`} />
             <PieChart data={data.failureReasons} />
             <div style={{ marginTop: 12 }}>
@@ -120,18 +120,18 @@ export default function BillingMonthlyReport() {
                 </div>
               ))}
             </div>
-          </Surface>
+          </div>
         </div>
 
         {/* 30 天日线 */}
-        <Surface padding={16} style={{ marginBottom: 14 }}>
+        <div style={{ marginBottom: 24 }}>
           <SectionHeader title="30 天日线" subtitle="日收入（蓝线） + 日笔数（橙柱）· 双轴" />
           <DailyTrendChart data={data.dailyTrend} amountMax={dailyMax} countMax={countMax} />
-        </Surface>
+        </div>
 
         {/* 按医生收入 Top 20 + 抽查证据归档统计 */}
-        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 14 }}>
-          <Surface padding={16}>
+        <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 24 }}>
+          <div>
             <SectionHeader title="按医生收入排行 Top 20" subtitle="实收金额降序" />
             <div style={{ display: 'grid', gridTemplateColumns: '40px 1fr 80px 96px 70px', gap: 10, alignItems: 'center', fontSize: 11, color: '#71717a', padding: '4px 0', borderBottom: '1px solid rgba(9,9,11,0.06)', marginBottom: 4 }}>
               <span>#</span><span>姓名</span><span>科室</span><span style={{ textAlign: 'right' }}>金额</span><span style={{ textAlign: 'right' }}>笔数</span>
@@ -145,12 +145,12 @@ export default function BillingMonthlyReport() {
                 <span style={{ fontFamily: MONO, color: '#71717a', textAlign: 'right' }}>{p.count}</span>
               </div>
             ))}
-          </Surface>
+          </div>
 
-          <Surface padding={16}>
+          <div>
             <SectionHeader title="抽查证据归档统计" subtitle="医保飞检抽查准备度" />
             <ArchiveAuditCard data={data} />
-          </Surface>
+          </div>
         </div>
       </div>
     </div>

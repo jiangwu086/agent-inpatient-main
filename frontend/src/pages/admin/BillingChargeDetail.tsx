@@ -148,8 +148,8 @@ function OverviewTab({ b }: { b: BillingCharge }) {
           sub={b.hisOrderNo ?? '待写入'} />
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <Surface padding={14}>
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 24 }}>
+        <div>
           <SectionHeader title="关键 KV" />
           <KV k="收费编码" v={b.id} mono />
           <KV k="医嘱单 ID" v={`#${b.prescriptionId}`} mono />
@@ -159,9 +159,9 @@ function OverviewTab({ b }: { b: BillingCharge }) {
           <KV k="入院日 / 收费日" v={`${b.admittedDate} → ${b.chargeDate}`} mono />
           <KV k="封顶规则" v="单患者 7 天封顶 · 每床日 ¥15" />
           <KV k="当月累计" v={`¥${b.monthlyAccumYuan} (${b.monthlyAccumYuan / 15} / 7 天)`} mono />
-        </Surface>
+        </div>
 
-        <Surface padding={14}>
+        <div>
           <SectionHeader title="HIS 回写状态" />
           <KV k="HIS 单号" v={b.hisOrderNo ?? '—'} mono />
           <KV k="加收状态" v={HIS_STATUS_LABEL[b.hisPushStatus]} />
@@ -171,7 +171,7 @@ function OverviewTab({ b }: { b: BillingCharge }) {
           <KV k="下次重试" v={fmtDateTime(b.nextRetryAt)} mono />
           <KV k="病程 doc_id" v={b.progressNoteDocId ?? '—'} mono />
           <KV k="错误信息" v={b.errorMessage ?? '—'} />
-        </Surface>
+        </div>
       </div>
 
       <div style={{
@@ -196,7 +196,7 @@ function SignoffTab({ b }: { b: BillingCharge }) {
     <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
       {b.signoff && <SignoffTimeline signoff={b.signoff} evidenceLink={`GET /prescriptions/${b.prescriptionId}/_evidence-bundle`} />}
 
-      <Surface padding={14}>
+      <div>
         <SectionHeader title="阶段详细数据" subtitle="每阶段展开 · AI finding JSON / SSO 票据 / 医生回复" />
         <StageDetail title="AI Finding（JSON）"
           payload={JSON.stringify({
@@ -227,7 +227,7 @@ function SignoffTab({ b }: { b: BillingCharge }) {
             timestamp: b.signoff?.physicianReplied?.occurredAt,
           }, null, 2)}
         />
-      </Surface>
+      </div>
     </div>
   );
 }
@@ -249,7 +249,7 @@ function StageDetail({ title, payload }: { title: string; payload: string }) {
 function PushLogTab({ pushes, navigate }: { pushes: ConnectorPushLog[]; navigate: ReturnType<typeof useNavigate> }) {
   return (
     <div style={{ padding: 16, overflowY: 'auto' }}>
-      <Surface padding={0}>
+      <div style={{ border: '1px solid rgba(15,23,42,0.06)', borderRadius: 6, overflow: 'hidden' }}>
         <div style={{ padding: '10px 14px', borderBottom: '1px solid rgba(9,9,11,0.04)' }}>
           <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>
             关联 connector_push_log · {pushes.length} 条
@@ -282,7 +282,7 @@ function PushLogTab({ pushes, navigate }: { pushes: ConnectorPushLog[]; navigate
             </Space>
           </div>
         ))}
-      </Surface>
+      </div>
     </div>
   );
 }
@@ -301,7 +301,7 @@ function RelatedTab({ b, navigate }: { b: BillingCharge; navigate: ReturnType<ty
   ];
   return (
     <div style={{ padding: 16, overflowY: 'auto' }}>
-      <Surface padding={0}>
+      <div style={{ border: '1px solid rgba(15,23,42,0.06)', borderRadius: 6, overflow: 'hidden' }}>
         {items.map((it, i) => (
           <div key={i} style={{
             display: 'grid', gridTemplateColumns: '180px 1fr 60px',
@@ -319,7 +319,7 @@ function RelatedTab({ b, navigate }: { b: BillingCharge; navigate: ReturnType<ty
             )}
           </div>
         ))}
-      </Surface>
+      </div>
     </div>
   );
 }

@@ -7,7 +7,7 @@ import {
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { hisPushLogs, hisPush7dTrend, hisResourceTypeDist } from '@/mock';
-import { Surface, StatusPill } from '@/components/ui';
+import { StatusPill } from '@/components/ui';
 import type { ConnectorPushLog, HisPushStatus } from '@/types';
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -193,29 +193,29 @@ export default function HisIntegrationMonitor() {
 
       {/* 第二行：趋势 + 资源分布 + 状态分布 */}
       <div style={{
-        display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 12, marginBottom: 16,
+        display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: 24, marginBottom: 24,
       }}>
-        <Surface padding={16}>
+        <div>
           <SectionHeader title="近 7 日 PUSH 趋势" subtitle="成功 / 失败 / 死信" />
           <TrendChart data={hisPush7dTrend} />
-        </Surface>
+        </div>
 
-        <Surface padding={12}>
+        <div>
           <SectionHeader title="资源类型分布" />
           <ResourceDist data={hisResourceTypeDist} />
-        </Surface>
+        </div>
 
-        <Surface padding={12}>
+        <div>
           <SectionHeader title="状态分布矩阵" />
           <StatusMatrix stats={stats} />
-        </Surface>
+        </div>
       </div>
 
       {/* 第三行：失败 Top 5 + 重试中任务 */}
       <div style={{
-        display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 12, marginBottom: 16,
+        display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 24, marginBottom: 24,
       }}>
-        <Surface padding={16}>
+        <div>
           <SectionHeader title="失败 Top 5 endpoint" subtitle="按错误聚类降序" />
           {endpointFailTop.length === 0 && <div style={{ padding: 20, textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>暂无失败</div>}
           {endpointFailTop.map((e, i) => {
@@ -242,9 +242,9 @@ export default function HisIntegrationMonitor() {
               </div>
             );
           })}
-        </Surface>
+        </div>
 
-        <Surface padding={16}>
+        <div>
           <SectionHeader title="重试中任务" subtitle="即将触发的下次重试" />
           {retryingTasks.length === 0 && <div style={{ padding: 20, textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>暂无重试任务</div>}
           {retryingTasks.map((t) => (
@@ -258,11 +258,11 @@ export default function HisIntegrationMonitor() {
               <span style={{ fontFamily: mono, color: '#dc2626' }}>{fmt(t.nextRetryAt).split(' ')[1]}</span>
             </div>
           ))}
-        </Surface>
+        </div>
       </div>
 
       {/* 主表 */}
-      <Surface padding={0}>
+      <div style={{ border: '1px solid rgba(15,23,42,0.06)', borderRadius: 6, overflow: 'hidden' }}>
         <Table
           dataSource={filtered} rowKey="id" size="middle"
           pagination={{ pageSize: 20 }} scroll={{ x: 'max-content' }}
@@ -337,7 +337,7 @@ export default function HisIntegrationMonitor() {
               ) },
           ]}
         />
-      </Surface>
+      </div>
     </div>
   );
 }

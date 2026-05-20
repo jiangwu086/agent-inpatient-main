@@ -8,7 +8,6 @@ import {
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { hisPushLogs } from '@/mock';
-import { Surface } from '@/components/ui';
 import { HisStatusBadge } from '@/components/clinical/his';
 import type { ConnectorPushLog } from '@/types';
 
@@ -123,64 +122,64 @@ export default function HisPushDetail() {
 
 function OverviewTab({ p }: { p: ConnectorPushLog }) {
   return (
-    <div style={{ padding: 16, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 12 }}>
-      <Surface padding={14}>
+    <div style={{ padding: 16, overflowY: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 24 }}>
+      <div>
         <SectionHeader title="资源" />
         <KV k="资源类型" v={RES_LABEL[p.resourceType]} />
         <KV k="资源 ID" v={p.resourceId} mono />
         <KV k="目标系统" v={p.targetSystem} />
         <KV k="请求时间" v={fmtDateTime(p.ts)} mono />
-      </Surface>
-      <Surface padding={14}>
+      </div>
+      <div>
         <SectionHeader title="endpoint" />
         <KV k="method" v={p.method ?? 'POST'} mono />
         <KV k="endpoint" v={p.targetEndpoint} mono />
         <KV k="auth" v="Bearer Token (mock)" mono />
         <KV k="幂等键" v="X-Idempotency-Key" mono />
-      </Surface>
-      <Surface padding={14}>
+      </div>
+      <div>
         <SectionHeader title="状态" />
         <KV k="status" v={HIS_STATUS_LABEL[p.status]} />
         <KV k="HTTP 状态码" v={p.responseStatus ? String(p.responseStatus) : '—'} mono />
         <KV k="延迟" v={p.durationMs ? `${p.durationMs} ms` : '—'} mono />
         <KV k="下次重试" v={fmtDateTime(p.nextRetryAt)} mono />
-      </Surface>
-      <Surface padding={14}>
+      </div>
+      <div>
         <SectionHeader title="重试历史摘要" />
         <KV k="已重试次数" v={String(p.retryCount)} mono />
         <KV k="最大次数" v="6" mono />
         <KV k="退避策略" v="1s/5s/30s/2m/10m/30m" mono />
         <KV k="错误信息" v={p.errorMessage ?? '—'} />
-      </Surface>
+      </div>
     </div>
   );
 }
 
 function RequestTab({ p }: { p: ConnectorPushLog }) {
   return (
-    <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <Surface padding={14}>
+    <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div>
         <SectionHeader title="Request Line" />
         <pre style={codeBlock}>{p.method ?? 'POST'} {p.targetEndpoint} HTTP/1.1</pre>
-      </Surface>
-      <Surface padding={14}>
+      </div>
+      <div>
         <SectionHeader title="Request Headers" />
         <pre style={codeBlock}>
           {Object.entries(p.requestHeaders ?? {}).map(([k, v]) => `${k}: ${v}`).join('\n')}
         </pre>
-      </Surface>
-      <Surface padding={14}>
+      </div>
+      <div>
         <SectionHeader title="Request Body (JSON)" />
         <pre style={codeBlock}>{p.requestBody ?? '(no body)'}</pre>
-      </Surface>
+      </div>
     </div>
   );
 }
 
 function ResponseTab({ p }: { p: ConnectorPushLog }) {
   return (
-    <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <Surface padding={14}>
+    <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div>
         <SectionHeader title="Response Status" />
         <div style={{
           padding: '12px 14px', borderRadius: 6,
@@ -191,17 +190,17 @@ function ResponseTab({ p }: { p: ConnectorPushLog }) {
         }}>
           HTTP {p.responseStatus ?? '—'} {p.responseStatus === 200 ? 'OK' : p.responseStatus === 504 ? 'Gateway Timeout' : ''}
         </div>
-      </Surface>
-      <Surface padding={14}>
+      </div>
+      <div>
         <SectionHeader title="Response Headers" />
         <pre style={codeBlock}>
           {Object.entries(p.responseHeaders ?? {}).map(([k, v]) => `${k}: ${v}`).join('\n') || '(empty)'}
         </pre>
-      </Surface>
-      <Surface padding={14}>
+      </div>
+      <div>
         <SectionHeader title="Response Body" subtitle={p.status === 'acked' ? '解析成功 · HIS 回应数据' : '解析错误 / HIS 异常'} />
         <pre style={codeBlock}>{p.responseBody || '(empty)'}</pre>
-      </Surface>
+      </div>
     </div>
   );
 }
@@ -209,8 +208,8 @@ function ResponseTab({ p }: { p: ConnectorPushLog }) {
 function RetryTab({ p }: { p: ConnectorPushLog }) {
   const history = p.retryHistory ?? [];
   return (
-    <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
-      <Surface padding={0}>
+    <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 24 }}>
+      <div style={{ border: '1px solid rgba(15,23,42,0.06)', borderRadius: 6, overflow: 'hidden' }}>
         <div style={{ padding: '10px 14px', borderBottom: '1px solid rgba(9,9,11,0.04)' }}>
           <SectionHeader title={`重试历史 · ${history.length} 次`} />
         </div>
@@ -230,10 +229,10 @@ function RetryTab({ p }: { p: ConnectorPushLog }) {
             <span style={{ fontFamily: MONO, fontSize: 11, color: '#dc2626' }}>{r.errorMessage ?? '—'}</span>
           </div>
         ))}
-      </Surface>
+      </div>
 
       {/* 时间线视图 */}
-      <Surface padding={14}>
+      <div>
         <SectionHeader title="时间线视图" subtitle="按时间从早到晚 · 每次尝试的耗时与错误" />
         <div style={{ position: 'relative', padding: '8px 0' }}>
           <div style={{ position: 'absolute', left: 12, top: 8, bottom: 8, width: 2, background: 'rgba(9,9,11,0.06)' }} />
@@ -251,7 +250,7 @@ function RetryTab({ p }: { p: ConnectorPushLog }) {
             </div>
           ))}
         </div>
-      </Surface>
+      </div>
     </div>
   );
 }

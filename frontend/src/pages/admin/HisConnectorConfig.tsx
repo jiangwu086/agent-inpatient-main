@@ -7,7 +7,7 @@ import {
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { hisConnectorConfig } from '@/mock';
-import { Surface, StatusPill } from '@/components/ui';
+import { StatusPill } from '@/components/ui';
 import type { HisConnectorConfigItem } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -66,7 +66,7 @@ export default function HisConnectorConfig() {
 
       <div style={{ flex: 1, overflowY: 'auto', padding: 20, background: '#f8fafc' }}>
         {/* 厂商概览 */}
-        <Surface padding={16} style={{ marginBottom: 14 }}>
+        <div style={{ marginBottom: 24, paddingBottom: 16, borderBottom: '1px solid rgba(15,23,42,0.06)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 12 }}>
             <div>
               <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', color: '#71717a', textTransform: 'uppercase' }}>
@@ -86,7 +86,7 @@ export default function HisConnectorConfig() {
               </Button>
             </Space>
           </div>
-        </Surface>
+        </div>
 
         {/* 各业务场景配置卡 */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(420px, 1fr))', gap: 14 }}>
@@ -100,7 +100,7 @@ export default function HisConnectorConfig() {
 function SceneCard({ s }: { s: HisConnectorConfigItem }) {
   const protoColor = protocolColor(s.protocol);
   return (
-    <Surface padding={16}>
+    <div style={{ padding: '4px 0 16px' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10, marginBottom: 10 }}>
         <div>
           <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.06em', color: '#71717a', textTransform: 'uppercase', marginBottom: 4 }}>
@@ -128,7 +128,7 @@ function SceneCard({ s }: { s: HisConnectorConfigItem }) {
       <KV k="路由模式" v={s.routingMode === 'realtime' ? '实时（同步推送）' : s.routingMode === 'batch' ? '批量（定时聚合）' : '异步（队列）'} />
       <KV k="重试策略" v={s.retryStrategy} />
       <KV k="最后心跳" v={fmtDateTime(s.lastHeartbeatAt)} mono />
-    </Surface>
+    </div>
   );
 }
 
