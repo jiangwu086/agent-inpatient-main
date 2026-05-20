@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.knowledge.mapper.KnowledgeBaseMapper">
+
+    <sql id="cols">
+        k.id,
+        k.code,
+        k.name,
+        k.description,
+        k.visibility,
+        k.owner_id        AS ownerId,
+        k.document_count  AS documentCount,
+        k.total_chunks    AS totalChunks,
+        k.embedding_model AS embeddingModel,
+        k.category,
+        k.chunk_strategy  AS chunkStrategy,
+        k.vector_dim      AS vectorDim,
+        k.total_size_bytes AS totalSizeBytes,
+        k.embed_model     AS embedModel,
+        k.created_at      AS createdAt,
+        k.updated_at      AS updatedAt
+    </sql>
+
+    <select id="selectBasePage" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM knowledge_base k
+        <where>
+            k.deleted_at IS NULL
+            <if test="q != null and q != ''">
+                AND (k.code LIKE CONCAT('%', #{q}, '%') OR k.name LIKE CONCAT('%', #{q}, '%'))
+            </if>
+            <if test="category != null and category != ''">
+                AND k.category = #{category}
+            </if>
+            <if test="visibility != null and visibility != ''">
+                AND k.visibility = #{visibility}
+            </if>
+        </where>
+        ORDER BY k.id DESC
+    </select>
+
+    <select id="selectBaseDetail" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM knowledge_base k
+        WHERE k.id = #{id} AND k.deleted_at IS NULL
+    </select>
+</mapper>

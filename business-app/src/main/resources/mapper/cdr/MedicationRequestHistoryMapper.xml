@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.cdr.mapper.MedicationRequestHistoryMapper">
+
+    <insert id="insertHistory"
+            parameterType="cn.chocwell.inpatient.cdr.entity.MedicationRequestHistory"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO cdr_medication_request_history (
+            medication_request_id, patient_id, encounter_id, snapshot_json,
+            change_type, change_reason, changed_at, changed_by, changed_by_name,
+            source_system, source_id, synced_at, org_id
+        ) VALUES (
+            #{medicationRequestId}, #{patientId}, #{encounterId},
+            CAST(#{snapshotJson} AS JSONB),
+            #{changeType}, #{changeReason},
+            COALESCE(#{changedAt}, NOW()),
+            #{changedBy}, #{changedByName},
+            #{sourceSystem}, #{sourceId}, #{syncedAt},
+            COALESCE(#{orgId}, 1)
+        )
+    </insert>
+</mapper>

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.audit.mapper.DataAccessLogMapper">
+
+    <insert id="insertAccess" parameterType="cn.chocwell.inpatient.audit.entity.DataAccessLog">
+        INSERT INTO audit_data_access (
+            user_id, username, action, resource_type, resource_id,
+            patient_id, sensitivity_level, ip, user_agent, request_uri,
+            trace_id, accessed_at, org_id
+        ) VALUES (
+            #{userId}, #{username},
+            COALESCE(#{action}, 'read'),
+            #{resourceType}, #{resourceId},
+            #{patientId},
+            COALESCE(#{sensitivityLevel}, 'normal'),
+            #{ip}, #{userAgent}, #{requestUri},
+            #{traceId},
+            COALESCE(#{accessedAt}, NOW()),
+            COALESCE(#{orgId}, 1)
+        )
+    </insert>
+</mapper>

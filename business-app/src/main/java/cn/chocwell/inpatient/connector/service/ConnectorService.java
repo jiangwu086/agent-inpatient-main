@@ -84,6 +84,7 @@ public class ConnectorService {
         s.setSyncIntervalSec(req.getSyncIntervalSec());
         s.setTodayEvents(0L);
         s.setSuccessRate(BigDecimal.ZERO);
+        s.setVersion(0);
         sourceMapper.insert(s);
 
         if (req.getConfig() != null) {

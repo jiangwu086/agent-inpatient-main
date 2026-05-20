@@ -120,7 +120,7 @@ public class MappingService {
                     req.getChangelog() == null ? "更新字段映射" : req.getChangelog(),
                     req.getFields(), diffJson, "draft");
             m.setCurrentVersion(newVersion);
-            m.setVersion((m.getVersion() == null ? 1 : m.getVersion()) + 1);
+            // 不动 m.version（由 @Version 乐观锁自管理）
         }
 
         mappingMapper.updateById(m);
@@ -214,6 +214,7 @@ public class MappingService {
             int order = 0;
             for (JsonNode n : arr) {
                 ConnectorMappingField f = new ConnectorMappingField();
+                f.setId(idGen.nextId());
                 f.setMappingId(mappingId);
                 f.setSourceField(textOrNull(n.get("sourceField")));
                 f.setSourceType(textOrNull(n.get("sourceType")));
@@ -259,6 +260,7 @@ public class MappingService {
         int order = 0;
         for (MappingFieldRuleDto f : fields) {
             ConnectorMappingField e = new ConnectorMappingField();
+            e.setId(idGen.nextId());
             e.setMappingId(mappingId);
             e.setSourceField(f.getSourceField());
             e.setSourceType(f.getSourceType());

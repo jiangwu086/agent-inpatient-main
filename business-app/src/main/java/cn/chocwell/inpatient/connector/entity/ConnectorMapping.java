@@ -19,7 +19,7 @@ public class ConnectorMapping extends BaseEntity {
     private Long id;
     private Long sourceId;
     private String targetResource;
-    private Integer version;            // 旧 V3 字段（int）
+    // version 字段由 BaseEntity 提供并带 @Version 乐观锁；不在子类重复声明
     private String currentVersion;      // V20 新字段：当前生效版本号字符串
     private String code;
     private String description;

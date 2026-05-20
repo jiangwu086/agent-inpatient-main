@@ -11,7 +11,7 @@ import java.time.OffsetDateTime;
 @Data
 @TableName("connector_mapping_field")
 public class ConnectorMappingField {
-    @TableId(type = IdType.AUTO)
+    @TableId(type = IdType.INPUT)
     private Long id;
     private Long mappingId;
     private String sourceField;

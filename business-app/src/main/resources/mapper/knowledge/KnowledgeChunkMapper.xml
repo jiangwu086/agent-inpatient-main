@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.knowledge.mapper.KnowledgeChunkMapper">
+
+    <select id="selectByDocument" resultType="java.util.LinkedHashMap">
+        SELECT id,
+               document_id     AS documentId,
+               chunk_index     AS chunkIndex,
+               content,
+               metadata_json::text AS metadataJson,
+               created_at      AS createdAt
+        FROM knowledge_chunk
+        WHERE document_id = #{documentId}
+        ORDER BY chunk_index ASC
+        LIMIT #{limit}
+    </select>
+
+    <delete id="deleteByDocument">
+        DELETE FROM knowledge_chunk WHERE document_id = #{documentId}
+    </delete>
+</mapper>

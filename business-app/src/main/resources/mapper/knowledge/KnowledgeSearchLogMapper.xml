@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.knowledge.mapper.KnowledgeSearchLogMapper">
+
+    <select id="selectHistoryPage" resultType="java.util.LinkedHashMap">
+        SELECT id,
+               kb_id              AS kbId,
+               query,
+               top_score          AS topScore,
+               passages_count     AS passagesCount,
+               latency_ms         AS latencyMs,
+               called_by_agent_id AS calledByAgentId,
+               ts
+        FROM knowledge_search_log
+        <where>
+            <if test="kbId != null">
+                AND kb_id = #{kbId}
+            </if>
+            <if test="q != null and q != ''">
+                AND query LIKE CONCAT('%', #{q}, '%')
+            </if>
+        </where>
+        ORDER BY ts DESC
+    </select>
+
+    <select id="countByKb7d" resultType="long">
+        SELECT COUNT(*) FROM knowledge_search_log
+        WHERE kb_id = #{kbId} AND ts &gt;= NOW() - INTERVAL '7 days'
+    </select>
+</mapper>

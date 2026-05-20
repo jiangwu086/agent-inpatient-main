@@ -8,6 +8,7 @@ import cn.chocwell.inpatient.workbench.dto.PrescriptionDecisionRequest;
 import cn.chocwell.inpatient.workbench.dto.PrescriptionReviewDto;
 import cn.chocwell.inpatient.workbench.entity.PrescriptionReview;
 import cn.chocwell.inpatient.workbench.mapper.PrescriptionReviewMapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -42,6 +43,44 @@ public class PrescriptionReviewService {
         List<PrescriptionReviewDto> items = res.getRecords().stream()
                 .map(this::rowToDto).collect(Collectors.toList());
         return PageResult.of(items, res.getTotal(), res.getCurrent(), res.getSize());
+    }
+
+    /**
+     * 新建审方单（V23 起 medication_request_id 上有 partial UNIQUE 索引，
+     * 同一医嘱不允许同时存在多条未删除审方）。
+     * <p>本方法承担应用层 fast-fail：先查再写。DB 兜底唯一约束在并发下仍可拦截。
+     */
+    @Transactional
+    public PrescriptionReview create(PrescriptionReview review) {
+        if (review == null) throw new BusinessException(ErrorCode.VALIDATION, "审方单不能为空");
+        if (review.getMedicationRequestId() == null) {
+            throw new BusinessException(ErrorCode.VALIDATION, "medicationRequestId 不能为空");
+        }
+        ensureNoActiveReview(review.getMedicationRequestId());
+        mapper.insert(review);
+        return review;
+    }
+
+    /**
+     * 兼容旧调用：save = insert（不更新已有）。
+     */
+    @Transactional
+    public PrescriptionReview save(PrescriptionReview review) {
+        return create(review);
+    }
+
+    /**
+     * 同一医嘱不允许多条未删除审方。
+     */
+    private void ensureNoActiveReview(Long medicationRequestId) {
+        QueryWrapper<PrescriptionReview> qw = new QueryWrapper<>();
+        qw.eq("medication_request_id", medicationRequestId)
+          .isNull("deleted_at");
+        Long count = mapper.selectCount(qw);
+        if (count != null && count > 0) {
+            throw new BusinessException(ErrorCode.CONFLICT,
+                    "该医嘱已有未删除审方记录：medication_request_id=" + medicationRequestId);
+        }
     }
 
     public PrescriptionReviewDto detail(Long id) {

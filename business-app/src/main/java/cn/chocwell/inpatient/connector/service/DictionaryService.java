@@ -3,6 +3,7 @@ package cn.chocwell.inpatient.connector.service;
 import cn.chocwell.inpatient.common.api.BusinessException;
 import cn.chocwell.inpatient.common.api.ErrorCode;
 import cn.chocwell.inpatient.common.api.PageResult;
+import cn.chocwell.inpatient.common.util.IdGenerator;
 import cn.chocwell.inpatient.connector.dto.DictionaryDto;
 import cn.chocwell.inpatient.connector.dto.DictionaryEntryConfirmRequest;
 import cn.chocwell.inpatient.connector.dto.DictionaryEntryDto;
@@ -23,11 +24,14 @@ import java.util.*;
 public class DictionaryService {
     private final ConnectorDictionaryMapper dictMapper;
     private final ConnectorDictionaryEntryMapper entryMapper;
+    private final IdGenerator idGen;
 
     public DictionaryService(ConnectorDictionaryMapper dictMapper,
-                             ConnectorDictionaryEntryMapper entryMapper) {
+                             ConnectorDictionaryEntryMapper entryMapper,
+                             IdGenerator idGen) {
         this.dictMapper = dictMapper;
         this.entryMapper = entryMapper;
+        this.idGen = idGen;
     }
 
     public List<DictionaryDto> listDictionaries() {
@@ -108,7 +112,7 @@ public class DictionaryService {
         int inserted = 0;
         for (DictionaryEntryDto r : rows == null ? Collections.<DictionaryEntryDto>emptyList() : rows) {
             ConnectorDictionaryEntry e = new ConnectorDictionaryEntry();
-            e.setId(System.currentTimeMillis() + (long) (Math.random() * 1000));
+            e.setId(idGen.nextId());
             e.setDictId(d.getId());
             e.setSourceCode(r.getSourceCode());
             e.setSourceLabel(r.getSourceLabel());

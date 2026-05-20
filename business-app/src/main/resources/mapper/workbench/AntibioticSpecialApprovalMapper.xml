@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.workbench.mapper.AntibioticSpecialApprovalMapper">
+
+    <insert id="insertApproval"
+            parameterType="cn.chocwell.inpatient.workbench.entity.AntibioticSpecialApproval"
+            useGeneratedKeys="true" keyProperty="id">
+        INSERT INTO wb_antibiotic_special_approval (
+            medication_request_id, patient_id, encounter_id,
+            drug_name, atc_code,
+            applicant_id, applicant_name, applicant_reason, applied_at,
+            senior_physician_id, senior_physician_name, senior_approved_at, senior_comment,
+            pharmacist_id, pharmacist_name, pharmacy_approved_at, pharmacy_comment,
+            status, rejected_reason, expires_at,
+            approval_chain_json, org_id
+        ) VALUES (
+            #{medicationRequestId}, #{patientId}, #{encounterId},
+            #{drugName}, #{atcCode},
+            #{applicantId}, #{applicantName}, #{applicantReason}, #{appliedAt},
+            #{seniorPhysicianId}, #{seniorPhysicianName}, #{seniorApprovedAt}, #{seniorComment},
+            #{pharmacistId}, #{pharmacistName}, #{pharmacyApprovedAt}, #{pharmacyComment},
+            COALESCE(#{status}, 'pending_senior'), #{rejectedReason}, #{expiresAt},
+            CAST(#{approvalChainJson} AS JSONB),
+            COALESCE(#{orgId}, 1)
+        )
+    </insert>
+
+    <update id="updateApprovalChain"
+            parameterType="cn.chocwell.inpatient.workbench.entity.AntibioticSpecialApproval">
+        UPDATE wb_antibiotic_special_approval
+        SET approval_chain_json = CAST(#{approvalChainJson} AS JSONB),
+            updated_at = NOW()
+        WHERE id = #{id} AND deleted_at IS NULL
+    </update>
+</mapper>

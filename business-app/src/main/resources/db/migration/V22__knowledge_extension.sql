@@ -4,6 +4,7 @@
 -- ============================================================================
 
 -- knowledge_base 增列
+ALTER TABLE knowledge_base ADD COLUMN IF NOT EXISTS updated_by       BIGINT;
 ALTER TABLE knowledge_base ADD COLUMN IF NOT EXISTS category         VARCHAR(32);
 ALTER TABLE knowledge_base ADD COLUMN IF NOT EXISTS chunk_strategy   VARCHAR(32);
 ALTER TABLE knowledge_base ADD COLUMN IF NOT EXISTS vector_dim       INTEGER;
