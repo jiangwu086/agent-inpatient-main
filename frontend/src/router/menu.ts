@@ -83,7 +83,6 @@ export const menuConfig: MenuConfig[] = [
         children: [
           { key: 'billing-charges',    label: '服务费收入',     path: '/admin/billing-charges' },
           { key: 'his-push',           label: 'HIS 对接监控',   path: '/admin/his-integration' },
-          { key: 'his-connector-cfg',  label: 'HIS 连接器配置', path: '/admin/his-connector-config' },
           { key: 'adr-submissions',    label: 'ADR 上报日志',   path: '/admin/adr-submissions' },
         ],
       },

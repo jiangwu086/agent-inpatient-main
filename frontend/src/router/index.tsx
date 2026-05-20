@@ -65,7 +65,6 @@ import BillingChargeList from '@/pages/admin/BillingChargeList';
 import BillingChargeDetail from '@/pages/admin/BillingChargeDetail';
 import HisIntegrationMonitor from '@/pages/admin/HisIntegrationMonitor';
 import HisPushDetail from '@/pages/admin/HisPushDetail';
-import HisConnectorConfig from '@/pages/admin/HisConnectorConfig';
 import AdrSubmissionLog from '@/pages/admin/AdrSubmissionLog';
 import AdrSubmissionDetail from '@/pages/admin/AdrSubmissionDetail';
 
@@ -165,7 +164,6 @@ const router = createBrowserRouter([
       { path: '/admin/billing-charges/:id',     element: <BillingChargeDetail /> },
       { path: '/admin/his-integration',         element: <HisIntegrationMonitor /> },
       { path: '/admin/his-integration/:id',     element: <HisPushDetail /> },
-      { path: '/admin/his-connector-config',    element: <HisConnectorConfig /> },
       { path: '/admin/adr-submissions',         element: <AdrSubmissionLog /> },
       { path: '/admin/adr-submissions/:id',     element: <AdrSubmissionDetail /> },
 
