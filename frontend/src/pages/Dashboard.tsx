@@ -1,5 +1,6 @@
 // 工作台 v6 · 三栏 Inbox · 可拖动 · 右栏完整报告
-import { Button, Select, Input, Tooltip } from 'antd';
+import { Button, Select, Input, Tooltip, DatePicker, Popover } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
 import { useNavigate } from 'react-router-dom';
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { DirectorDashboard } from './DirectorDashboard';
@@ -7,7 +8,7 @@ import {
   ArrowRightOutlined, CheckCircleFilled, FileTextOutlined, MonitorOutlined,
   ApartmentOutlined, MedicineBoxOutlined, ReadOutlined, ThunderboltFilled,
   ClockCircleOutlined, WarningFilled, CheckOutlined, RollbackOutlined, StopOutlined,
-  SearchOutlined,
+  SearchOutlined, CalendarOutlined,
 } from '@ant-design/icons';
 import { todoTasks, currentUser } from '@/mock';
 import { detailedPatient } from '@/mock/patient-detail';
@@ -112,6 +113,7 @@ export default function Dashboard() {
   const [riskFilter, setRiskFilter] = useState<string[]>(role.defaultRiskFilter ?? []);
   const [originFilter, setOriginFilter] = useState<string | null>(null);  // 归属来源过滤（单选）
   const [search, setSearch] = useState('');
+  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs]>([dayjs().startOf('day'), dayjs().endOf('day')]);
   const [selectedId, setSelectedId] = useState<number | null>(todoTasks[0]?.id ?? null);
   const [leftW, setLeftW] = useState(180);
   const [centerW, setCenterW] = useState(280);
@@ -297,21 +299,45 @@ export default function Dashboard() {
             display: 'flex', alignItems: 'center', gap: 6,
           }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
-                <div style={{ fontSize: 14, fontWeight: 600, color: '#09090b' }}>{bucket.label}</div>
-                <div style={{
-                  fontSize: 11, color: '#3f3f46', fontWeight: 500,
-                  fontFamily: "'JetBrains Mono'", letterSpacing: '0.01em',
-                }}>
-                  {(() => {
-                    const now = new Date();
-                    const weekday = ['日', '一', '二', '三', '四', '五', '六'][now.getDay()];
-                    return `${now.getFullYear()} 年 ${now.getMonth() + 1} 月 ${now.getDate()} 日 · 周${weekday}`;
-                  })()}
-                </div>
+              <div style={{ fontSize: 14, fontWeight: 600, color: '#09090b' }}>{bucket.label}</div>
+              <div style={{ fontSize: 11, color: '#71717a' }}>
+                {filtered.length} 条 · 按 SLA 排序
+                {!(dateRange[0].isSame(dayjs().startOf('day')) && dateRange[1].isSame(dayjs().endOf('day'))) && (
+                  <span style={{ marginLeft: 6, color: '#2563eb', fontFamily: "'JetBrains Mono'" }}>
+                    · {dateRange[0].format('MM/DD')}{dateRange[0].isSame(dateRange[1], 'day') ? '' : `–${dateRange[1].format('MM/DD')}`}
+                  </span>
+                )}
               </div>
-              <div style={{ fontSize: 11, color: '#71717a' }}>{filtered.length} 条 · 按 SLA 排序</div>
             </div>
+            <Popover
+              placement="bottomRight"
+              trigger="click"
+              content={
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 8, minWidth: 280 }}>
+                  <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                    <Button size="small" type={dateRange[0].isSame(dayjs().startOf('day')) && dateRange[1].isSame(dayjs().endOf('day')) ? 'primary' : 'default'}
+                      onClick={() => setDateRange([dayjs().startOf('day'), dayjs().endOf('day')])}>今天</Button>
+                    <Button size="small"
+                      onClick={() => setDateRange([dayjs().subtract(1, 'day').startOf('day'), dayjs().subtract(1, 'day').endOf('day')])}>昨天</Button>
+                    <Button size="small"
+                      onClick={() => setDateRange([dayjs().subtract(6, 'day').startOf('day'), dayjs().endOf('day')])}>近 7 天</Button>
+                    <Button size="small"
+                      onClick={() => setDateRange([dayjs().subtract(29, 'day').startOf('day'), dayjs().endOf('day')])}>近 30 天</Button>
+                  </div>
+                  <DatePicker.RangePicker
+                    size="small" allowClear={false}
+                    value={dateRange}
+                    onChange={(v) => v && v[0] && v[1] && setDateRange([v[0].startOf('day'), v[1].endOf('day')])}
+                  />
+                </div>
+              }
+            >
+              <Tooltip title="日期过滤">
+                <Button size="small" type="text" icon={<CalendarOutlined style={{
+                  color: dateRange[0].isSame(dayjs().startOf('day')) && dateRange[1].isSame(dayjs().endOf('day')) ? '#71717a' : '#2563eb',
+                }} />} />
+              </Tooltip>
+            </Popover>
             <Select mode="multiple" placeholder="风险" allowClear
               value={riskFilter} onChange={setRiskFilter}
               size="small" style={{ minWidth: 110 }} maxTagCount="responsive"
@@ -427,7 +453,8 @@ export default function Dashboard() {
 
               {/* 单据 Body + 右侧 ToC nav —— absolute 浮动不占栏 */}
               <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#f8fafc' }}>
-                <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 104px 10px 14px', scrollbarGutter: 'stable' }}>
+                <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 14px 10px 14px', scrollbarGutter: 'stable' }}>
+                <div aria-hidden style={{ float: 'right', width: 96, height: 540, marginLeft: 16, pointerEvents: 'none' }} />
                 {/* ─── 病案首页 ─── */}
                 <HisBox id="sec-basic" source="HIS" title="病案首页 / 入院信息">
                   <HisGrid items={[
