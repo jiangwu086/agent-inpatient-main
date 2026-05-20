@@ -4,6 +4,8 @@ import { ConfigProvider } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
+import { ErrorBoundary } from '@/components/ErrorBoundary';
+import { GlobalLoading } from '@/components/GlobalLoading';
 import 'antd/dist/reset.css';
 import './styles/global.css';
 
@@ -140,7 +142,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       }}
     >
       <QueryClientProvider client={queryClient}>
-        <App />
+        <ErrorBoundary>
+          <GlobalLoading />
+          <App />
+        </ErrorBoundary>
       </QueryClientProvider>
     </ConfigProvider>
   </React.StrictMode>

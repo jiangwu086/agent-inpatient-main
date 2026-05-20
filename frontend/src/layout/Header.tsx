@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import { Layout, Space, Avatar, Dropdown, Badge, Select, Modal, message as antdMessage } from 'antd';
+import { useQuery } from '@tanstack/react-query';
 import {
   BellOutlined, MessageOutlined, UserOutlined, LogoutOutlined,
   SettingOutlined, BankOutlined, EnvironmentOutlined, SwapOutlined,
@@ -7,10 +8,12 @@ import {
 } from '@ant-design/icons';
 import type { MenuProps } from 'antd';
 import { useNavigate } from 'react-router-dom';
-import { currentUser, currentHospital } from '@/mock';
+import { currentHospital } from '@/mock/current-user';
 import { roleProfiles } from '@/mock/roles';
 import { messages as allMessages } from '@/mock/messages';
 import { useRoleStore, useCurrentRole } from '@/stores/role';
+import { useAuthStore } from '@/stores/auth';
+import { authApi, messageApi } from '@/api/auth';
 import type { MessageItem, MessageCategory } from '@/types';
 
 const { Header: AntHeader } = Layout;
@@ -38,16 +41,28 @@ export function AppHeader() {
   const navigate = useNavigate();
   const setRole = useRoleStore((s) => s.setRole);
   const currentRole = useCurrentRole();
+  const authUser = useAuthStore((s) => s.user);
+  const logoutStore = useAuthStore((s) => s.logout);
 
-  // 实时未读计数 + 预览
-  const unreadAlerts = useMemo(
-    () => allMessages.filter((m) => m.category === 'alert' && m.status === 'unread').length,
-    [],
-  );
-  const unreadTaskChat = useMemo(
-    () => allMessages.filter((m) => (m.category === 'task' || m.category === 'chat') && m.status === 'unread').length,
-    [],
-  );
+  // 当前用户：优先用 auth store；未登录时回退 mock 字段，避免 UI 崩
+  const currentUser = useMemo(() => ({
+    displayName: authUser?.displayName ?? '未登录',
+    username: authUser?.username ?? '--',
+    primaryDeptName: authUser?.primaryDeptName ?? '--',
+    roles: (authUser?.roleNames ?? authUser?.roleIds ?? []) as string[],
+  }), [authUser]);
+
+  // 未读计数：真接口，30s 轮询；失败/未登录回退 mock
+  const { data: unread } = useQuery({
+    queryKey: ['inbox', 'unread-count'],
+    queryFn: () => messageApi.unreadCount(),
+    refetchInterval: 30_000,
+    staleTime: 15_000,
+  });
+  const unreadAlerts = unread?.byCategory?.alert
+    ?? allMessages.filter((m) => m.category === 'alert' && m.status === 'unread').length;
+  const unreadTaskChat = (unread?.byCategory?.task ?? 0) + (unread?.byCategory?.chat ?? 0)
+    || allMessages.filter((m) => (m.category === 'task' || m.category === 'chat') && m.status === 'unread').length;
 
   const alertPreviews = useMemo<MessageItem[]>(
     () => allMessages
@@ -71,9 +86,15 @@ export function AppHeader() {
       okText: '退出',
       okType: 'danger',
       cancelText: '取消',
-      onOk: () => {
+      onOk: async () => {
+        try {
+          await authApi.logout();
+        } catch {
+          /* 后端登出失败也继续本地清理 */
+        }
+        logoutStore();
         antdMessage.success('已退出登录');
-        navigate('/login');
+        navigate('/login', { replace: true });
       },
     });
   };
@@ -117,7 +138,9 @@ export function AppHeader() {
               <UserOutlined style={{ color: '#71717a', fontSize: 11 }} />
               <span style={{ color: '#a1a1aa' }}>权限</span>
               <span style={{ fontWeight: 500, color: '#09090b', marginLeft: 'auto' }}>
-                {currentUser.roles.map((r) => r === 'pharmacist' ? '药师' : r === 'admin' ? '管理员' : r).join(' / ')}
+                {currentUser.roles.length === 0
+                  ? '--'
+                  : currentUser.roles.map((r) => r === 'pharmacist' ? '药师' : r === 'admin' ? '管理员' : r).join(' / ')}
               </span>
             </div>
           </div>

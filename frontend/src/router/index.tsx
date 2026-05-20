@@ -1,6 +1,7 @@
 import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
 import { AppLayout } from '@/layout/AppLayout';
 import { PlaceholderPage } from '@/components/Placeholder';
+import { RequireAuth } from '@/router/guards';
 
 import Login from '@/pages/Login';
 import Dashboard from '@/pages/Dashboard';
@@ -71,6 +72,8 @@ import AdrSubmissionDetail from '@/pages/admin/AdrSubmissionDetail';
 const router = createBrowserRouter([
   { path: '/login', element: <Login /> },
   {
+    element: <RequireAuth />,
+    children: [{
     element: <AppLayout />,
     children: [
       { path: '/', element: <Navigate to="/dashboard" replace /> },
@@ -169,6 +172,7 @@ const router = createBrowserRouter([
 
       { path: '*', element: <PlaceholderPage title="页面未找到" description="404 - 此路径未配置" /> },
     ],
+  }],
   },
 ]);
 

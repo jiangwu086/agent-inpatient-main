@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { AppHeader } from './Header';
 import { Sidebar } from './Sidebar';
 import { useUiStore } from '@/stores/ui';
+import { useAuthStore } from '@/stores/auth';
+import { authApi } from '@/api/auth';
+import { subscribe } from '@/api/broadcast';
 
 const { Sider, Content } = Layout;
 
@@ -27,6 +30,28 @@ function initialCollapsed(): boolean {
 export function AppLayout() {
   const [collapsed, setCollapsedState] = useState<boolean>(initialCollapsed);
   const chromeHidden = useUiStore((s) => s.chromeHidden);
+  const token = useAuthStore((s) => s.token);
+  const setUser = useAuthStore((s) => s.setUser);
+
+  // 启动时若已有 token 但 user 缺失，调 /auth/me 同步用户与权限
+  useEffect(() => {
+    if (!token) return;
+    let cancelled = false;
+    authApi.me().then((u) => { if (!cancelled) setUser(u); }).catch(() => { /* 401 由拦截器处理 */ });
+    return () => { cancelled = true; };
+  }, [token, setUser]);
+
+  // 跨 tab 同步：监听 auth:logout
+  useEffect(() => {
+    return subscribe((msg) => {
+      if (msg.type === 'auth:logout') {
+        useAuthStore.getState().logout({ silent: true });
+        if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/login')) {
+          window.location.href = '/login';
+        }
+      }
+    });
+  }, []);
 
   const setCollapsed = (v: boolean) => {
     setCollapsedState(v);

@@ -1,5 +1,8 @@
+import { useState } from 'react';
 import { Form, Input, Button, Checkbox, message } from 'antd';
 import { useNavigate } from 'react-router-dom';
+import { authApi } from '@/api/auth';
+import { useAuthStore } from '@/stores/auth';
 
 const RX_WATERMARK = [
   'J01CR02  amoxicillin/clavulanic acid  1.2g q8h  iv',
@@ -16,6 +19,28 @@ const RX_WATERMARK = [
 
 export default function Login() {
   const navigate = useNavigate();
+  const login = useAuthStore((s) => s.login);
+  const [loading, setLoading] = useState(false);
+
+  const handleSubmit = async (values: { username: string; password: string }) => {
+    setLoading(true);
+    try {
+      const res = await authApi.login(values.username, values.password);
+      login(res.accessToken, res.user);
+      message.success('登录成功');
+      const ret = new URLSearchParams(window.location.search).get('return');
+      navigate(ret && ret.startsWith('/') ? ret : '/dashboard', { replace: true });
+    } catch (err) {
+      const m = err instanceof Error ? err.message : '登录失败';
+      message.error(m || '登录失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleSso = () => {
+    message.info('SSO 登录尚未配置，请联系信息科');
+  };
 
   return (
     <div style={{
@@ -110,10 +135,7 @@ export default function Login() {
         <Form
           layout="vertical"
           initialValues={{ username: 'admin', password: 'admin123', captcha: 'AB12' }}
-          onFinish={() => {
-            message.success('登录成功');
-            navigate('/dashboard');
-          }}
+          onFinish={handleSubmit}
         >
           <Form.Item label={<Label>工号 / 手机号</Label>} name="username" rules={[{ required: true }]}>
             <Input size="large" placeholder="请输入工号或手机号" autoComplete="username" />
@@ -162,6 +184,7 @@ export default function Login() {
             htmlType="submit"
             size="large"
             block
+            loading={loading}
             style={{ height: 42, fontWeight: 500 }}
           >
             登 录
@@ -171,13 +194,17 @@ export default function Login() {
             marginTop: 16,
             textAlign: 'center',
           }}>
-            <a style={{
-              fontSize: 12,
-              color: '#6b7280',
-              textDecoration: 'underline',
-              textUnderlineOffset: 2,
-              textDecorationColor: '#d1d5db',
-            }}>使用 院内 SSO（AD/LDAP）登录</a>
+            <a
+              onClick={handleSso}
+              style={{
+                fontSize: 12,
+                color: '#6b7280',
+                textDecoration: 'underline',
+                textUnderlineOffset: 2,
+                textDecorationColor: '#d1d5db',
+                cursor: 'pointer',
+              }}
+            >使用 院内 SSO（AD/LDAP）登录</a>
           </div>
         </Form>
       </div>
