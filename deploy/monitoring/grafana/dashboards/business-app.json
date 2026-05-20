@@ -1,0 +1,60 @@
+{
+  "uid": "inpatient-business",
+  "title": "业务后端 business-app",
+  "tags": ["inpatient", "business-app"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "实例可用性 (up)",
+      "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0},
+      "targets": [{"expr": "up{job=\"business-app\"}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"mappings": [{"type": "value", "options": {"0": {"text": "DOWN", "color": "red"}, "1": {"text": "UP", "color": "green"}}}]}}
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "QPS (5m)",
+      "gridPos": {"h": 4, "w": 6, "x": 6, "y": 0},
+      "targets": [{"expr": "sum(rate(http_server_requests_seconds_count{job=\"business-app\",uri!~\"/actuator.*\"}[5m]))", "refId": "A"}]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "错误率 (5m, 5xx)",
+      "gridPos": {"h": 4, "w": 6, "x": 12, "y": 0},
+      "targets": [{"expr": "sum(rate(http_server_requests_seconds_count{job=\"business-app\",status=~\"5..\"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{job=\"business-app\"}[5m])), 0.0001)", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "percentunit"}}
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "JVM 已用堆",
+      "gridPos": {"h": 4, "w": 6, "x": 18, "y": 0},
+      "targets": [{"expr": "jvm_memory_used_bytes{job=\"business-app\",area=\"heap\"}", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "decbytes"}}
+    },
+    {
+      "id": 5,
+      "type": "timeseries",
+      "title": "HTTP P50/P95/P99 (s)",
+      "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4},
+      "targets": [
+        {"expr": "histogram_quantile(0.5, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"business-app\",uri!~\"/actuator.*\"}[5m])))", "refId": "P50", "legendFormat": "p50"},
+        {"expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"business-app\",uri!~\"/actuator.*\"}[5m])))", "refId": "P95", "legendFormat": "p95"},
+        {"expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"business-app\",uri!~\"/actuator.*\"}[5m])))", "refId": "P99", "legendFormat": "p99"}
+      ]
+    },
+    {
+      "id": 6,
+      "type": "timeseries",
+      "title": "Top 10 慢接口 (5m p95)",
+      "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4},
+      "targets": [{"expr": "topk(10, histogram_quantile(0.95, sum by (le, uri) (rate(http_server_requests_seconds_bucket{job=\"business-app\",uri!~\"/actuator.*\"}[5m]))))", "refId": "A", "legendFormat": "{{uri}}"}]
+    }
+  ]
+}

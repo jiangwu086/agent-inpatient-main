@@ -1,0 +1,27 @@
+{
+  "uid": "inpatient-redis",
+  "title": "Redis",
+  "tags": ["inpatient", "redis"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "30s",
+  "time": {"from": "now-1h", "to": "now"},
+  "panels": [
+    {"id": 1, "type": "stat", "title": "Redis 在线", "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0},
+      "targets": [{"expr": "redis_up", "refId": "A"}]},
+    {"id": 2, "type": "stat", "title": "内存使用", "gridPos": {"h": 4, "w": 6, "x": 6, "y": 0},
+      "targets": [{"expr": "redis_memory_used_bytes", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "decbytes"}}},
+    {"id": 3, "type": "stat", "title": "Key 总数", "gridPos": {"h": 4, "w": 6, "x": 12, "y": 0},
+      "targets": [{"expr": "sum(redis_db_keys)", "refId": "A"}]},
+    {"id": 4, "type": "stat", "title": "连接数", "gridPos": {"h": 4, "w": 6, "x": 18, "y": 0},
+      "targets": [{"expr": "redis_connected_clients", "refId": "A"}]},
+    {"id": 5, "type": "timeseries", "title": "命令速率", "gridPos": {"h": 8, "w": 12, "x": 0, "y": 4},
+      "targets": [{"expr": "rate(redis_commands_processed_total[5m])", "refId": "A"}]},
+    {"id": 6, "type": "timeseries", "title": "命中 / 未命中", "gridPos": {"h": 8, "w": 12, "x": 12, "y": 4},
+      "targets": [
+        {"expr": "rate(redis_keyspace_hits_total[5m])", "refId": "H", "legendFormat": "hits"},
+        {"expr": "rate(redis_keyspace_misses_total[5m])", "refId": "M", "legendFormat": "misses"}
+      ]}
+  ]
+}

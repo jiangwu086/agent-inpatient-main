@@ -28,10 +28,22 @@ management:
   endpoints:
     web:
       exposure:
-        include: health,info,metrics
+        include: health,info,metrics,prometheus
   endpoint:
     health:
       show-details: when-authorized
+  metrics:
+    tags:
+      application: ${spring.application.name}
+    distribution:
+      percentiles-histogram:
+        http.server.requests: true
+      slo:
+        http.server.requests: 100ms,300ms,1s,2s,5s
+  prometheus:
+    metrics:
+      export:
+        enabled: true
 
 mybatis-plus:
   configuration:
@@ -62,6 +74,17 @@ chocwell:
     default-qps: 30
   auth:
     whitelist: /api/healthz,/api/hello,/api/v1/iam/auth/login,/api/v1/iam/auth/sso,/api/v1/settings/alerts/_webhook,/api/v1/monitoring/heartbeat,/api/v1/his/_internal/**,/v3/api-docs/**,/swagger-ui/**,/swagger-ui.html,/actuator/**
+    lockout:
+      max-failures: ${AUTH_LOCKOUT_MAX_FAILURES:5}
+      window-seconds: ${AUTH_LOCKOUT_WINDOW_SECONDS:1800}
+      duration-seconds: ${AUTH_LOCKOUT_DURATION_SECONDS:1800}
+  cors:
+    # 私有化部署：显式白名单，逗号分隔。生产请改成真实前端域名（http(s)://hospital.local 等）。
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:18800,http://localhost:5173,http://127.0.0.1:18800,http://127.0.0.1:5173}
+    allowed-methods: GET,POST,PUT,PATCH,DELETE,OPTIONS
+    allowed-headers: '*'
+    allow-credentials: true
+    max-age: 3600
   crypto:
     master-key: ${CRYPTO_MASTER_KEY:change-me-in-prod-please-rotate-this-key-32b}
   alerts:

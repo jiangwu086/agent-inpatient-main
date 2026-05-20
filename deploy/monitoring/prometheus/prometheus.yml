@@ -1,0 +1,55 @@
+# Prometheus 主配置
+# scrape：business-app actuator/prometheus + 三个 exporter
+# alerts：本地 alerts.yml（无独立 alertmanager；业务侧 webhook 接 settings/alerts/_webhook）
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: inpatient-onprem
+    env: ${ENV:-prod}
+
+rule_files:
+  - /etc/prometheus/alerts.yml
+
+# Alertmanager 在私有化场景常常被替换为应用内 webhook
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: []   # 留空：由业务侧直接接 prometheus webhook（/api/v1/settings/alerts/_webhook）
+      # 当部署独立 alertmanager 时改为 ['alertmanager:9093']
+
+scrape_configs:
+  - job_name: prometheus
+    static_configs:
+      - targets: ['localhost:9090']
+
+  - job_name: business-app
+    metrics_path: /actuator/prometheus
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['inpatient-business-app:8080']
+        labels:
+          component: business-app
+          service: business-app
+
+  - job_name: node
+    static_configs:
+      - targets: ['inpatient-node-exporter:9100']
+        labels:
+          component: node
+          service: host
+
+  - job_name: postgres
+    static_configs:
+      - targets: ['inpatient-postgres-exporter:9187']
+        labels:
+          component: postgres
+          service: postgres
+
+  - job_name: redis
+    static_configs:
+      - targets: ['inpatient-redis-exporter:9121']
+        labels:
+          component: redis
+          service: redis

@@ -1,0 +1,26 @@
+# agent-inpatient 定时任务模板
+# 安装: crontab -e 后将以下内容粘贴，按部署路径替换 /opt/agent-inpatient
+#
+# 重要：每条 cron 必须用绝对路径，且通过 bash 包装；DOCKER_HOST/PATH 不一定继承
+#
+# 检查: crontab -l
+# 日志: 各脚本自身写 ./backups/pg/backup.log 等
+
+SHELL=/bin/bash
+PATH=/usr/local/bin:/usr/bin:/bin
+INPATIENT_HOME=/opt/agent-inpatient
+
+# ============ 每日 02:00 PostgreSQL 全量备份 ============
+0 2 * * *  cd $INPATIENT_HOME && ./deploy/backup/pg-backup.sh >> $INPATIENT_HOME/backups/pg/cron.log 2>&1
+
+# ============ 每日 03:30 容器日志归档（昨日全天） ============
+30 3 * * *  cd $INPATIENT_HOME && ./deploy/logs/rotate.sh >> $INPATIENT_HOME/logs/rotate.log 2>&1
+
+# ============ 每月 25 号 04:00 audit_log 分区滚动 ============
+0 4 25 * *  cd $INPATIENT_HOME && ./deploy/db/partition-rotate.sh >> $INPATIENT_HOME/logs/partition-rotate.log 2>&1
+
+# ============ 每月 1 号 05:00 恢复演练（生产强烈推荐） ============
+0 5 1 * *  cd $INPATIENT_HOME && ./deploy/backup/pg-restore.sh --latest --drill >> $INPATIENT_HOME/backups/pg/drill.log 2>&1
+
+# ============ 每周日 06:00 清理 dangling docker image，节省空间 ============
+0 6 * * 0  docker image prune -f >> $INPATIENT_HOME/logs/docker-prune.log 2>&1

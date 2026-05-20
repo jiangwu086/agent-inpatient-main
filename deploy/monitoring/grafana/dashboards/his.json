@@ -1,0 +1,23 @@
+{
+  "uid": "inpatient-his",
+  "title": "HIS 集成与回写",
+  "tags": ["inpatient", "his"],
+  "timezone": "browser",
+  "schemaVersion": 39,
+  "refresh": "1m",
+  "time": {"from": "now-6h", "to": "now"},
+  "panels": [
+    {"id": 1, "type": "stat", "title": "HIS Push 总量（1h）", "gridPos": {"h": 4, "w": 6, "x": 0, "y": 0},
+      "targets": [{"expr": "sum(increase(chocwell_his_push_total[1h]))", "refId": "A"}]},
+    {"id": 2, "type": "stat", "title": "死信率 (10m)", "gridPos": {"h": 4, "w": 6, "x": 6, "y": 0},
+      "targets": [{"expr": "sum(rate(chocwell_his_push_total{result=\"dead_letter\"}[10m])) / clamp_min(sum(rate(chocwell_his_push_total[10m])), 0.0001)", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "percentunit"}}},
+    {"id": 3, "type": "stat", "title": "15 元加收回写成功率", "gridPos": {"h": 4, "w": 6, "x": 12, "y": 0},
+      "targets": [{"expr": "sum(rate(chocwell_billing_writeback_total{result=\"success\"}[1h])) / clamp_min(sum(rate(chocwell_billing_writeback_total[1h])), 0.0001)", "refId": "A"}],
+      "fieldConfig": {"defaults": {"unit": "percentunit"}}},
+    {"id": 4, "type": "stat", "title": "ADR 上报失败 (1h)", "gridPos": {"h": 4, "w": 6, "x": 18, "y": 0},
+      "targets": [{"expr": "increase(chocwell_adr_submission_total{result=\"failed\"}[1h])", "refId": "A"}]},
+    {"id": 5, "type": "timeseries", "title": "HIS Push 按结果分布", "gridPos": {"h": 8, "w": 24, "x": 0, "y": 4},
+      "targets": [{"expr": "sum by (result) (rate(chocwell_his_push_total[5m]))", "refId": "A", "legendFormat": "{{result}}"}]}
+  ]
+}

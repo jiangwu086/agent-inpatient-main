@@ -1,0 +1,129 @@
+# 院内 AI 系统 P1 告警规则
+# 共 12 条；severity: critical / warning / info
+# 标签 component 与 Prometheus webhook → AlertService.receiveWebhook 字段映射保持一致
+groups:
+  - name: business-app
+    interval: 30s
+    rules:
+      - alert: BusinessAppDown
+        expr: up{job="business-app"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: business-app
+        annotations:
+          summary: 业务后端无响应
+          description: business-app 实例 {{ $labels.instance }} 已离线超过 1 分钟
+
+      - alert: BusinessAppP95LatencyHigh
+        expr: histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="business-app",uri!~"/actuator.*"}[5m]))) > 2
+        for: 5m
+        labels:
+          severity: warning
+          component: business-app
+        annotations:
+          summary: business-app p95 延迟超过 2s
+          description: 5 分钟 p95 延迟 = {{ $value }}s，超过 SLO 2s 阈值
+
+      - alert: JwtSecretNotConfigured
+        expr: chocwell_security_jwt_secret_default == 1
+        for: 1m
+        labels:
+          severity: critical
+          component: business-app
+        annotations:
+          summary: JWT secret 仍使用默认值
+          description: 生产环境必须显式配置 JWT_SECRET 环境变量
+
+      - alert: AuditLogWriteFailure
+        expr: increase(chocwell_audit_write_failed_total[5m]) > 0
+        for: 1m
+        labels:
+          severity: critical
+          component: audit
+        annotations:
+          summary: audit_log 写入失败
+          description: 近 5 分钟出现 audit_log 写入失败 {{ $value }} 次，可能违反医疗合规
+
+      - alert: HisPushDeadLetterRateHigh
+        expr: (sum(rate(chocwell_his_push_total{result="dead_letter"}[10m])) / clamp_min(sum(rate(chocwell_his_push_total[10m])), 0.0001)) > 0.05
+        for: 10m
+        labels:
+          severity: warning
+          component: his
+        annotations:
+          summary: HIS 回写死信率 > 5%
+          description: 近 10 分钟 HIS push 死信率 = {{ $value | humanizePercentage }}
+
+      - alert: BillingWritebackFailureRateHigh
+        expr: (sum(rate(chocwell_billing_writeback_total{result="failed"}[10m])) / clamp_min(sum(rate(chocwell_billing_writeback_total[10m])), 0.0001)) > 0.1
+        for: 10m
+        labels:
+          severity: warning
+          component: billing
+        annotations:
+          summary: 15 元加收回写失败率 > 10%
+          description: 近 10 分钟药学服务费回写失败率 = {{ $value | humanizePercentage }}
+
+      - alert: AdrSubmissionFailed
+        expr: increase(chocwell_adr_submission_total{result="failed"}[15m]) > 0
+        for: 5m
+        labels:
+          severity: warning
+          component: adr
+        annotations:
+          summary: ADR 上报失败
+          description: 近 15 分钟出现 ADR 国家平台上报失败 {{ $value }} 次
+
+      - alert: CockpitMaterializedViewRefreshFailed
+        expr: time() - chocwell_cockpit_mv_last_refresh_timestamp_seconds > 3600
+        for: 5m
+        labels:
+          severity: warning
+          component: cockpit
+        annotations:
+          summary: 驾驶舱物化视图刷新滞后
+          description: 物化视图 {{ $labels.view }} 距上次刷新已超过 1 小时
+
+  - name: infra
+    interval: 30s
+    rules:
+      - alert: PgConnectionsHigh
+        expr: (sum(pg_stat_activity_count) / on() (pg_settings_max_connections)) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+          component: postgres
+        annotations:
+          summary: PG 连接数 > 80%
+          description: 当前连接占用 = {{ $value | humanizePercentage }}
+
+      - alert: PgSlowQueryDetected
+        expr: max(pg_stat_activity_max_tx_duration{state="active"}) > 5
+        for: 2m
+        labels:
+          severity: warning
+          component: postgres
+        annotations:
+          summary: PG 存在持续 > 5s 的慢查询
+          description: 最长事务运行时间 = {{ $value }}s
+
+      - alert: RedisMemoryHigh
+        expr: (redis_memory_used_bytes / clamp_min(redis_memory_max_bytes, 1)) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+          component: redis
+        annotations:
+          summary: Redis 内存使用 > 80%
+          description: 当前内存占用 = {{ $value | humanizePercentage }}
+
+      - alert: DiskSpaceLow
+        expr: (1 - node_filesystem_avail_bytes{fstype!~"tmpfs|overlay|squashfs"} / node_filesystem_size_bytes{fstype!~"tmpfs|overlay|squashfs"}) > 0.85
+        for: 10m
+        labels:
+          severity: critical
+          component: node
+        annotations:
+          summary: 磁盘使用率 > 85%
+          description: 挂载点 {{ $labels.mountpoint }} 使用率 = {{ $value | humanizePercentage }}

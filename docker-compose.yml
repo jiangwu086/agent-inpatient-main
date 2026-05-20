@@ -7,44 +7,70 @@ services:
     environment:
       POSTGRES_DB: inpatient
       POSTGRES_USER: inpatient
-      POSTGRES_PASSWORD: inpatient_dev_pwd
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-inpatient_dev_pwd}
     ports:
       - "15432:5432"   # 宿主机 15432 避免与本机已有 postgres 冲突
     volumes:
       - pg_data:/var/lib/postgresql/data
+      - pg_wal_archive:/var/lib/postgresql/wal_archive
+      - ./deploy/db/postgresql.conf:/etc/postgresql/postgresql.conf:ro
+    command:
+      - postgres
+      - -c
+      - config_file=/etc/postgresql/postgresql.conf
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U inpatient -d inpatient"]
       interval: 5s
       timeout: 5s
       retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "30"
     restart: unless-stopped
 
   redis:
     image: redis:7-alpine
     container_name: inpatient-redis
+    command:
+      - sh
+      - -c
+      - 'if [ -n "$$REDIS_PASSWORD" ]; then redis-server --appendonly yes --appendfsync everysec --auto-aof-rewrite-percentage 100 --auto-aof-rewrite-min-size 64mb --requirepass "$$REDIS_PASSWORD"; else redis-server --appendonly yes --appendfsync everysec --auto-aof-rewrite-percentage 100 --auto-aof-rewrite-min-size 64mb; fi'
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-}
     ports:
       - "16379:6379"   # 宿主机 16379 避免冲突
     volumes:
       - redis_data:/data
     healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
+      test: ["CMD-SHELL", "if [ -n \"$$REDIS_PASSWORD\" ]; then redis-cli -a \"$$REDIS_PASSWORD\" ping; else redis-cli ping; fi"]
       interval: 5s
       timeout: 3s
       retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "30"
     restart: unless-stopped
 
   business-app:
     build:
       context: ./business-app
       dockerfile: Dockerfile
+    image: ${REGISTRY:-local}/inpatient-business-app:${VERSION:-latest}
     container_name: inpatient-business-app
     environment:
       SPRING_PROFILES_ACTIVE: docker
       SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/inpatient
       SPRING_DATASOURCE_USERNAME: inpatient
-      SPRING_DATASOURCE_PASSWORD: inpatient_dev_pwd
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:-inpatient_dev_pwd}
       SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:-}
       AI_ENGINE_BASE_URL: http://ai-engine:8000
+      JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-do-not-use-in-prod}
+      CRYPTO_MASTER_KEY: ${CRYPTO_MASTER_KEY:-dev-crypto-master-key-do-not-use}
     ports:
       - "18080:8080"   # 宿主机 18080
     depends_on:
@@ -52,12 +78,18 @@ services:
         condition: service_healthy
       redis:
         condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "30"
     restart: unless-stopped
 
   ai-engine:
     build:
       context: ./ai-engine
       dockerfile: Dockerfile
+    image: ${REGISTRY:-local}/inpatient-ai-engine:${VERSION:-latest}
     container_name: inpatient-ai-engine
     environment:
       LLM_BASE_URL: http://host.docker.internal:8001/v1
@@ -65,19 +97,31 @@ services:
       LLM_MODEL: Qwen2.5-32B-Instruct
     ports:
       - "18000:8000"   # 宿主机 18000，避免与本机其他 Python 服务冲突
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "30"
     restart: unless-stopped
 
   frontend:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+    image: ${REGISTRY:-local}/inpatient-frontend:${VERSION:-latest}
     container_name: inpatient-frontend
     ports:
       - "18800:80"   # 宿主机 18800
     depends_on:
       - business-app
+    logging:
+      driver: json-file
+      options:
+        max-size: "100m"
+        max-file: "30"
     restart: unless-stopped
 
 volumes:
   pg_data:
+  pg_wal_archive:
   redis_data:

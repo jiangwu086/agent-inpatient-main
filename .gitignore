@@ -40,6 +40,12 @@ npm-debug.log*
 # Docker / Compose
 .env
 .env.local
+.env.production
+
+# TLS certs (生产/开发签发的密钥与证书，严禁提交)
+deploy/nginx/certs/*.pem
+deploy/nginx/certs/*.key
+deploy/nginx/certs/*.crt
 
 # Logs
 logs/

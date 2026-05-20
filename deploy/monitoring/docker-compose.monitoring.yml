@@ -1,0 +1,112 @@
+name: inpatient-monitoring
+
+# 监控栈：Prometheus + Grafana + 三个 exporter
+#   business-app 暴露 /actuator/prometheus（需 micrometer-registry-prometheus）
+#   PG → postgres_exporter
+#   Redis → redis_exporter
+#   主机 → node_exporter
+#
+# 与主 docker-compose.yml 共用外部 docker network `agent-inpatient_default`
+# 若主栈未起，请先 `docker compose -f ../../docker-compose.yml up -d`
+#
+# 启动：
+#   cd deploy/monitoring
+#   docker compose -f docker-compose.monitoring.yml up -d
+# Grafana 默认账号 admin / admin（首次登录会强制改密）
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    container_name: inpatient-prometheus
+    restart: unless-stopped
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prom_data:/prometheus
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+      - --web.enable-lifecycle
+    ports:
+      - "19090:9090"
+    networks:
+      - default
+      - inpatient
+
+  grafana:
+    image: grafana/grafana:11.3.0
+    container_name: inpatient-grafana
+    restart: unless-stopped
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-admin}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_INSTALL_PLUGINS: ""
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    ports:
+      - "13000:3000"
+    depends_on:
+      - prometheus
+    networks:
+      - default
+      - inpatient
+
+  node-exporter:
+    image: prom/node-exporter:v1.8.2
+    container_name: inpatient-node-exporter
+    restart: unless-stopped
+    command:
+      - --path.procfs=/host/proc
+      - --path.sysfs=/host/sys
+      - --path.rootfs=/host/root
+      - --collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc|rootfs/var/lib/docker/.+)($$|/)
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/host/root:ro,rslave
+    ports:
+      - "19100:9100"
+    networks:
+      - default
+
+  postgres-exporter:
+    image: prometheuscommunity/postgres-exporter:v0.15.0
+    container_name: inpatient-postgres-exporter
+    restart: unless-stopped
+    environment:
+      DATA_SOURCE_NAME: "postgresql://${PG_EXPORTER_USER:-inpatient}:${PG_EXPORTER_PASSWORD:-inpatient_dev_pwd}@inpatient-postgres:5432/inpatient?sslmode=disable"
+      PG_EXPORTER_AUTO_DISCOVER_DATABASES: "false"
+    ports:
+      - "19187:9187"
+    networks:
+      - default
+      - inpatient
+
+  redis-exporter:
+    image: oliver006/redis_exporter:v1.62.0
+    container_name: inpatient-redis-exporter
+    restart: unless-stopped
+    environment:
+      REDIS_ADDR: "redis://inpatient-redis:6379"
+      REDIS_PASSWORD: "${REDIS_PASSWORD:-}"
+    ports:
+      - "19121:9121"
+    networks:
+      - default
+      - inpatient
+
+volumes:
+  prom_data:
+  grafana_data:
+
+networks:
+  default:
+    driver: bridge
+  inpatient:
+    # 主 docker-compose.yml 默认网络名（compose project = agent-inpatient）
+    name: agent-inpatient_default
+    external: true

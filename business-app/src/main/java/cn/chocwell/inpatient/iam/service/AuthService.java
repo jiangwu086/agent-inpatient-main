@@ -17,10 +17,17 @@ import cn.chocwell.inpatient.iam.entity.UserSession;
 import cn.chocwell.inpatient.iam.mapper.UserLoginHistoryMapper;
 import cn.chocwell.inpatient.iam.mapper.UserMapper;
 import cn.chocwell.inpatient.iam.mapper.UserSessionMapper;
+import cn.chocwell.inpatient.settings.entity.SysAlert;
+import cn.chocwell.inpatient.settings.mapper.SysAlertMapper;
 import jakarta.servlet.http.HttpServletRequest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.HashSet;
 import java.util.List;
@@ -29,6 +36,8 @@ import java.util.UUID;
 
 @Service
 public class AuthService {
+
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
 
     private final UserMapper userMapper;
     private final UserSessionMapper sessionMapper;
@@ -39,11 +48,23 @@ public class AuthService {
     private final PermissionCache cache;
     private final TokenBlacklist blacklist;
     private final IdGenerator idGen;
+    private final StringRedisTemplate redis;
+    private final SysAlertMapper sysAlertMapper;
+
+    @Value("${chocwell.auth.lockout.max-failures:5}")
+    private int lockoutMaxFailures;
+
+    @Value("${chocwell.auth.lockout.window-seconds:1800}")
+    private long lockoutWindowSeconds;
+
+    @Value("${chocwell.auth.lockout.duration-seconds:1800}")
+    private long lockoutDurationSeconds;
 
     public AuthService(UserMapper userMapper, UserSessionMapper sessionMapper,
                        UserLoginHistoryMapper loginHistoryMapper, UserService userService,
                        PasswordEncoder pwd, JwtService jwt, PermissionCache cache,
-                       TokenBlacklist blacklist, IdGenerator idGen) {
+                       TokenBlacklist blacklist, IdGenerator idGen,
+                       StringRedisTemplate redis, SysAlertMapper sysAlertMapper) {
         this.userMapper = userMapper;
         this.sessionMapper = sessionMapper;
         this.loginHistoryMapper = loginHistoryMapper;
@@ -53,17 +74,105 @@ public class AuthService {
         this.cache = cache;
         this.blacklist = blacklist;
         this.idGen = idGen;
+        this.redis = redis;
+        this.sysAlertMapper = sysAlertMapper;
     }
 
     @Transactional
     public LoginResponse login(LoginRequest req, HttpServletRequest http) {
-        User u = userService.findByUsername(req.getUsername());
-        if (u == null) throw new BusinessException(ErrorCode.IAM_BAD_CREDENTIALS);
+        String username = req.getUsername() == null ? "" : req.getUsername().trim();
+        // 锁定检查（按用户名，对不存在用户也计数，防枚举）
+        if (isLocked(username)) {
+            long remain = lockoutRemainSeconds(username);
+            throw new BusinessException(ErrorCode.IAM_USER_LOCKED,
+                    "账号已被锁定，请 " + Math.max(1, remain / 60) + " 分钟后再试");
+        }
+        User u = userService.findByUsername(username);
+        if (u == null) {
+            recordFailure(username, null, http, "user_not_found");
+            throw new BusinessException(ErrorCode.IAM_BAD_CREDENTIALS);
+        }
         if (!pwd.matches(req.getPassword(), u.getPasswordHash())) {
+            recordFailure(username, u.getId(), http, "bad_credentials");
             recordLogin(u.getId(), http, "failure", "bad_credentials");
             throw new BusinessException(ErrorCode.IAM_BAD_CREDENTIALS);
         }
+        // 登录成功，清失败计数
+        clearFailureCounter(username);
         return finalizeLogin(u, http);
+    }
+
+    // -------- 账号失败锁定 --------
+
+    private static String failKey(String username) { return "iam:login:fail:" + username.toLowerCase(); }
+    private static String lockKey(String username) { return "iam:login:lock:" + username.toLowerCase(); }
+
+    private boolean isLocked(String username) {
+        if (username == null || username.isBlank()) return false;
+        try {
+            String v = redis.opsForValue().get(lockKey(username));
+            return v != null;
+        } catch (Exception e) {
+            log.warn("[lockout] redis 读取失败，跳过锁定检查: {}", e.getMessage());
+            return false;
+        }
+    }
+
+    private long lockoutRemainSeconds(String username) {
+        try {
+            Long ttl = redis.getExpire(lockKey(username));
+            return ttl == null ? 0 : Math.max(0, ttl);
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private void recordFailure(String username, Long userId, HttpServletRequest http, String reason) {
+        if (username == null || username.isBlank()) return;
+        try {
+            String key = failKey(username);
+            Long n = redis.opsForValue().increment(key);
+            if (n != null && n == 1L) {
+                redis.expire(key, Duration.ofSeconds(lockoutWindowSeconds));
+            }
+            if (n != null && n >= lockoutMaxFailures) {
+                redis.opsForValue().set(lockKey(username), "1", Duration.ofSeconds(lockoutDurationSeconds));
+                redis.delete(key);
+                writeLockAlert(username, userId, http, reason, n);
+            }
+        } catch (Exception e) {
+            log.warn("[lockout] redis 写入失败: {}", e.getMessage());
+        }
+    }
+
+    private void clearFailureCounter(String username) {
+        try {
+            redis.delete(failKey(username));
+        } catch (Exception ignored) {}
+    }
+
+    private void writeLockAlert(String username, Long userId, HttpServletRequest http, String reason, long count) {
+        try {
+            SysAlert a = new SysAlert();
+            a.setAlertName("UserLoginLocked");
+            a.setSource("application");
+            a.setLevel("warning");
+            a.setComponent("iam");
+            a.setMessage("账号连续 " + count + " 次登录失败，已锁定 "
+                    + (lockoutDurationSeconds / 60) + " 分钟，username=" + username
+                    + ", reason=" + reason
+                    + (http == null ? "" : ", ip=" + http.getRemoteAddr()));
+            a.setStatus("active");
+            a.setFiredAt(OffsetDateTime.now());
+            a.setNotifyCount(1);
+            a.setOrgId(1L);
+            a.setLabelsJson("{\"username\":\"" + username.replace("\"", "\\\"")
+                    + "\",\"userId\":" + (userId == null ? "null" : userId)
+                    + ",\"reason\":\"" + reason + "\"}");
+            sysAlertMapper.insert(a);
+        } catch (Exception e) {
+            log.warn("[lockout] sys_alert 写入失败: {}", e.getMessage());
+        }
     }
 
     @Transactional
