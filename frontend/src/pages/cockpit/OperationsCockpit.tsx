@@ -117,22 +117,22 @@ export default function OperationsCockpit() {
 
       {/* ═══ Section 3 · 灰度 + 异常 + 新上线 ═══ */}
       <div style={grid(3)}>
-        <DenseCard title="Prompt 灰度状态" hint={`${ca.length} 个 canary`}>
+        <DenseCard title="Prompt 灰度状态" hint={`${ca.length} 个灰度版本 · M=主线采纳率 / C=灰度采纳率`}>
           <DenseTable
             rowHeight={22}
             columns={[
-              { key: 'agent', title: '智能体', width: '1fr' },
-              { key: 'version', title: '版本', width: '90px',
+              { key: 'agent', title: '智能体', width: 'minmax(120px, 1fr)' },
+              { key: 'version', title: '版本', width: '92px',
                 render: (r) => <span style={{ fontSize: 10, color: '#a5b4fc' }}>{r.version}</span> },
-              { key: 'canaryPct', title: '%', width: '34px', align: 'right',
+              { key: 'canaryPct', title: '灰度比例', width: '64px', align: 'right',
                 render: (r) => `${r.canaryPct}%` },
-              { key: 'mainAccept', title: 'M', width: '40px', align: 'right',
+              { key: 'mainAccept', title: '主线采纳', width: '64px', align: 'right',
                 render: (r) => `${(r.mainAccept * 100).toFixed(0)}%` },
-              { key: 'canaryAccept', title: 'C', width: '40px', align: 'right',
+              { key: 'canaryAccept', title: '灰度采纳', width: '64px', align: 'right',
                 render: (r) => <span style={{ color: r.canaryAccept >= r.mainAccept ? '#34d399' : '#f87171' }}>
                   {(r.canaryAccept * 100).toFixed(0)}%
                 </span> },
-              { key: 'delta', title: 'Δ', width: '50px', align: 'right',
+              { key: 'delta', title: '差值', width: '56px', align: 'right',
                 render: (r) => <DeltaBadge delta={r.delta} /> },
             ] as DenseTableCol<typeof ca[number]>[]}
             rows={ca}

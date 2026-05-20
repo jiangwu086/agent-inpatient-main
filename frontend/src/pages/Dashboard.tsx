@@ -296,7 +296,7 @@ export default function Dashboard() {
         <div style={{ width: centerW, flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
           <div style={{
             padding: '12px 14px 8px', flexShrink: 0,
-            display: 'flex', alignItems: 'center', gap: 6,
+            display: 'flex', alignItems: 'center', gap: 8,
           }}>
             <Input size="small" prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 11 }} />}
               placeholder="搜索患者 / 床号 / 任务" value={search} onChange={(e) => setSearch(e.target.value)} allowClear
