@@ -15,6 +15,7 @@ import { detailedPatient } from '@/mock/patient-detail';
 import { RiskBadge } from '@/components/ui';
 import { useCurrentRole } from '@/stores/role';
 import { useUiStore } from '@/stores/ui';
+import { DateTimeline } from '@/components/clinical/his';
 
 type TaskType = (typeof todoTasks)[number]['type'];
 
@@ -123,6 +124,61 @@ export default function Dashboard() {
   const [activeSec, setActiveSec] = useState<string>('sec-basic');
   const chromeHidden = useUiStore((s) => s.chromeHidden);
   const setChromeHidden = useUiStore((s) => s.setChromeHidden);
+
+  // 患者档案：住院日 / 区间过滤
+  const [selectedDay, setSelectedDay] = useState<'all' | number>('all');
+  const [archiveDateRange, setArchiveDateRange] = useState<[Dayjs, Dayjs] | null>(null);
+
+  // 住院日历：D1 = 入院日，...DN = 当前日
+  const admissionDate = useMemo(() => new Date(detailedPatient.admittedAt), []);
+  const totalDays = Math.max(1, detailedPatient.lengthOfStayDays);
+  const days = useMemo(() => Array.from({ length: totalDays }, (_, i) => {
+    const d = new Date(admissionDate);
+    d.setDate(admissionDate.getDate() + i);
+    const dateStr = d.toISOString().slice(0, 10);
+    return { day: i + 1, date: dateStr, label: `${d.getMonth() + 1}/${d.getDate()}` };
+  }), [admissionDate, totalDays]);
+
+  // 当前过滤范围 [from, to]（YYYY-MM-DD 字符串）
+  const archiveFilterRange: [string, string] | null = useMemo(() => {
+    if (archiveDateRange) return [archiveDateRange[0].format('YYYY-MM-DD'), archiveDateRange[1].format('YYYY-MM-DD')];
+    if (selectedDay !== 'all') {
+      const d = days[selectedDay - 1]?.date;
+      return d ? [d, d] : null;
+    }
+    return null;
+  }, [archiveDateRange, selectedDay, days]);
+
+  const inArchiveRange = (iso?: string) => {
+    if (!iso || !archiveFilterRange) return false;
+    const d = iso.slice(0, 10);
+    return d >= archiveFilterRange[0] && d <= archiveFilterRange[1];
+  };
+
+  // 过滤后的时间序列数据
+  const filteredArchiveMeds = useMemo(() => {
+    if (!archiveFilterRange) return (detailedPatient.medications ?? []).filter((m) => !m.stoppedAt);
+    return (detailedPatient.medications ?? []).filter((m) => {
+      const started = m.startedAt?.slice(0, 10);
+      const stopped = m.stoppedAt?.slice(0, 10);
+      return started <= archiveFilterRange[1] && (!stopped || stopped >= archiveFilterRange[0]);
+    });
+  }, [archiveFilterRange]);
+  const filteredArchiveLabs = useMemo(() => (
+    !archiveFilterRange ? (detailedPatient.labResults ?? []) : (detailedPatient.labResults ?? []).filter((p) => inArchiveRange(p.measuredAt))
+  ), [archiveFilterRange]);
+  const filteredArchiveMicro = useMemo(() => (
+    !archiveFilterRange ? (detailedPatient.microbiology ?? []) : (detailedPatient.microbiology ?? []).filter((m) => inArchiveRange(m.collectedAt))
+  ), [archiveFilterRange]);
+  const filteredArchiveImaging = useMemo(() => (
+    !archiveFilterRange ? (detailedPatient.imagings ?? []) : (detailedPatient.imagings ?? []).filter((img) => inArchiveRange(img.examinedAt))
+  ), [archiveFilterRange]);
+  const filteredArchiveNotes = useMemo(() => (
+    !archiveFilterRange ? (detailedPatient.progressNotes ?? []) : (detailedPatient.progressNotes ?? []).filter((n) => inArchiveRange(n.date))
+  ), [archiveFilterRange]);
+  const filteredArchiveIO = useMemo(() => (
+    !archiveFilterRange ? (detailedPatient.intakeOutput ?? []) : (detailedPatient.intakeOutput ?? []).filter((io) => inArchiveRange(io.date))
+  ), [archiveFilterRange]);
 
   useEffect(() => {
     setBucketKey(role.defaultBucket);
@@ -481,6 +537,16 @@ export default function Dashboard() {
               {/* 单据 Body + 右侧 ToC nav —— absolute 浮动不占栏 */}
               <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#f8fafc' }}>
                 <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 24px 10px 14px', scrollbarGutter: 'stable' }}>
+                {/* 住院时间轴 —— 档案顶部过滤栏 */}
+                <DateTimeline
+                  days={days}
+                  selectedDay={selectedDay}
+                  setSelectedDay={(v) => { setSelectedDay(v); setArchiveDateRange(null); }}
+                  admissionDate={admissionDate}
+                  totalDays={totalDays}
+                  dateRange={archiveDateRange}
+                  setDateRange={(r) => { setArchiveDateRange(r); setSelectedDay('all'); }}
+                />
                 {/* ─── 病案首页 ─── */}
                 <HisBox id="sec-basic" source="HIS" title="病案首页 / 入院信息">
                   <HisGrid items={[
@@ -557,7 +623,7 @@ export default function Dashboard() {
                 </HisBox>
 
                 {/* ─── 在用医嘱 ─── */}
-                <HisBox id="sec-meds" source="HIS" title={`当前医嘱（长期 ${(detailedPatient.medications ?? []).filter((m) => m.type === 'long_term' && !m.stoppedAt).length}）`}>
+                <HisBox id="sec-meds" source="HIS" title={`当前医嘱（${archiveFilterRange ? '区间内' : '长期'} ${filteredArchiveMeds.length}）`}>
                   <table className="his-table">
                     <thead>
                       <tr>
@@ -567,7 +633,7 @@ export default function Dashboard() {
                       </tr>
                     </thead>
                     <tbody>
-                      {(detailedPatient.medications ?? []).filter((m) => !m.stoppedAt).map((m, i) => (
+                      {filteredArchiveMeds.map((m, i) => (
                         <tr key={i}>
                           <td className={m.isHighRisk ? 'danger' : ''}>
                             <strong>{m.drug}</strong>
@@ -585,7 +651,7 @@ export default function Dashboard() {
                 </HisBox>
 
                 {/* ─── 实验室结果（按面板分组）─── */}
-                {(detailedPatient.labResults ?? []).map((panel, idx) => (
+                {filteredArchiveLabs.map((panel, idx) => (
                   <HisBox key={idx} source="LIS" title={`${panel.panel} · ${new Date(panel.measuredAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}${panel.sampleType ? ' · ' + panel.sampleType : ''}`}>
                     <table className="his-table">
                       <thead><tr><th style={{ width: 130 }}>项目</th><th style={{ width: 90 }}>简称</th><th style={{ width: 110 }}>结果</th><th style={{ width: 80 }}>单位</th><th>参考范围</th></tr></thead>
@@ -618,12 +684,12 @@ export default function Dashboard() {
                 ))}
 
                 {/* ─── 微生物 ─── */}
-                {(detailedPatient.microbiology ?? []).length > 0 && (
+                {filteredArchiveMicro.length > 0 && (
                   <HisBox id="sec-micro" source={["LIS", "Skill"]} title="微生物 / 病原学">
                     <table className="his-table">
                       <thead><tr><th style={{ width: 140 }}>样本</th><th style={{ width: 80 }}>方法</th><th style={{ width: 90 }}>采集</th><th>结果</th></tr></thead>
                       <tbody>
-                        {detailedPatient.microbiology!.map((m, i) => (
+                        {filteredArchiveMicro.map((m, i) => (
                           <tr key={i}>
                             <td><strong>{m.sample}</strong></td>
                             <td>{m.method ?? '—'}</td>
@@ -654,10 +720,10 @@ export default function Dashboard() {
                 )}
 
                 {/* ─── 影像 ─── */}
-                {(detailedPatient.imagings ?? []).length > 0 && (
+                {filteredArchiveImaging.length > 0 && (
                   <HisBox id="sec-imaging" source="PACS" title="影像 / 检查报告">
-                    {detailedPatient.imagings!.map((img, i) => (
-                      <div key={i} style={{ padding: '8px 14px', borderBottom: i < detailedPatient.imagings!.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
+                    {filteredArchiveImaging.map((img, i) => (
+                      <div key={i} style={{ padding: '8px 14px', borderBottom: i < filteredArchiveImaging.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                           <strong style={{ fontSize: 12 }}>{img.type} · {img.site}</strong>
                           <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{new Date(img.examinedAt).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })}</span>
@@ -672,10 +738,10 @@ export default function Dashboard() {
                 )}
 
                 {/* ─── 病程记录 ─── */}
-                {(detailedPatient.progressNotes ?? []).length > 0 && (
+                {filteredArchiveNotes.length > 0 && (
                   <HisBox id="sec-progress" source="EMR" title="病程记录">
-                    {detailedPatient.progressNotes!.map((n, i) => (
-                      <div key={i} style={{ padding: '8px 14px', borderBottom: i < detailedPatient.progressNotes!.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
+                    {filteredArchiveNotes.map((n, i) => (
+                      <div key={i} style={{ padding: '8px 14px', borderBottom: i < filteredArchiveNotes.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
                         <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
                           <span style={{ fontSize: 12, fontWeight: 600 }}>{n.date} · <span style={{ color: '#2563eb', fontWeight: 500 }}>{n.type}</span></span>
                           <span style={{ fontSize: 11, color: '#71717a' }}>{n.by}</span>
@@ -687,12 +753,12 @@ export default function Dashboard() {
                 )}
 
                 {/* ─── 出入量 ─── */}
-                {(detailedPatient.intakeOutput ?? []).length > 0 && (
+                {filteredArchiveIO.length > 0 && (
                   <HisBox id="sec-io" source="护理" title="近期出入量">
                     <table className="his-table">
                       <thead><tr><th style={{ width: 90 }}>日期</th><th>入量</th><th>出量</th><th>尿量</th><th>CRRT</th><th>平衡</th></tr></thead>
                       <tbody>
-                        {detailedPatient.intakeOutput!.map((io, i) => {
+                        {filteredArchiveIO.map((io, i) => {
                           const bal = io.intake - io.output;
                           return (
                             <tr key={i}>

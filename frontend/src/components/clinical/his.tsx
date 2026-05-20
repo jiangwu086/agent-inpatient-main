@@ -1,5 +1,7 @@
 /* HIS 风临床数据展示组件 —— 工作台右栏 + 患者详情页共用 */
-import React from 'react';
+import React, { useState } from 'react';
+import { DatePicker, Tooltip } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
 
 export type DataSource = 'HIS' | 'LIS' | 'PACS' | 'EMR' | '护理' | 'Skill' | 'AI';
 
@@ -210,4 +212,116 @@ export function useSectionSpy(scrollRef: React.RefObject<HTMLDivElement | null>,
     };
   }, [depKey]);
   return [activeId, setActiveId] as const;
+}
+
+/* 住院日时间轴：左 D# chips（最近 7 天）/ 右 RangePicker（最长 1 年）*/
+export type DateTimelineProps = {
+  days: { day: number; date: string; label: string }[];
+  selectedDay: 'all' | number;
+  setSelectedDay: (v: 'all' | number) => void;
+  admissionDate: Date;
+  totalDays: number;
+  dateRange: [Dayjs, Dayjs] | null;
+  setDateRange: (r: [Dayjs, Dayjs] | null) => void;
+};
+
+export function DateTimeline({ days, selectedDay, setSelectedDay, admissionDate, totalDays, dateRange, setDateRange }: DateTimelineProps) {
+  const SHOW = 7;
+  let windowStart = Math.max(0, totalDays - SHOW);
+  if (typeof selectedDay === 'number' && selectedDay - 1 < windowStart) {
+    windowStart = Math.max(0, selectedDay - 4);
+  }
+  const visibleDays = days.slice(windowStart, windowStart + SHOW);
+  const hasMoreBefore = windowStart > 0;
+
+  // RangePicker 最长 1 年回溯；最远到 1 年前的今天；最晚到入院日 + 总天数
+  const today = dayjs();
+  const maxBack = today.subtract(1, 'year');
+  const maxForward = dayjs(admissionDate).add(totalDays - 1, 'day');
+  const [hoverStart, setHoverStart] = useState<Dayjs | null>(null);
+
+  return (
+    <div style={{
+      marginBottom: 10,
+      display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap',
+    }}>
+      {/* 左侧：D# chips */}
+      <button
+        onClick={() => setSelectedDay('all')}
+        style={dayChip(selectedDay === 'all' && !dateRange)}
+      >全部</button>
+
+      {hasMoreBefore && (
+        <Tooltip title={`早于 D${windowStart + 1} 的日期请用右侧区间选择器`}>
+          <button style={{ ...dayChip(false), color: '#71717a', cursor: 'help' }}>
+            …D{windowStart} 之前
+          </button>
+        </Tooltip>
+      )}
+
+      {visibleDays.map((d) => (
+        <button
+          key={d.day}
+          onClick={() => setSelectedDay(d.day)}
+          style={dayChip(selectedDay === d.day)}
+        >
+          <span style={{ fontWeight: 600 }}>D{d.day}</span>
+          <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, marginLeft: 4, color: selectedDay === d.day ? '#ffffff' : '#71717a' }}>{d.label}</span>
+        </button>
+      ))}
+
+      {/* 右侧：RangePicker（推到最右）*/}
+      <div style={{ marginLeft: 'auto', display: 'flex', alignItems: 'center', gap: 6 }}>
+        {dateRange && (
+          <span style={{ fontSize: 11, color: '#71717a' }}>
+            区间 <strong style={{ color: '#0f172a', fontFamily: "'JetBrains Mono'" }}>
+              {dateRange[1].diff(dateRange[0], 'day') + 1}
+            </strong> 天
+          </span>
+        )}
+        <DatePicker.RangePicker
+          size="small"
+          value={dateRange ?? undefined}
+          format="YYYY-MM-DD"
+          placeholder={['起始日', '结束日']}
+          disabledDate={(current) => {
+            if (!current) return false;
+            // 1) 不能早于一年前 / 晚于住院结束日
+            if (current.isBefore(maxBack, 'day') || current.isAfter(maxForward, 'day')) return true;
+            // 2) 选中起始日后限制范围最长 1 年
+            if (hoverStart) {
+              const diff = Math.abs(current.diff(hoverStart, 'day'));
+              if (diff > 365) return true;
+            }
+            return false;
+          }}
+          onCalendarChange={(dates) => {
+            // 第一段选完时记录 hoverStart 限制第二段范围
+            if (dates && dates[0] && !dates[1]) setHoverStart(dates[0]);
+            else setHoverStart(null);
+          }}
+          onChange={(r) => {
+            if (!r || !r[0] || !r[1]) { setDateRange(null); return; }
+            setDateRange([r[0], r[1]]);
+          }}
+          style={{ width: 240 }}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function dayChip(active: boolean): React.CSSProperties {
+  return {
+    padding: '4px 10px',
+    border: 'none', cursor: 'pointer',
+    borderRadius: 6,
+    background: active ? '#2563eb' : '#ffffff',
+    color: active ? '#ffffff' : '#3f3f46',
+    boxShadow: active ? 'none' : '0 0 0 1px rgba(15,23,42,0.06)',
+    fontSize: 12,
+    flexShrink: 0,
+    transition: 'all 120ms',
+    whiteSpace: 'nowrap',
+  };
 }
