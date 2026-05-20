@@ -132,9 +132,11 @@ export function SectionNav({ sections, scrollRef, activeId }: {
         position: 'absolute',
         top: 60, right: 8,
         width: expanded ? 132 : 14,
+        height: 'auto',
         maxHeight: 'calc(100% - 76px)',
-        padding: expanded ? '6px 0' : '4px 0', overflowY: 'auto',
-        background: expanded ? 'rgba(255,255,255,0.88)' : 'transparent',
+        padding: expanded ? '4px 0' : '4px 0',
+        overflowY: 'auto', overflowX: 'hidden',
+        background: expanded ? 'rgba(255,255,255,0.92)' : 'transparent',
         backdropFilter: expanded ? 'saturate(180%) blur(16px)' : undefined,
         WebkitBackdropFilter: expanded ? 'saturate(180%) blur(16px)' : undefined,
         borderRadius: 10,
@@ -155,7 +157,8 @@ export function SectionNav({ sections, scrollRef, activeId }: {
             title={!expanded ? s.label : undefined}
             style={{
               width: '100%',
-              padding: expanded ? '4px 10px 4px 10px' : '3px 0',
+              height: expanded ? 22 : 18,
+              padding: expanded ? '0 10px' : 0,
               display: 'flex', alignItems: 'center',
               justifyContent: expanded ? 'flex-start' : 'center',
               gap: expanded ? 8 : 0,
@@ -164,6 +167,7 @@ export function SectionNav({ sections, scrollRef, activeId }: {
               color: active ? '#2563eb' : (s.accent ? '#3f3f46' : '#71717a'),
               fontSize: 11, fontWeight: active ? 600 : 400, textAlign: 'left',
               whiteSpace: 'nowrap', overflow: 'hidden',
+              lineHeight: 1,
               transition: 'color 120ms',
             }}
           >

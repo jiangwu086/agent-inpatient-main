@@ -296,11 +296,11 @@ export default function Dashboard() {
         <div style={{ width: centerW, flexShrink: 0, display: 'flex', flexDirection: 'column' }}>
           <div style={{
             padding: '12px 14px 8px', flexShrink: 0,
-            display: 'flex', alignItems: 'center', gap: 8,
+            display: 'flex', alignItems: 'center', gap: 0,
           }}>
             <Input size="small" prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 11 }} />}
               placeholder="搜索患者 / 床号 / 任务" value={search} onChange={(e) => setSearch(e.target.value)} allowClear
-              style={{ flex: 1, minWidth: 0 }} />
+              style={{ flex: 1, minWidth: 0, marginRight: 16 }} />
             <Popover
               placement="bottomRight"
               trigger="click"
@@ -331,7 +331,7 @@ export default function Dashboard() {
                 const b = dateRange[1].format('MM/DD');
                 return `日期过滤（${a}${dateRange[0].isSame(dateRange[1], 'day') ? '' : `–${b}`}）`;
               })()}>
-                <Button size="small" type="text" icon={<CalendarOutlined style={{
+                <Button size="small" type="text" style={{ padding: '0 4px', width: 24 }} icon={<CalendarOutlined style={{
                   color: dateRange[0].isSame(dayjs().startOf('day')) && dateRange[1].isSame(dayjs().endOf('day')) ? '#71717a' : '#2563eb',
                 }} />} />
               </Tooltip>
@@ -371,7 +371,7 @@ export default function Dashboard() {
               }
             >
               <Tooltip title={riskFilter.length > 0 ? `风险（已选 ${riskFilter.length}）` : '风险过滤'}>
-                <Button size="small" type="text" icon={
+                <Button size="small" type="text" style={{ padding: '0 4px', width: 24 }} icon={
                   <WarningFilled style={{ color: riskFilter.length > 0 ? '#dc2626' : '#71717a' }} />
                 } />
               </Tooltip>
