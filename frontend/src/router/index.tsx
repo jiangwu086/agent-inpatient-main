@@ -62,8 +62,13 @@ import Departments from '@/pages/admin/Departments';
 import Settings from '@/pages/admin/Settings';
 import Monitoring from '@/pages/admin/Monitoring';
 import BillingChargeList from '@/pages/admin/BillingChargeList';
+import BillingChargeDetail from '@/pages/admin/BillingChargeDetail';
+import BillingMonthlyReport from '@/pages/admin/BillingMonthlyReport';
 import HisIntegrationMonitor from '@/pages/admin/HisIntegrationMonitor';
+import HisPushDetail from '@/pages/admin/HisPushDetail';
+import HisConnectorConfig from '@/pages/admin/HisConnectorConfig';
 import AdrSubmissionLog from '@/pages/admin/AdrSubmissionLog';
+import AdrSubmissionDetail from '@/pages/admin/AdrSubmissionDetail';
 
 const router = createBrowserRouter([
   { path: '/login', element: <Login /> },
@@ -157,9 +162,14 @@ const router = createBrowserRouter([
       { path: '/admin/monitoring',       element: <Monitoring /> },
 
       // 院内集成
-      { path: '/admin/billing-charges',  element: <BillingChargeList /> },
-      { path: '/admin/his-integration',  element: <HisIntegrationMonitor /> },
-      { path: '/admin/adr-submissions',  element: <AdrSubmissionLog /> },
+      { path: '/admin/billing-charges',         element: <BillingChargeList /> },
+      { path: '/admin/billing-charges/:id',     element: <BillingChargeDetail /> },
+      { path: '/admin/billing-monthly-report',  element: <BillingMonthlyReport /> },
+      { path: '/admin/his-integration',         element: <HisIntegrationMonitor /> },
+      { path: '/admin/his-integration/:id',     element: <HisPushDetail /> },
+      { path: '/admin/his-connector-config',    element: <HisConnectorConfig /> },
+      { path: '/admin/adr-submissions',         element: <AdrSubmissionLog /> },
+      { path: '/admin/adr-submissions/:id',     element: <AdrSubmissionDetail /> },
 
       { path: '*', element: <PlaceholderPage title="页面未找到" description="404 - 此路径未配置" /> },
     ],

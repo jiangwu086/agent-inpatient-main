@@ -1,11 +1,13 @@
-// ADR 上报日志 · 到 NMPA / 省药监 / 院内 ADR 库
-import { Space, Button, Table, Input, Select, Drawer, Tag } from 'antd';
+// ADR 上报日志（升级版）· 6 KPI + 趋势/反应分布/严重 ADR 时间线
+import { Space, Button, Table, Input, Select, Tag, Tooltip, message } from 'antd';
 import {
   SearchOutlined, FileSearchOutlined, ReloadOutlined, ExportOutlined,
+  FilePdfOutlined, RollbackOutlined, AlertOutlined,
 } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { adrSubmissions } from '@/mock';
-import { Surface } from '@/components/ui';
+import { Surface, StatusPill } from '@/components/ui';
 import type { AdrSubmissionItem } from '@/types';
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -18,9 +20,8 @@ const STATUS_CONF: Record<AdrSubmissionItem['status'], { color: string; label: s
 };
 
 function StatusTag({ s }: { s: AdrSubmissionItem['status'] }) {
-  const c = STATUS_CONF[s];
   return <Tag color={s === 'accepted' ? 'success' : s === 'rejected' ? 'error' : s === 'submitted' ? 'processing' : 'default'}>
-    {c.label}
+    {STATUS_CONF[s].label}
   </Tag>;
 }
 
@@ -37,10 +38,10 @@ const STATUS_FILTERS: Array<{ key: AdrSubmissionItem['status'] | 'all'; label: s
 ];
 
 export default function AdrSubmissionLog() {
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<AdrSubmissionItem['status'] | 'all'>('all');
   const [systemFilter, setSystemFilter] = useState<string | undefined>();
-  const [drawerItem, setDrawerItem] = useState<AdrSubmissionItem | null>(null);
 
   const systems = useMemo(() => Array.from(new Set(adrSubmissions.map((a) => a.targetSystem))), []);
 
@@ -53,10 +54,27 @@ export default function AdrSubmissionLog() {
 
   const stats = useMemo(() => ({
     total: adrSubmissions.length,
+    today: adrSubmissions.filter((a) => a.submittedAt.startsWith('2026-05-20')).length,
     accepted: adrSubmissions.filter((a) => a.status === 'accepted').length,
     pending: adrSubmissions.filter((a) => a.status === 'pending' || a.status === 'submitted').length,
     rejected: adrSubmissions.filter((a) => a.status === 'rejected').length,
+    serious: adrSubmissions.filter((a) => a.severity === 'serious').length,
   }), []);
+
+  /* 30 天上报趋势（简化：用 mock 数据生成） */
+  const trend30 = useMemo(() => Array.from({ length: 30 }).map((_, i) => ({
+    date: `5-${String(i + 1).padStart(2, '0')}`,
+    count: 1 + Math.round(Math.abs(Math.sin(i / 3)) * 4 + (i % 5 === 0 ? 2 : 0)),
+  })), []);
+
+  /* 反应类型分布 */
+  const reactionDist = useMemo(() => {
+    const m: Record<string, number> = {};
+    adrSubmissions.forEach((a) => { m[a.suspectedReaction] = (m[a.suspectedReaction] ?? 0) + 1; });
+    return Object.entries(m).map(([k, v]) => ({ reaction: k, count: v })).sort((a, b) => b.count - a.count);
+  }, []);
+
+  const seriousAdrs = useMemo(() => adrSubmissions.filter((a) => a.severity === 'serious').slice(0, 6), []);
 
   return (
     <div>
@@ -69,7 +87,7 @@ export default function AdrSubmissionLog() {
           <Input
             size="small" placeholder="搜索 ADR ID / 药物 / 编码"
             prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
-            style={{ width: 260 }} value={search} onChange={(e) => setSearch(e.target.value)}
+            style={{ width: 280 }} value={search} onChange={(e) => setSearch(e.target.value)}
             allowClear
           />
           <Space.Compact size="small">
@@ -94,105 +112,157 @@ export default function AdrSubmissionLog() {
         </Space>
       </div>
 
-      {/* KPI cards */}
+      {/* KPI 6 张 */}
       <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
         gap: 12, marginBottom: 16,
       }}>
-        <KpiCard label="今日上报数" value={stats.total.toString()} sub="本月累计" color="#2563eb" />
-        <KpiCard label="待审核" value={stats.pending.toString()} sub="待 NMPA 受理" color="#d97706" />
-        <KpiCard label="已受理" value={stats.accepted.toString()}
+        <KpiCard label="今日上报" value={String(stats.today)} sub="本日新增" color="#2563eb" />
+        <KpiCard label="月累计" value={String(stats.total)} sub="2026-05" color="#0891b2" />
+        <KpiCard label="待审核" value={String(stats.pending)} sub="提交/待 NMPA 受理" color="#d97706" />
+        <KpiCard label="已受理" value={String(stats.accepted)}
           sub={`${stats.total ? ((stats.accepted / stats.total) * 100).toFixed(0) : 0}% 受理率`} color="#16a34a" />
-        <KpiCard label="拒收" value={stats.rejected.toString()} sub="需补充材料" color="#dc2626" />
+        <KpiCard label="拒收" value={String(stats.rejected)} sub="需补充材料" color="#dc2626" />
+        <KpiCard label="严重 ADR" value={String(stats.serious)} sub="severity = serious" color="#dc2626" pulse={stats.serious > 0} />
       </div>
 
+      {/* 第二行：趋势 + 反应分布 + 严重 ADR 时间线 */}
+      <div style={{
+        display: 'grid', gridTemplateColumns: '1.6fr 1fr 1.2fr', gap: 12, marginBottom: 16,
+      }}>
+        <Surface padding={16}>
+          <SectionHeader title="30 天上报趋势" />
+          <TrendChart data={trend30} />
+        </Surface>
+        <Surface padding={16}>
+          <SectionHeader title="反应类型分布" subtitle={`${reactionDist.length} 类`} />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+            {reactionDist.slice(0, 8).map((r) => {
+              const max = reactionDist[0].count;
+              return (
+                <div key={r.reaction} style={{ display: 'grid', gridTemplateColumns: '90px 1fr 32px', gap: 8, alignItems: 'center', fontSize: 12 }}>
+                  <span style={{ color: '#3f3f46' }}>{r.reaction}</span>
+                  <div style={{ height: 6, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden' }}>
+                    <div style={{ width: `${(r.count / max) * 100}%`, height: '100%', background: '#7c3aed' }} />
+                  </div>
+                  <span style={{ fontFamily: mono, color: '#09090b', fontWeight: 600, textAlign: 'right' }}>{r.count}</span>
+                </div>
+              );
+            })}
+          </div>
+        </Surface>
+        <Surface padding={16}>
+          <SectionHeader title="严重 ADR 时间线" subtitle="severity = serious" />
+          {seriousAdrs.length === 0 && <div style={{ padding: 20, textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>暂无严重 ADR</div>}
+          <div style={{ position: 'relative', paddingLeft: 14 }}>
+            <div style={{ position: 'absolute', left: 4, top: 4, bottom: 4, width: 2, background: '#fee2e2' }} />
+            {seriousAdrs.map((a) => (
+              <div key={a.id} style={{ padding: '6px 0', position: 'relative', cursor: 'pointer' }}
+                onClick={() => navigate(`/admin/adr-submissions/${a.id}`)}>
+                <span style={{ position: 'absolute', left: -10, top: 12, width: 8, height: 8, borderRadius: 4, background: '#dc2626' }} />
+                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, color: '#71717a' }}>
+                  <span style={{ fontFamily: mono }}>{a.adrId}</span>
+                  <span style={{ fontFamily: mono }}>{fmt(a.submittedAt)}</span>
+                </div>
+                <div style={{ fontSize: 12, color: '#0f172a', marginTop: 2 }}>
+                  <strong>{a.drugName}</strong> · {a.suspectedReaction}
+                </div>
+              </div>
+            ))}
+          </div>
+        </Surface>
+      </div>
+
+      {/* 主表 */}
       <Surface padding={0}>
         <Table
           dataSource={filtered} rowKey="id" size="middle"
           pagination={{ pageSize: 20 }} scroll={{ x: 'max-content' }}
+          onRow={(r) => ({
+            onClick: () => r && navigate(`/admin/adr-submissions/${r.id}`),
+            style: { cursor: 'pointer' },
+          })}
           columns={[
-            { title: '上报时间', dataIndex: 'submittedAt', width: 140, render: fmt },
-            { title: 'ADR ID', dataIndex: 'adrId', width: 160,
-              render: (v: string) => <span style={{ fontFamily: mono, fontSize: 11, color: '#7c3aed' }}>{v}</span> },
-            { title: '患者（脱敏）', width: 130,
-              render: (_, a: AdrSubmissionItem) => (
-                <span style={{ fontSize: 12 }}>{a.patientGender} · {a.patientAgeBand}</span>
-              ) },
-            { title: '可疑药物', dataIndex: 'drugName', width: 120,
-              render: (v: string) => <span style={{ fontWeight: 500 }}>{v}</span> },
-            { title: '不良反应', dataIndex: 'suspectedReaction', width: 130 },
-            { title: '目标系统', dataIndex: 'targetSystem', width: 180 },
-            { title: '受理号', dataIndex: 'receiptNo', width: 150,
-              render: (v?: string) => v ? <span style={{ fontFamily: mono, fontSize: 11, color: '#16a34a' }}>{v}</span> : <span style={{ color: '#d4d4d8' }}>—</span> },
+            { title: '上报编号', dataIndex: 'receiptNo', width: 150,
+              render: (v?: string, a?: AdrSubmissionItem) => v
+                ? <span style={{ fontFamily: mono, fontSize: 11, color: '#16a34a' }}>{v}</span>
+                : <span style={{ fontFamily: mono, fontSize: 11, color: '#7c3aed' }}>{a?.adrId}</span> },
+            { title: '上报时间', dataIndex: 'submittedAt', width: 130, render: (v?: string) => v ? fmt(v) : '—' },
+            { title: '患者（脱敏）', width: 160,
+              render: (_: unknown, a?: AdrSubmissionItem) => a ? (
+                <div style={{ lineHeight: 1.3 }}>
+                  <div style={{ fontSize: 12 }}>{a.patientGender} · {a.patientAgeBand}</div>
+                  <div style={{ fontFamily: mono, fontSize: 11, color: '#71717a' }}>{a.patientMrnMasked ?? '****'}</div>
+                </div>
+              ) : null },
+            { title: '药品', width: 160,
+              render: (_: unknown, a?: AdrSubmissionItem) => a ? (
+                <div style={{ lineHeight: 1.3 }}>
+                  <div style={{ fontWeight: 500 }}>{a.drugName}</div>
+                  <div style={{ fontSize: 11, color: '#71717a' }}>{a.drugTradeName ?? '—'}</div>
+                </div>
+              ) : null },
+            { title: '反应类型', width: 130,
+              render: (_: unknown, a?: AdrSubmissionItem) => a ? (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                  <span style={{ fontSize: 12 }}>{a.suspectedReaction}</span>
+                  {a.severity === 'serious' && (
+                    <Tooltip title="严重"><AlertOutlined style={{ color: '#dc2626' }} /></Tooltip>
+                  )}
+                </div>
+              ) : null },
+            { title: '关联性', dataIndex: 'causality', width: 90,
+              render: (v?: string) => v ? <StatusPill tone={v === '确定' ? 'danger' : v === '很可能' ? 'warning' : v === '可能' ? 'info' : 'neutral'}>{v}</StatusPill> : '—' },
+            { title: '目标系统', dataIndex: 'targetSystem', width: 180,
+              render: (v: string) => <StatusPill tone={v === 'NMPA' ? 'danger' : v === '院内 ADR 库' ? 'info' : 'warning'}>{v}</StatusPill> },
             { title: '状态', dataIndex: 'status', width: 90,
               render: (s: AdrSubmissionItem['status']) => <StatusTag s={s} /> },
-            { title: '备注', dataIndex: 'remark', ellipsis: true,
-              render: (v?: string) => v ?? <span style={{ color: '#d4d4d8' }}>—</span> },
-            { title: '操作', width: 110, fixed: 'right' as const,
-              render: (_, a: AdrSubmissionItem) => (
-                <Button size="small" icon={<FileSearchOutlined />} onClick={() => setDrawerItem(a)}>详情</Button>
-              ) },
+            { title: '上报人', dataIndex: 'pharmacistName', width: 90 },
+            { title: '受理时间', dataIndex: 'acceptedAt', width: 130,
+              render: (v?: string) => v ? fmt(v) : <span style={{ color: '#cbd5e1' }}>—</span> },
+            { title: '操作', width: 220, fixed: 'right' as const,
+              render: (_: unknown, a?: AdrSubmissionItem) => a ? (
+                <Space size={2} onClick={(e) => e.stopPropagation()}>
+                  <Tooltip title="查看">
+                    <Button size="small" type="text" icon={<FileSearchOutlined />}
+                      onClick={() => navigate(`/admin/adr-submissions/${a.id}`)} />
+                  </Tooltip>
+                  <Tooltip title="重新上报">
+                    <Button size="small" type="text" icon={<ReloadOutlined />}
+                      onClick={() => message.success(`已重新上报 · ${a.id}`)} />
+                  </Tooltip>
+                  <Tooltip title="撤回">
+                    <Button size="small" type="text" icon={<RollbackOutlined />}
+                      onClick={() => message.info(`已撤回 · ${a.id}`)} />
+                  </Tooltip>
+                  <Tooltip title="导出 PDF">
+                    <Button size="small" type="text" icon={<FilePdfOutlined />}
+                      onClick={() => message.success(`已导出 PDF · ${a.id}.pdf`)} />
+                  </Tooltip>
+                </Space>
+              ) : null },
           ]}
         />
       </Surface>
-
-      <Drawer open={!!drawerItem} onClose={() => setDrawerItem(null)} width={620}
-        title={drawerItem && <span style={{ fontFamily: mono, fontSize: 13 }}>{drawerItem.id}</span>}>
-        {drawerItem && (
-          <div>
-            <div style={{ marginBottom: 14 }}>
-              <StatusTag s={drawerItem.status} />
-              <span style={{ marginLeft: 8, fontSize: 12, color: '#71717a' }}>
-                → {drawerItem.targetSystem}
-              </span>
-            </div>
-            <div style={{
-              fontSize: 11, fontWeight: 600, letterSpacing: '0.05em',
-              textTransform: 'uppercase', color: '#71717a', marginBottom: 8,
-            }}>上报数据（脱敏后）</div>
-            <pre style={{
-              background: '#0f172a', color: '#cbd5e1', padding: 12,
-              borderRadius: 6, fontSize: 11, fontFamily: mono,
-              maxHeight: 280, overflow: 'auto', margin: 0,
-            }}>{drawerItem.payloadPreview}</pre>
-
-            {drawerItem.responseEcho && (
-              <>
-                <div style={{
-                  fontSize: 11, fontWeight: 600, letterSpacing: '0.05em',
-                  textTransform: 'uppercase', color: '#71717a', marginTop: 16, marginBottom: 8,
-                }}>国家系统回执</div>
-                <pre style={{
-                  background: '#f0fdf4', color: '#15803d', padding: 12,
-                  borderRadius: 6, fontSize: 11, fontFamily: mono,
-                  border: '1px solid #bbf7d0', margin: 0,
-                }}>{drawerItem.responseEcho}</pre>
-              </>
-            )}
-
-            {drawerItem.remark && (
-              <div style={{
-                marginTop: 14, padding: '10px 12px',
-                background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 6,
-              }}>
-                <div style={{ fontSize: 11, fontWeight: 600, color: '#92400e', marginBottom: 4 }}>备注</div>
-                <div style={{ fontSize: 12, color: '#78350f' }}>{drawerItem.remark}</div>
-              </div>
-            )}
-          </div>
-        )}
-      </Drawer>
     </div>
   );
 }
 
-function KpiCard({ label, value, sub, color }: { label: string; value: string; sub: string; color: string }) {
+function KpiCard({ label, value, sub, color, pulse }: {
+  label: string; value: string; sub: string; color: string; pulse?: boolean;
+}) {
   return (
     <div style={{
-      padding: '14px 16px', background: '#ffffff',
-      border: '1px solid rgba(9,9,11,0.08)', borderLeft: `3px solid ${color}`,
-      borderRadius: 6,
+      padding: '12px 14px', background: '#ffffff', position: 'relative',
+      border: '1px solid rgba(9,9,11,0.08)', borderLeft: `3px solid ${color}`, borderRadius: 6,
     }}>
+      {pulse && (
+        <span style={{
+          position: 'absolute', top: 10, right: 10, width: 8, height: 8, borderRadius: 8,
+          background: color, animation: 'adr-pulse 1.4s ease-in-out infinite',
+        }} />
+      )}
+      <style>{`@keyframes adr-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.3); } }`}</style>
       <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.05em', color: '#71717a', marginBottom: 6 }}>
         {label}
       </div>
@@ -201,5 +271,43 @@ function KpiCard({ label, value, sub, color }: { label: string; value: string; s
       </div>
       <div style={{ marginTop: 4, fontSize: 11, color: '#71717a' }}>{sub}</div>
     </div>
+  );
+}
+
+function SectionHeader({ title, subtitle }: { title: string; subtitle?: string }) {
+  return (
+    <div style={{ marginBottom: 10 }}>
+      <h3 style={{ margin: 0, fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>
+        {title}
+      </h3>
+      {subtitle && <div style={{ marginTop: 2, color: '#3f3f46', fontSize: 12 }}>{subtitle}</div>}
+    </div>
+  );
+}
+
+function TrendChart({ data }: { data: Array<{ date: string; count: number }> }) {
+  const W = 520, H = 160, pad = { l: 28, r: 12, t: 12, b: 26 };
+  const innerW = W - pad.l - pad.r;
+  const innerH = H - pad.t - pad.b;
+  const max = Math.max(...data.map((d) => d.count));
+  const barW = innerW / data.length * 0.6;
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H}>
+      {[0, 0.5, 1].map((r, i) => (
+        <line key={i} x1={pad.l} x2={pad.l + innerW}
+          y1={pad.t + innerH * (1 - r)} y2={pad.t + innerH * (1 - r)}
+          stroke="#f1f5f9" strokeWidth={1} />
+      ))}
+      {data.map((d, i) => {
+        const h = (d.count / max) * innerH;
+        const x = pad.l + (i / data.length) * innerW + (innerW / data.length - barW) / 2;
+        const y = pad.t + innerH - h;
+        return <rect key={i} x={x} y={y} width={barW} height={h} fill="#7c3aed" opacity={0.75} rx={1} />;
+      })}
+      {data.map((d, i) => i % 5 === 0 ? (
+        <text key={i} x={pad.l + (i / data.length) * innerW + innerW / data.length / 2} y={H - 8}
+          fontSize={9} fill="#94a3b8" textAnchor="middle" fontFamily={mono}>{d.date}</text>
+      ) : null)}
+    </svg>
   );
 }

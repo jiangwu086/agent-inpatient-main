@@ -1,7 +1,17 @@
 /* HIS 风临床数据展示组件 —— 工作台右栏 + 患者详情页共用 */
 import React, { useState } from 'react';
-import { DatePicker, Tooltip } from 'antd';
+import { Button, DatePicker, Tooltip, message } from 'antd';
+import {
+  CheckOutlined, DownloadOutlined,
+  RobotOutlined, UserOutlined, MedicineBoxOutlined, ApiOutlined,
+} from '@ant-design/icons';
 import dayjs, { type Dayjs } from 'dayjs';
+import { Surface } from '@/components/ui';
+import type {
+  HisPushStatus, PrescriptionSignoff, SignoffStage, SignoffStatus,
+} from '@/types';
+
+const MONO_FONT = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
 export type DataSource = 'HIS' | 'LIS' | 'PACS' | 'EMR' | '护理' | 'Skill' | 'AI';
 
@@ -324,4 +334,268 @@ export function dayChip(active: boolean): React.CSSProperties {
     transition: 'all 120ms',
     whiteSpace: 'nowrap',
   };
+}
+
+/* ─── 三方签字 5 步流程时间线（PrescriptionDetail / BillingChargeDetail 共用） ─── */
+
+export const HIS_STATUS_CONF: Record<HisPushStatus, { color: string; label: string; bg: string; mark?: string }> = {
+  pending: { color: '#71717a', label: 'pending', bg: '#f4f4f5' },
+  sent:    { color: '#2563eb', label: 'sent',    bg: '#eff6ff' },
+  acked:   { color: '#16a34a', label: 'acked',   bg: '#f0fdf4' },
+  failed:  { color: '#dc2626', label: 'failed',  bg: '#fef2f2' },
+  dead:    { color: '#dc2626', label: 'dead',    bg: '#fef2f2', mark: '!' },
+};
+
+export function HisStatusBadge({ status }: { status: HisPushStatus }) {
+  const c = HIS_STATUS_CONF[status];
+  return (
+    <span style={{
+      padding: '2px 8px', borderRadius: 4, fontSize: 10, fontWeight: 600,
+      fontFamily: MONO_FONT, letterSpacing: '0.05em', textTransform: 'uppercase',
+      background: c.bg, color: c.color, border: `1px solid ${c.color}33`,
+      display: 'inline-flex', alignItems: 'center', gap: 4,
+    }}>
+      {c.mark && <span style={{ fontWeight: 700 }}>{c.mark}</span>}
+      {c.label}
+    </span>
+  );
+}
+
+export function SignoffStatusPill({ status }: { status: SignoffStatus }) {
+  const conf: Record<SignoffStatus, { label: string; color: string; bg: string }> = {
+    ai_flagged:         { label: 'AI 已标红 · 等药师',  color: '#dc2626', bg: '#fef2f2' },
+    pharmacist_decided: { label: '药师已决策 · 等医生', color: '#2563eb', bg: '#eff6ff' },
+    physician_replied:  { label: '医生已回复',           color: '#7c3aed', bg: '#f5f3ff' },
+    signoff_complete:   { label: '三方签字齐 · 待回写', color: '#16a34a', bg: '#f0fdf4' },
+    billing_charged:    { label: '15 元已写入 HIS',      color: '#16a34a', bg: '#f0fdf4' },
+    writeback_done:     { label: '病程已回写 · 全闭环',  color: '#16a34a', bg: '#f0fdf4' },
+    closed_no_charge:   { label: '未收费 · 流程关闭',     color: '#71717a', bg: '#f4f4f5' },
+  };
+  const c = conf[status];
+  return (
+    <span style={{
+      padding: '3px 10px', borderRadius: 999, fontSize: 11, fontWeight: 600,
+      letterSpacing: '0.04em', background: c.bg, color: c.color, border: `1px solid ${c.color}33`,
+    }}>{c.label}</span>
+  );
+}
+
+function HashChip({ hash }: { hash?: string }) {
+  if (!hash) return <span style={{ fontSize: 11, color: '#cbd5e1', fontFamily: MONO_FONT }}>—</span>;
+  return (
+    <Tooltip title={<span style={{ fontFamily: MONO_FONT }}>{hash}</span>}>
+      <span style={{
+        fontFamily: MONO_FONT, fontSize: 11, color: '#71717a', background: '#fafaf9',
+        padding: '2px 6px', borderRadius: 4, border: '1px solid rgba(9,9,11,0.06)',
+        cursor: 'default',
+      }}>
+        {hash.slice(0, 8)}
+      </span>
+    </Tooltip>
+  );
+}
+
+function fmtTimeSec(s?: string) {
+  if (!s) return '—';
+  const d = new Date(s);
+  return d.toLocaleString('zh-CN', {
+    month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
+  });
+}
+
+const SIGNOFF_STAGES: Array<{
+  key: keyof Omit<PrescriptionSignoff, 'status' | 'pharmacistDecision' | 'physicianResponse' | 'physicianReason' | 'closeReason'>;
+  title: string;
+  actorIcon: any;
+  reachedAt: SignoffStatus[];
+}> = [
+  { key: 'aiFlagged',          title: 'AI 审方',     actorIcon: RobotOutlined,
+    reachedAt: ['ai_flagged', 'pharmacist_decided', 'physician_replied', 'signoff_complete', 'billing_charged', 'writeback_done', 'closed_no_charge'] },
+  { key: 'pharmacistDecided',  title: '药师决策',    actorIcon: UserOutlined,
+    reachedAt: ['pharmacist_decided', 'physician_replied', 'signoff_complete', 'billing_charged', 'writeback_done', 'closed_no_charge'] },
+  { key: 'physicianReplied',   title: '医生回复',    actorIcon: MedicineBoxOutlined,
+    reachedAt: ['physician_replied', 'signoff_complete', 'billing_charged', 'writeback_done'] },
+  { key: 'billingCharged',     title: '15 元加收 → HIS', actorIcon: ApiOutlined,
+    reachedAt: ['billing_charged', 'writeback_done'] },
+  { key: 'writebackDone',      title: '病程回写 → HIS', actorIcon: ApiOutlined,
+    reachedAt: ['writeback_done'] },
+];
+
+export function SignoffTimeline({ signoff, evidenceLink }: {
+  signoff: PrescriptionSignoff;
+  evidenceLink?: string;
+}) {
+  const status = signoff.status;
+  const stageState = (key: string, stage?: SignoffStage): 'done' | 'current' | 'pending' | 'failed' => {
+    if (status === 'closed_no_charge') {
+      if (key === 'aiFlagged' || key === 'pharmacistDecided') return 'done';
+      return 'pending';
+    }
+    if (stage?.hisStatus === 'failed' || stage?.hisStatus === 'dead') return 'failed';
+    if (stage?.occurredAt || (stage?.hisStatus && stage.hisStatus !== 'pending')) {
+      const stageDef = SIGNOFF_STAGES.find((s) => s.key === key)!;
+      const isLastReached = stageDef.reachedAt.includes(status);
+      const statusToStageKey: Partial<Record<SignoffStatus, string>> = {
+        ai_flagged: 'aiFlagged',
+        pharmacist_decided: 'pharmacistDecided',
+        physician_replied: 'physicianReplied',
+        billing_charged: 'billingCharged',
+        writeback_done: 'writebackDone',
+      };
+      if (isLastReached && statusToStageKey[status] === key) return 'current';
+      if (isLastReached) return 'done';
+      return 'pending';
+    }
+    const stageDef = SIGNOFF_STAGES.find((s) => s.key === key)!;
+    if (stageDef.reachedAt.includes(status)) return 'current';
+    return 'pending';
+  };
+
+  return (
+    <Surface padding={20} style={{ marginBottom: 16 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
+        <div>
+          <div style={{
+            fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
+            textTransform: 'uppercase', color: '#71717a',
+          }}>三方签字 + HIS 对接 · 5 步流程</div>
+          <div style={{ marginTop: 4, fontSize: 12, color: '#3f3f46' }}>
+            完整签字闭环触发 15 元/床日临床药学服务费
+          </div>
+        </div>
+        <SignoffStatusPill status={status} />
+      </div>
+
+      <div style={{ position: 'relative', display: 'grid', gridTemplateColumns: `repeat(${SIGNOFF_STAGES.length}, 1fr)`, gap: 8, marginBottom: 18 }}>
+        <div style={{
+          position: 'absolute', top: 16, left: 16, right: 16, height: 2,
+          background: 'rgba(9,9,11,0.06)', zIndex: 0,
+        }} />
+        {SIGNOFF_STAGES.map((s, idx) => {
+          const stage = signoff[s.key] as SignoffStage | undefined;
+          const state = stageState(s.key as string, stage);
+          const color = state === 'done' ? '#16a34a'
+                       : state === 'current' ? '#2563eb'
+                       : state === 'failed' ? '#dc2626'
+                       : '#d4d4d8';
+          const bg = state === 'done' ? '#16a34a'
+                    : state === 'current' ? '#2563eb'
+                    : state === 'failed' ? '#dc2626'
+                    : '#ffffff';
+          const fg = state === 'pending' ? '#a1a1aa' : '#ffffff';
+          return (
+            <div key={s.key as string} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', position: 'relative', zIndex: 1 }}>
+              <div style={{
+                width: 32, height: 32, borderRadius: 16,
+                background: bg, color: fg,
+                border: `2px solid ${color}`,
+                display: 'flex', alignItems: 'center', justifyContent: 'center',
+                animation: state === 'current' ? 'signoff-pulse 1.4s ease-in-out infinite' : 'none',
+                boxShadow: state === 'current' ? `0 0 0 4px ${color}22` : 'none',
+                transition: 'all 200ms cubic-bezier(0.2,0.8,0.2,1)',
+              }}>
+                {state === 'done' ? <CheckOutlined style={{ fontSize: 14 }} />
+                  : state === 'failed' ? '!'
+                  : <span style={{ fontSize: 11, fontFamily: MONO_FONT, fontWeight: 600 }}>{idx + 1}</span>}
+              </div>
+              <div style={{ marginTop: 8, fontSize: 11, fontWeight: 600, color: state === 'pending' ? '#a1a1aa' : '#09090b', textAlign: 'center' }}>
+                {s.title}
+              </div>
+              <div style={{ fontSize: 10, color: '#a1a1aa', textAlign: 'center', marginTop: 2 }}>
+                {state === 'done' ? '已完成' : state === 'current' ? '进行中' : state === 'failed' ? '失败' : '未到'}
+              </div>
+            </div>
+          );
+        })}
+        <style>{`
+          @keyframes signoff-pulse {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.08); }
+          }
+        `}</style>
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 10 }}>
+        {SIGNOFF_STAGES.map((s) => {
+          const stage = signoff[s.key] as SignoffStage | undefined;
+          const state = stageState(s.key as string, stage);
+          const muted = state === 'pending';
+          const Icon = s.actorIcon;
+          return (
+            <div key={s.key as string} style={{
+              padding: '12px 14px',
+              background: muted ? '#fafaf9' : '#ffffff',
+              border: `1px solid ${state === 'current' ? '#2563eb33' : state === 'failed' ? '#dc262633' : 'rgba(9,9,11,0.08)'}`,
+              borderLeft: `3px solid ${state === 'done' ? '#16a34a' : state === 'current' ? '#2563eb' : state === 'failed' ? '#dc2626' : '#d4d4d8'}`,
+              borderRadius: 6,
+              opacity: muted ? 0.6 : 1,
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 6 }}>
+                <span style={{ fontSize: 11, fontWeight: 600, color: '#71717a', letterSpacing: '0.04em' }}>{s.title}</span>
+                {stage?.hisStatus && <HisStatusBadge status={stage.hisStatus} />}
+              </div>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
+                <div style={{
+                  width: 24, height: 24, borderRadius: 12,
+                  background: stage?.actor === 'ai' ? '#eff6ff'
+                            : stage?.actor === 'pharmacist' ? '#f0fdf4'
+                            : stage?.actor === 'physician' ? '#fef3c7'
+                            : '#f4f4f5',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  color: stage?.actor === 'ai' ? '#2563eb'
+                       : stage?.actor === 'pharmacist' ? '#16a34a'
+                       : stage?.actor === 'physician' ? '#d97706'
+                       : '#71717a',
+                }}>
+                  <Icon style={{ fontSize: 13 }} />
+                </div>
+                <div style={{ fontSize: 12, fontWeight: 500, color: '#09090b', flex: 1, minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                  {stage?.actorName ?? '待发起'}
+                </div>
+              </div>
+              <div style={{ fontSize: 11, fontFamily: MONO_FONT, color: '#71717a', marginBottom: 6 }}>
+                {fmtTimeSec(stage?.occurredAt)}
+              </div>
+              <div style={{ marginBottom: 6 }}>
+                <HashChip hash={stage?.signatureHash} />
+              </div>
+              {stage?.summary && (
+                <div style={{
+                  marginTop: 4, padding: '6px 8px', background: muted ? '#ffffff' : '#fafaf9',
+                  borderRadius: 4, fontSize: 11, color: '#3f3f46', lineHeight: 1.5,
+                  border: '1px solid rgba(9,9,11,0.04)',
+                }}>
+                  {stage.summary}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {signoff.closeReason && (
+        <div style={{
+          marginTop: 12, padding: '10px 12px', background: '#fef2f2',
+          border: '1px solid #fecaca', borderRadius: 6, fontSize: 12, color: '#991b1b',
+        }}>
+          <strong>未收费原因：</strong>{signoff.closeReason}
+        </div>
+      )}
+
+      <div style={{
+        marginTop: 14, paddingTop: 14, borderTop: '1px dashed rgba(9,9,11,0.08)',
+        display: 'flex', justifyContent: 'space-between', alignItems: 'center',
+      }}>
+        <span style={{ fontSize: 11, color: '#71717a' }}>
+          签字哈希 = SSO 票据 + 时间戳 sha256 · 合规可取证
+        </span>
+        <Button
+          icon={<DownloadOutlined />}
+          onClick={() => message.success(evidenceLink ? `下载证据包 · ${evidenceLink}` : '正在下载证据包')}
+        >
+          医保抽查证据包
+        </Button>
+      </div>
+    </Surface>
+  );
 }

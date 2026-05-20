@@ -278,6 +278,7 @@ export interface BillingCharge {
   patientMrn: string;
   bedNo: string;
   deptName: string;
+  attendingPhysician?: string; // 主治医师
   admittedDate: string;        // 入院日（用于计算本月累计）
   chargeDate: string;          // 当天日期 yyyy-mm-dd
   amountYuan: number;          // 通常 15
@@ -291,6 +292,16 @@ export interface BillingCharge {
   nextRetryAt?: string;
   errorMessage?: string;
   manualHandled?: boolean;
+  // 详情扩展字段（仅详情/月报使用，列表不要求填充）
+  createdAt?: string;
+  signoffCompleteAt?: string;
+  writebackDoneAt?: string;
+  encounterId?: string;
+  progressNoteDocId?: string;
+  aiSigned?: boolean;
+  pharmacistSigned?: boolean;
+  physicianSigned?: boolean;
+  signoff?: PrescriptionSignoff;
 }
 
 export interface ProgressNoteWriteback {
@@ -318,6 +329,49 @@ export interface ConnectorPushLog {
   nextRetryAt?: string;
   errorMessage?: string;
   durationMs?: number;
+  // 详情扩展
+  method?: 'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH';
+  requestHeaders?: Record<string, string>;
+  requestBody?: string;
+  responseStatus?: number;
+  responseHeaders?: Record<string, string>;
+  responseBody?: string;
+  retryHistory?: Array<{
+    attempt: number;
+    ts: string;
+    durationMs?: number;
+    status: HisPushStatus;
+    errorMessage?: string;
+  }>;
+}
+
+export interface BillingMonthlyReport {
+  month: string;               // YYYY-MM
+  receivable: number;          // 应收
+  received: number;            // 实收
+  failedCount: number;
+  inflightCount: number;
+  totalCount: number;
+  ackedCount: number;
+  avgPerBedDay: number;
+  evidenceArchived: number;
+  byDept: Array<{ dept: string; amount: number; count: number }>;
+  byPhysician: Array<{ name: string; dept: string; amount: number; count: number }>;
+  dailyTrend: Array<{ date: string; amount: number; count: number }>;
+  failureReasons: Array<{ reason: string; count: number; color: string }>;
+}
+
+export interface HisConnectorConfigItem {
+  vendor: string;             // 厂商代号
+  vendorLabel: string;
+  scene: string;              // 业务场景
+  protocol: 'HL7 v2 ADT' | 'FHIR R4' | 'REST' | 'SOAP' | 'WebService';
+  endpoint: string;
+  authType: 'none' | 'basic' | 'oauth2' | 'token' | 'mTLS';
+  status: 'active' | 'paused' | 'error';
+  lastHeartbeatAt: string;
+  routingMode: 'realtime' | 'batch' | 'async';
+  retryStrategy: string;
 }
 
 export interface AdrSubmissionItem {
@@ -326,14 +380,27 @@ export interface AdrSubmissionItem {
   adrId: string;
   patientGender: '男' | '女';
   patientAgeBand: string;      // "60-69岁"
+  patientMrnMasked?: string;   // 脱敏住院号末 4 位
   drugName: string;
+  drugTradeName?: string;
   suspectedReaction: string;
+  severity?: 'serious' | 'general';
+  causality?: '确定' | '很可能' | '可能' | '可能无关';
   targetSystem: 'NMPA' | '省药监 ADR 监测中心' | '院内 ADR 库';
   receiptNo?: string;
   status: 'submitted' | 'accepted' | 'rejected' | 'pending';
   remark?: string;
   payloadPreview: string;      // 脱敏后的 JSON 预览
   responseEcho?: string;       // 国家系统回执
+  // 详情扩展
+  pharmacistName?: string;
+  acceptedAt?: string;
+  sourcePayload?: string;      // 脱敏前的原始 ADR 数据 JSON
+  reviewerOpinion?: string;
+  adrReportId?: string;
+  patientId?: number;
+  encounterId?: string;
+  prescriptionId?: number;
 }
 
 // 群组规则条件

@@ -1,12 +1,14 @@
-// 服务费收入 · 15 元/床日 加收记录 + HIS 回写监控
-import { Space, Button, Table, Input, Select, DatePicker, Drawer, message, Tag } from 'antd';
+// 服务费收入 · 15 元/床日 加收记录列表（升级版）
+import { Space, Button, Table, Input, Select, DatePicker, Tooltip, Popconfirm, message } from 'antd';
 import {
   ExportOutlined, SearchOutlined, ReloadOutlined, FileSearchOutlined,
-  UserSwitchOutlined, DollarCircleOutlined,
+  UserSwitchOutlined, ProfileOutlined, RobotOutlined, UserOutlined,
+  MedicineBoxOutlined, CheckOutlined, CloseOutlined,
 } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
-import { billingCharges } from '@/mock';
-import { Surface } from '@/components/ui';
+import { useNavigate } from 'react-router-dom';
+import { billingCharges, billingMonthlyReport } from '@/mock';
+import { Surface, StatusPill } from '@/components/ui';
 import type { BillingCharge, HisPushStatus } from '@/types';
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -37,6 +39,9 @@ function HisBadge({ status }: { status: HisPushStatus }) {
 const fmt = (s?: string) => s ? new Date(s).toLocaleString('zh-CN', {
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
 }) : '—';
+const fmtDate = (s?: string) => s ? new Date(s).toLocaleDateString('zh-CN', {
+  month: '2-digit', day: '2-digit',
+}) : '—';
 
 const STATUS_FILTERS: Array<{ key: HisPushStatus | 'all'; label: string }> = [
   { key: 'all',     label: '全部' },
@@ -47,27 +52,86 @@ const STATUS_FILTERS: Array<{ key: HisPushStatus | 'all'; label: string }> = [
   { key: 'dead',    label: 'DEAD' },
 ];
 
+/* ─── 内联小图表（无外部依赖） ─── */
+function Sparkline({ values, color = '#2563eb', width = 88, height = 28 }: {
+  values: number[]; color?: string; width?: number; height?: number;
+}) {
+  if (values.length < 2) return null;
+  const min = Math.min(...values), max = Math.max(...values), span = max - min || 1;
+  const step = width / (values.length - 1);
+  const pts = values.map((v, i) => [i * step, height - 3 - ((v - min) / span) * (height - 6)] as const);
+  const path = pts.map(([x, y], i) => `${i === 0 ? 'M' : 'L'} ${x.toFixed(1)} ${y.toFixed(1)}`).join(' ');
+  const area = `${path} L ${pts[pts.length - 1][0]} ${height} L 0 ${height} Z`;
+  return (
+    <svg viewBox={`0 0 ${width} ${height}`} width={width} height={height} style={{ display: 'block' }}>
+      <path d={area} fill={color} opacity={0.12} />
+      <path d={path} stroke={color} strokeWidth={1.4} fill="none" strokeLinecap="round" />
+    </svg>
+  );
+}
+
+/* 内联 5 步签字进度 mini bar */
+function MiniSignoffSteps({ b }: { b: BillingCharge }) {
+  const states: Array<'done' | 'pending' | 'failed'> = [
+    b.aiSigned ? 'done' : 'pending',
+    b.pharmacistSigned ? 'done' : 'pending',
+    b.physicianSigned ? 'done' : 'pending',
+    b.hisPushStatus === 'acked' || b.hisPushStatus === 'sent' ? 'done' : (b.hisPushStatus === 'failed' || b.hisPushStatus === 'dead') ? 'failed' : 'pending',
+    b.writebackDoneAt ? 'done' : 'pending',
+  ];
+  return (
+    <div style={{ display: 'flex', gap: 2 }}>
+      {states.map((s, i) => (
+        <span key={i} style={{
+          width: 16, height: 4, borderRadius: 1,
+          background: s === 'done' ? '#16a34a' : s === 'failed' ? '#dc2626' : '#e4e4e7',
+        }} />
+      ))}
+    </div>
+  );
+}
+
 export default function BillingChargeList() {
+  const navigate = useNavigate();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<HisPushStatus | 'all'>('all');
-  const [deptFilter, setDeptFilter] = useState<string | undefined>(undefined);
-  const [drawerItem, setDrawerItem] = useState<BillingCharge | null>(null);
+  const [deptFilter, setDeptFilter] = useState<string | undefined>();
+  const [physicianFilter, setPhysicianFilter] = useState<string | undefined>();
+  const [amountSeg, setAmountSeg] = useState<'all' | 'capped' | 'normal'>('all');
 
   const depts = useMemo(() => Array.from(new Set(billingCharges.map((b) => b.deptName))), []);
+  const physicians = useMemo(
+    () => Array.from(new Set(billingCharges.map((b) => b.attendingPhysician).filter(Boolean))) as string[],
+    [],
+  );
 
   const filtered = useMemo(() => billingCharges.filter((b) => {
     if (statusFilter !== 'all' && b.hisPushStatus !== statusFilter) return false;
     if (deptFilter && b.deptName !== deptFilter) return false;
+    if (physicianFilter && b.attendingPhysician !== physicianFilter) return false;
+    if (amountSeg === 'capped' && !b.cappedReached) return false;
+    if (amountSeg === 'normal' && b.cappedReached) return false;
     if (search && !(`${b.patientName}${b.patientMrn}${b.id}`.toLowerCase().includes(search.toLowerCase()))) return false;
     return true;
-  }), [search, statusFilter, deptFilter]);
+  }), [search, statusFilter, deptFilter, physicianFilter, amountSeg]);
+
+  const monthlySpark = useMemo(
+    () => billingMonthlyReport.dailyTrend.slice(-7).map((d) => d.amount),
+    [],
+  );
 
   const stats = useMemo(() => {
-    const total = billingCharges.reduce((s, b) => s + b.amountYuan, 0);
-    const received = billingCharges.filter((b) => b.hisPushStatus === 'acked').reduce((s, b) => s + b.amountYuan, 0);
-    const failed = billingCharges.filter((b) => b.hisPushStatus === 'failed' || b.hisPushStatus === 'dead').length;
-    const capped = billingCharges.filter((b) => b.cappedReached).length;
-    return { total, received, failed, capped };
+    const monthRows = billingCharges.filter((b) => b.chargeDate.startsWith('2026-05'));
+    const total = monthRows.reduce((s, b) => s + b.amountYuan, 0);
+    const received = monthRows.filter((b) => b.hisPushStatus === 'acked').reduce((s, b) => s + b.amountYuan, 0);
+    const failed = monthRows.filter((b) => b.hisPushStatus === 'failed' || b.hisPushStatus === 'dead').length;
+    const capped = monthRows.filter((b) => b.cappedReached).length;
+    const acked = monthRows.filter((b) => b.hisPushStatus === 'acked').length;
+    return {
+      total, received, failed, capped, acked,
+      avgPerBedDay: 15,
+      receivedPct: total ? (received / total) * 100 : 0,
+    };
   }, []);
 
   return (
@@ -96,194 +160,169 @@ export default function BillingChargeList() {
           <Select size="small" placeholder="科室" allowClear value={deptFilter}
             onChange={(v) => setDeptFilter(v)} style={{ minWidth: 130 }}
             options={depts.map((d) => ({ value: d, label: d }))} />
+          <Select size="small" placeholder="主治医师" allowClear value={physicianFilter}
+            onChange={(v) => setPhysicianFilter(v)} style={{ minWidth: 130 }}
+            options={physicians.map((d) => ({ value: d, label: d }))} />
+          <Select size="small" value={amountSeg} onChange={setAmountSeg} style={{ minWidth: 120 }}
+            options={[
+              { value: 'all',    label: '所有金额' },
+              { value: 'capped', label: '已触顶' },
+              { value: 'normal', label: '未触顶' },
+            ]} />
           <DatePicker.RangePicker size="small" placeholder={['开始', '结束']} />
           <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: mono }}>
             {filtered.length} / {billingCharges.length}
           </span>
         </Space>
         <Space size={8}>
+          <Button size="small" icon={<ProfileOutlined />} onClick={() => navigate('/admin/billing-monthly-report')}>
+            月度报表
+          </Button>
           <Button size="small" icon={<ReloadOutlined />}>刷新</Button>
           <Button size="small" type="primary" icon={<ExportOutlined />}>导出 CSV</Button>
         </Space>
       </div>
 
-      {/* KPI cards */}
+      {/* KPI cards · 6 张 */}
       <div style={{
-        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
         gap: 12, marginBottom: 16,
       }}>
-        <KpiCard label="本月累计应收" value={`¥${stats.total.toLocaleString()}`}
-          sub={`${billingCharges.length} 笔 × ¥15`} color="#2563eb" />
+        <KpiCard label="本月应收" value={`¥${stats.total.toLocaleString()}`}
+          sub={`${stats.acked + stats.failed + billingCharges.filter((b) => b.chargeDate.startsWith('2026-05') && (b.hisPushStatus === 'sent' || b.hisPushStatus === 'pending')).length} 笔`}
+          color="#2563eb" spark={monthlySpark} sparkColor="#2563eb" />
         <KpiCard label="本月实收" value={`¥${stats.received.toLocaleString()}`}
-          sub={`HIS ACKED ${billingCharges.filter((b) => b.hisPushStatus === 'acked').length} 笔`} color="#16a34a" />
-        <KpiCard label="失败笔数" value={`${stats.failed}`}
-          sub="待人工重试" color="#dc2626" />
-        <KpiCard label="累计封顶规则命中" value={`${stats.capped}`}
-          sub="单患者 7 天封顶 · 不再加收" color="#d97706" />
+          sub={`占应收 ${stats.receivedPct.toFixed(1)}%`} color="#16a34a" />
+        <KpiCard label="本月失败" value={String(stats.failed)}
+          sub="待人工重试"
+          color={stats.failed >= 10 ? '#dc2626' : stats.failed >= 5 ? '#d97706' : '#16a34a'} />
+        <KpiCard label="累计封顶命中" value={String(stats.capped)}
+          sub="单患者 7 天封顶" color="#d97706" />
+        <KpiCard label="平均床日费用" value={`¥${stats.avgPerBedDay}`}
+          sub="规则：固定 15 元 / 床日" color="#7c3aed" />
+        <KpiCard label="本月已审通过" value={String(stats.acked)}
+          sub="HIS ACKED 笔数" color="#16a34a" />
       </div>
 
       <Surface padding={0}>
         <Table
           dataSource={filtered} rowKey="id" size="middle"
           pagination={{ pageSize: 20 }} scroll={{ x: 'max-content' }}
+          onRow={(r) => ({
+            onClick: () => navigate(`/admin/billing-charges/${r.id}`),
+            style: { cursor: 'pointer' },
+          })}
           columns={[
             { title: '编码', dataIndex: 'id', width: 156,
               render: (v: string) => <span style={{ fontFamily: mono, fontSize: 11, color: '#2563eb' }}>{v}</span> },
-            { title: '患者', width: 130,
+            { title: '患者', width: 160,
               render: (_, b: BillingCharge) => (
-                <div>
-                  <div style={{ fontWeight: 500 }}>{b.patientName}</div>
-                  <div style={{ fontFamily: mono, fontSize: 11, color: '#71717a' }}>{b.patientMrn}</div>
+                <div style={{ lineHeight: 1.3 }}>
+                  <div style={{ fontWeight: 500 }}>{b.patientName} <span style={{ fontSize: 11, color: '#94a3b8' }}>· 床 {b.bedNo}</span></div>
+                  <div style={{ fontFamily: mono, fontSize: 11, color: '#71717a' }}>{b.patientMrn} · 入院 {fmtDate(b.admittedDate)}</div>
                 </div>
               ) },
             { title: '科室', dataIndex: 'deptName', width: 100 },
-            { title: '床号', dataIndex: 'bedNo', width: 70,
-              render: (v: string) => <span style={{ fontFamily: mono, fontSize: 11 }}>{v}</span> },
-            { title: '入院日', dataIndex: 'admittedDate', width: 100,
-              render: (v: string) => <span style={{ fontFamily: mono, fontSize: 11, color: '#71717a' }}>{v}</span> },
-            { title: '应收金额', dataIndex: 'amountYuan', width: 90,
-              render: (v: number) => (
-                <span style={{ fontFamily: mono, fontSize: 13, fontWeight: 600, color: '#16a34a' }}>
-                  ¥{v}
-                </span>
-              ) },
-            { title: '当月累计', dataIndex: 'monthlyAccumYuan', width: 110,
-              render: (v: number, b: BillingCharge) => (
-                <div>
-                  <span style={{ fontFamily: mono, fontSize: 12, color: '#09090b' }}>¥{v}</span>
-                  {b.cappedReached && <Tag color="warning" style={{ marginLeft: 4 }}>触顶</Tag>}
+            { title: '主治', dataIndex: 'attendingPhysician', width: 80,
+              render: (v: string) => <span style={{ fontFamily: mono, fontSize: 12 }}>{v ?? '—'}</span> },
+            { title: '当日 / 当月', width: 140,
+              render: (_, b: BillingCharge) => (
+                <div style={{ lineHeight: 1.3 }}>
+                  <span style={{ fontFamily: mono, fontSize: 13, fontWeight: 600, color: '#16a34a' }}>¥{b.amountYuan}</span>
+                  <span style={{ fontSize: 11, color: '#94a3b8' }}> / </span>
+                  <span style={{ fontFamily: mono, fontSize: 12, color: b.cappedReached ? '#d97706' : '#0f172a' }}>
+                    ¥{b.monthlyAccumYuan}
+                  </span>
+                  {b.cappedReached && (
+                    <div><StatusPill tone="warning">触顶</StatusPill></div>
+                  )}
                 </div>
               ) },
-            { title: '收费状态', width: 100,
+            { title: '签字进度', width: 96, render: (_, b: BillingCharge) => <MiniSignoffSteps b={b} /> },
+            { title: '三方签字', width: 90,
               render: (_, b: BillingCharge) => (
-                b.hisPushStatus === 'acked'
-                  ? <Tag color="success">已收</Tag>
-                  : b.hisPushStatus === 'failed' || b.hisPushStatus === 'dead'
-                  ? <Tag color="error">失败</Tag>
-                  : <Tag>处理中</Tag>
+                <Space size={2}>
+                  <Tooltip title="AI"><RobotOutlined style={{ color: b.aiSigned ? '#16a34a' : '#cbd5e1', fontSize: 13 }} /></Tooltip>
+                  <Tooltip title="药师"><UserOutlined style={{ color: b.pharmacistSigned ? '#16a34a' : '#cbd5e1', fontSize: 13 }} /></Tooltip>
+                  <Tooltip title="医生"><MedicineBoxOutlined style={{ color: b.physicianSigned ? '#16a34a' : '#cbd5e1', fontSize: 13 }} /></Tooltip>
+                </Space>
               ) },
-            { title: 'HIS 回写', width: 100,
-              render: (_, b: BillingCharge) => <HisBadge status={b.hisPushStatus} /> },
-            { title: '回写时间', dataIndex: 'hisPushedAt', width: 130,
-              render: fmt },
-            { title: '重试次数', dataIndex: 'retryCount', width: 80,
-              render: (v: number) => (
-                <span style={{ fontFamily: mono, fontSize: 12, color: v > 0 ? '#dc2626' : '#71717a' }}>
-                  {v}
-                </span>
-              ) },
-            { title: '操作', width: 220, fixed: 'right' as const,
+            { title: 'HIS 回写', width: 156,
               render: (_, b: BillingCharge) => (
                 <Space size={4}>
-                  <Button size="small" icon={<FileSearchOutlined />} onClick={() => setDrawerItem(b)}>
-                    证据包
-                  </Button>
+                  <Tooltip title="加收"><HisBadge status={b.hisPushStatus} /></Tooltip>
+                  <Tooltip title="病程">
+                    <HisBadge status={b.writebackDoneAt ? 'acked' : b.hisPushStatus === 'acked' ? 'sent' : 'pending'} />
+                  </Tooltip>
+                </Space>
+              ) },
+            { title: '时间链 · 创建 / 签齐 / 回写完成', width: 220,
+              render: (_, b: BillingCharge) => (
+                <div style={{ fontFamily: mono, fontSize: 11, color: '#64748b', lineHeight: 1.5 }}>
+                  <div>C {fmt(b.createdAt)}</div>
+                  <div>S {fmt(b.signoffCompleteAt)}</div>
+                  <div>W {b.writebackDoneAt ? fmt(b.writebackDoneAt) : <span style={{ color: '#cbd5e1' }}>—</span>}</div>
+                </div>
+              ) },
+            { title: '操作', width: 240, fixed: 'right' as const,
+              render: (_, b: BillingCharge) => (
+                <Space size={2} onClick={(e) => e.stopPropagation()}>
+                  <Tooltip title="详情">
+                    <Button size="small" type="text" icon={<FileSearchOutlined />}
+                      onClick={() => navigate(`/admin/billing-charges/${b.id}`)} />
+                  </Tooltip>
                   {(b.hisPushStatus === 'failed' || b.hisPushStatus === 'dead') && (
-                    <>
-                      <Button size="small" type="primary" danger icon={<ReloadOutlined />}
-                        onClick={() => message.success(`已加入重试 · ${b.id}`)}>
-                        重试
-                      </Button>
-                      <Button size="small" icon={<UserSwitchOutlined />}
-                        onClick={() => message.info(`已标记 ${b.id} 为人工处理`)}>
-                        人工
-                      </Button>
-                    </>
+                    <Tooltip title="重试回写">
+                      <Button size="small" type="text" icon={<ReloadOutlined style={{ color: '#dc2626' }} />}
+                        onClick={() => message.success(`已加入重试 · ${b.id}`)} />
+                    </Tooltip>
+                  )}
+                  <Tooltip title="标记人工">
+                    <Button size="small" type="text" icon={<UserSwitchOutlined />}
+                      onClick={() => message.info(`已标记 ${b.id} 为人工处理`)} />
+                  </Tooltip>
+                  <Popconfirm
+                    title="确认取消该 15 元加收？"
+                    description="将不再向 HIS 推送收费请求，记录归档"
+                    onConfirm={() => message.success(`已取消加收 · ${b.id}`)}
+                    okText="取消加收" cancelText="返回" okButtonProps={{ danger: true }}
+                  >
+                    <Tooltip title="取消加收">
+                      <Button size="small" type="text" icon={<CloseOutlined style={{ color: '#dc2626' }} />} />
+                    </Tooltip>
+                  </Popconfirm>
+                  {b.hisPushStatus === 'acked' && (
+                    <Tooltip title="已收"><CheckOutlined style={{ color: '#16a34a', fontSize: 12 }} /></Tooltip>
                   )}
                 </Space>
               ) },
           ]}
         />
       </Surface>
-
-      {/* 详情 Drawer */}
-      <Drawer
-        open={!!drawerItem} onClose={() => setDrawerItem(null)}
-        width={620}
-        title={
-          <Space>
-            <DollarCircleOutlined style={{ color: '#16a34a' }} />
-            <span style={{ fontFamily: mono, fontSize: 13 }}>{drawerItem?.id}</span>
-          </Space>
-        }
-      >
-        {drawerItem && <BillingDetail item={drawerItem} />}
-      </Drawer>
     </div>
   );
 }
 
-function KpiCard({ label, value, sub, color }: { label: string; value: string; sub: string; color: string }) {
+function KpiCard({ label, value, sub, color, spark, sparkColor }: {
+  label: string; value: string; sub: string; color: string;
+  spark?: number[]; sparkColor?: string;
+}) {
   return (
     <div style={{
-      padding: '14px 16px', background: '#ffffff',
+      padding: '12px 14px', background: '#ffffff',
       border: '1px solid rgba(9,9,11,0.08)', borderLeft: `3px solid ${color}`,
       borderRadius: 6,
     }}>
-      <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.05em', color: '#71717a', marginBottom: 6 }}>
-        {label}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, marginBottom: 6 }}>
+        <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.06em', color: '#71717a', textTransform: 'uppercase' }}>
+          {label}
+        </div>
+        {spark && <Sparkline values={spark} color={sparkColor ?? color} />}
       </div>
-      <div style={{ fontSize: 22, fontWeight: 700, color, letterSpacing: '-0.02em', fontFamily: mono }}>
+      <div style={{ fontSize: 22, fontWeight: 700, color, letterSpacing: '-0.02em', fontFamily: mono, fontVariantNumeric: 'tabular-nums' }}>
         {value}
       </div>
       <div style={{ marginTop: 4, fontSize: 11, color: '#71717a' }}>{sub}</div>
-    </div>
-  );
-}
-
-function BillingDetail({ item }: { item: BillingCharge }) {
-  const fields: Array<[string, React.ReactNode]> = [
-    ['Prescription ID', <span style={{ fontFamily: mono, color: '#2563eb' }}>#{item.prescriptionId}</span>],
-    ['患者', `${item.patientName} · ${item.patientMrn}`],
-    ['科室 / 床位', `${item.deptName} · ${item.bedNo}`],
-    ['入院日', <span style={{ fontFamily: mono }}>{item.admittedDate}</span>],
-    ['收费日期', <span style={{ fontFamily: mono }}>{item.chargeDate}</span>],
-    ['应收金额', <span style={{ fontFamily: mono, color: '#16a34a', fontWeight: 600 }}>¥{item.amountYuan}</span>],
-    ['当月累计', <span style={{ fontFamily: mono }}>¥{item.monthlyAccumYuan} {item.cappedReached && <Tag color="warning">触顶</Tag>}</span>],
-    ['HIS 单号', <span style={{ fontFamily: mono, fontSize: 12 }}>{item.hisOrderNo ?? '—'}</span>],
-    ['HIS 回写状态', <HisBadge status={item.hisPushStatus} />],
-    ['回写时间', fmt(item.hisPushedAt)],
-    ['ACK 时间', fmt(item.hisAckedAt)],
-    ['重试次数', <span style={{ fontFamily: mono }}>{item.retryCount}</span>],
-    ['下次重试', fmt(item.nextRetryAt)],
-  ];
-  return (
-    <div>
-      <div style={{ marginBottom: 14, padding: '12px 14px', background: '#f0fdf4', border: '1px solid #bbf7d0', borderRadius: 6 }}>
-        <div style={{ fontSize: 11, fontWeight: 600, color: '#16a34a', letterSpacing: '0.05em', marginBottom: 4 }}>
-          医保抽查证据包
-        </div>
-        <div style={{ fontSize: 11, color: '#15803d', lineHeight: 1.6 }}>
-          GET /prescriptions/{item.prescriptionId}/_evidence-bundle<br />
-          含：AI 标红 · 药师签字 · 医生回复 · HIS 加收回执 · 病程 doc_id · 完整 sha256 哈希链
-        </div>
-      </div>
-
-      <div style={{
-        fontSize: 11, fontWeight: 600, letterSpacing: '0.05em',
-        textTransform: 'uppercase', color: '#71717a', marginBottom: 8,
-      }}>
-        收费记录详情
-      </div>
-      <div style={{ background: '#ffffff', border: '1px solid rgba(9,9,11,0.08)', borderRadius: 6, padding: '6px 0' }}>
-        {fields.map(([k, v], i) => (
-          <div key={i} style={{
-            display: 'grid', gridTemplateColumns: '120px 1fr',
-            padding: '8px 14px', gap: 12, fontSize: 12,
-            borderBottom: i < fields.length - 1 ? '1px solid rgba(9,9,11,0.04)' : 'none',
-          }}>
-            <span style={{ color: '#71717a' }}>{k}</span>
-            <span style={{ color: '#09090b' }}>{v}</span>
-          </div>
-        ))}
-      </div>
-
-      {item.errorMessage && (
-        <div style={{ marginTop: 12, padding: '10px 12px', background: '#fef2f2', border: '1px solid #fecaca', borderRadius: 6 }}>
-          <div style={{ fontSize: 11, fontWeight: 600, color: '#991b1b', marginBottom: 4 }}>错误信息</div>
-          <div style={{ fontSize: 11, color: '#7f1d1d', fontFamily: mono, lineHeight: 1.5 }}>{item.errorMessage}</div>
-        </div>
-      )}
     </div>
   );
 }
