@@ -336,14 +336,46 @@ export default function Dashboard() {
                 }} />} />
               </Tooltip>
             </Popover>
-            <Select mode="multiple" placeholder="风险" allowClear
-              value={riskFilter} onChange={setRiskFilter}
-              size="small" style={{ minWidth: 110 }} maxTagCount="responsive"
-              options={[
-                { value: 'high', label: '高危' },
-                { value: 'medium', label: '中危' },
-                { value: 'low', label: '关注' },
-              ]} />
+            <Popover
+              placement="bottomRight"
+              trigger="click"
+              content={
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 4, minWidth: 160 }}>
+                  {[
+                    { value: 'high',   label: '高危', color: '#dc2626' },
+                    { value: 'medium', label: '中危', color: '#d97706' },
+                    { value: 'low',    label: '关注', color: '#2563eb' },
+                  ].map((opt) => {
+                    const checked = riskFilter.includes(opt.value);
+                    return (
+                      <div key={opt.value}
+                        onClick={() => setRiskFilter(checked ? riskFilter.filter((v) => v !== opt.value) : [...riskFilter, opt.value])}
+                        style={{
+                          display: 'flex', alignItems: 'center', gap: 8,
+                          padding: '6px 8px', borderRadius: 4, cursor: 'pointer', fontSize: 12,
+                          background: checked ? 'rgba(37,99,235,0.06)' : 'transparent',
+                        }}>
+                        <span style={{ width: 8, height: 8, borderRadius: '50%', background: opt.color, opacity: checked ? 1 : 0.3 }} />
+                        <span style={{ flex: 1 }}>{opt.label}</span>
+                        {checked && <CheckOutlined style={{ fontSize: 11, color: '#2563eb' }} />}
+                      </div>
+                    );
+                  })}
+                  {riskFilter.length > 0 && (
+                    <div onClick={() => setRiskFilter([])}
+                      style={{ padding: '6px 8px', fontSize: 11, color: '#71717a', cursor: 'pointer', borderTop: '1px solid #f1f5f9', marginTop: 2, textAlign: 'center' }}>
+                      清空
+                    </div>
+                  )}
+                </div>
+              }
+            >
+              <Tooltip title={riskFilter.length > 0 ? `风险（已选 ${riskFilter.length}）` : '风险过滤'}>
+                <Button size="small" type="text" icon={
+                  <WarningFilled style={{ color: riskFilter.length > 0 ? '#dc2626' : '#71717a' }} />
+                } />
+              </Tooltip>
+            </Popover>
           </div>
 
           <div style={{ flex: 1, overflowY: 'auto' }}>

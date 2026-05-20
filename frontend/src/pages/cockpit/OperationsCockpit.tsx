@@ -40,26 +40,26 @@ export default function OperationsCockpit() {
     (sum, s) => sum + s.values.reduce((a, b) => a + b, 0), 0,
   );
 
-  // 智能体表格列
+  // 智能体表格列：name 限宽，spark 列吃掉剩余空间（趋势条变宽更易读）
   const agentCols: DenseTableCol<typeof aa[number]>[] = [
     { key: 'status', title: '', width: '14px', render: (r) =>
       <ProgressDot tone={r.status === 'danger' ? 'danger' : r.status === 'warn' ? 'warn' : r.status === 'pilot' ? 'warn' : 'ok'} pulse={r.status === 'danger'} /> },
-    { key: 'name', title: '智能体', width: '1.2fr' },
-    { key: 'type', title: '类型', width: '48px',
+    { key: 'name', title: '智能体', width: 'minmax(140px, 220px)' },
+    { key: 'type', title: '类型', width: '64px',
       render: (r) => <span style={{ color: blue.muted, fontSize: 10 }}>{r.type}</span> },
-    { key: 'calls7d', title: '7d 调用', width: '64px', align: 'right',
+    { key: 'calls7d', title: '7d 调用', width: '72px', align: 'right',
       render: (r) => Math.round(r.calls7d).toLocaleString() },
-    { key: 'spark', title: '趋势', width: '64px',
+    { key: 'spark', title: '趋势', width: 'minmax(120px, 1fr)',
       render: (r) => <Sparkbar values={r.spark} height={14} color={r.status === 'danger' ? '#f87171' : r.status === 'warn' ? '#fbbf24' : '#60a5fa'} /> },
-    { key: 'acceptRate', title: '采纳', width: '46px', align: 'right',
+    { key: 'acceptRate', title: '采纳', width: '54px', align: 'right',
       render: (r) => <span style={{ color: r.acceptRate > 0.9 ? '#34d399' : r.acceptRate > 0.7 ? '#fbbf24' : '#f87171' }}>
         {(r.acceptRate * 100).toFixed(0)}%
       </span> },
-    { key: 'errorRate', title: '错误', width: '46px', align: 'right',
+    { key: 'errorRate', title: '错误', width: '54px', align: 'right',
       render: (r) => <span style={{ color: r.errorRate > 0.05 ? '#f87171' : r.errorRate > 0.01 ? '#fbbf24' : '#34d399' }}>
         {(r.errorRate * 100).toFixed(1)}%
       </span> },
-    { key: 'p95Ms', title: 'P95', width: '50px', align: 'right',
+    { key: 'p95Ms', title: 'P95', width: '64px', align: 'right',
       render: (r) => <span style={{ color: r.p95Ms > 3000 ? '#fbbf24' : '#cbd5e1' }}>{r.p95Ms}ms</span> },
   ];
 
