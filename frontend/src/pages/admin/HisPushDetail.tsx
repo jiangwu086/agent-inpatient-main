@@ -14,6 +14,14 @@ import type { ConnectorPushLog } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
+const HIS_STATUS_LABEL: Record<ConnectorPushLog['status'], string> = {
+  pending: '待发送',
+  sent:    '已发送',
+  acked:   '已确认',
+  failed:  '失败',
+  dead:    '死信',
+};
+
 const fmtDateTime = (s?: string) => s ? new Date(s).toLocaleString('zh-CN', {
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
 }) : '—';
@@ -132,7 +140,7 @@ function OverviewTab({ p }: { p: ConnectorPushLog }) {
       </Surface>
       <Surface padding={14}>
         <SectionHeader title="状态" />
-        <KV k="status" v={p.status.toUpperCase()} mono />
+        <KV k="status" v={HIS_STATUS_LABEL[p.status]} />
         <KV k="HTTP 状态码" v={p.responseStatus ? String(p.responseStatus) : '—'} mono />
         <KV k="延迟" v={p.durationMs ? `${p.durationMs} ms` : '—'} mono />
         <KV k="下次重试" v={fmtDateTime(p.nextRetryAt)} mono />

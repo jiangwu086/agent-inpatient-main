@@ -1,11 +1,11 @@
 // 服务费收入 · 15 元/床日 加收记录列表（升级版）
-import { Space, Button, Table, Input, Select, DatePicker, Tooltip, Popconfirm, message } from 'antd';
+import { Space, Button, Table, Input, Select, DatePicker, Tooltip, Popconfirm, Popover, message } from 'antd';
 import {
   ExportOutlined, SearchOutlined, ReloadOutlined, FileSearchOutlined,
   UserSwitchOutlined, ProfileOutlined, RobotOutlined, UserOutlined,
-  MedicineBoxOutlined, CheckOutlined, CloseOutlined,
+  MedicineBoxOutlined, CheckOutlined, CloseOutlined, FilterOutlined,
 } from '@ant-design/icons';
-import { useState, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { billingCharges, billingMonthlyReport } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
@@ -14,19 +14,18 @@ import type { BillingCharge, HisPushStatus, SignoffStatus } from '@/types';
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
 const HIS_STATUS_CONF: Record<HisPushStatus, { color: string; label: string }> = {
-  pending: { color: '#71717a', label: 'PENDING' },
-  sent:    { color: '#2563eb', label: 'SENT' },
-  acked:   { color: '#16a34a', label: 'ACKED' },
-  failed:  { color: '#dc2626', label: 'FAILED' },
-  dead:    { color: '#dc2626', label: 'DEAD' },
+  pending: { color: '#71717a', label: '待发送' },
+  sent:    { color: '#2563eb', label: '已发送' },
+  acked:   { color: '#16a34a', label: '已确认' },
+  failed:  { color: '#dc2626', label: '失败' },
+  dead:    { color: '#dc2626', label: '死信' },
 };
 
 function HisBadge({ status }: { status: HisPushStatus }) {
   const c = HIS_STATUS_CONF[status];
   return (
     <span style={{
-      padding: '2px 8px', borderRadius: 4, fontSize: 10, fontWeight: 600,
-      fontFamily: mono, letterSpacing: '0.05em',
+      padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600,
       background: `${c.color}14`, color: c.color, border: `1px solid ${c.color}33`,
       display: 'inline-flex', alignItems: 'center', gap: 4,
     }}>
@@ -56,11 +55,11 @@ const SIGNOFF_FILTERS: Array<{ key: SignoffStatus | 'all'; label: string }> = [
 
 const HIS_FILTERS: Array<{ value: HisPushStatus | 'all'; label: string }> = [
   { value: 'all',     label: '全部' },
-  { value: 'pending', label: 'PENDING' },
-  { value: 'sent',    label: 'SENT' },
-  { value: 'acked',   label: 'ACKED' },
-  { value: 'failed',  label: 'FAILED' },
-  { value: 'dead',    label: 'DEAD' },
+  { value: 'pending', label: '待发送' },
+  { value: 'sent',    label: '已发送' },
+  { value: 'acked',   label: '已确认' },
+  { value: 'failed',  label: '失败' },
+  { value: 'dead',    label: '死信' },
 ];
 
 /* ─── 内联小图表（无外部依赖） ─── */
@@ -110,6 +109,15 @@ export default function BillingChargeList() {
   const [deptFilter, setDeptFilter] = useState<string | undefined>();
   const [physicianFilter, setPhysicianFilter] = useState<string | undefined>();
   const [amountSeg, setAmountSeg] = useState<'all' | 'capped' | 'normal'>('all');
+  const [dateRange, setDateRange] = useState<[any, any] | null>(null);
+  const [popoverOpen, setPopoverOpen] = useState(false);
+
+  // popover 内部草稿（点击应用前不影响列表）
+  const [draftDept, setDraftDept] = useState<string | undefined>(deptFilter);
+  const [draftPhysician, setDraftPhysician] = useState<string | undefined>(physicianFilter);
+  const [draftHis, setDraftHis] = useState<HisPushStatus | 'all'>(hisFilter);
+  const [draftAmount, setDraftAmount] = useState<'all' | 'capped' | 'normal'>(amountSeg);
+  const [draftDate, setDraftDate] = useState<[any, any] | null>(dateRange);
 
   const signoffOf = (b: BillingCharge): SignoffStatus | undefined =>
     b.signoffStatus ?? b.signoff?.status;
@@ -163,67 +171,143 @@ export default function BillingChargeList() {
   return (
     <div>
       {/* Toolbar */}
-      <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-        marginBottom: 16, gap: 12, flexWrap: 'wrap',
-      }}>
-        <Space size={8} wrap>
-          <Input
-            size="small" placeholder="搜索患者 / MRN / 编码"
-            prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
-            style={{ width: 240 }} value={search} onChange={(e) => setSearch(e.target.value)}
-            allowClear
-          />
-          <Space.Compact size="small">
-            {SIGNOFF_FILTERS.map((f) => {
-              const c = signoffCounts[f.key] ?? 0;
-              const active = signoffFilter === f.key;
-              return (
+      {(() => {
+        const moreCount =
+          (deptFilter ? 1 : 0)
+          + (physicianFilter ? 1 : 0)
+          + (hisFilter !== 'all' ? 1 : 0)
+          + (amountSeg !== 'all' ? 1 : 0)
+          + (dateRange && dateRange[0] && dateRange[1] ? 1 : 0);
+
+        const openPopover = (v: boolean) => {
+          setPopoverOpen(v);
+          if (v) {
+            // 打开时把当前生效值同步到草稿
+            setDraftDept(deptFilter);
+            setDraftPhysician(physicianFilter);
+            setDraftHis(hisFilter);
+            setDraftAmount(amountSeg);
+            setDraftDate(dateRange);
+          }
+        };
+
+        const applyDraft = () => {
+          setDeptFilter(draftDept);
+          setPhysicianFilter(draftPhysician);
+          setHisFilter(draftHis);
+          setAmountSeg(draftAmount);
+          setDateRange(draftDate);
+          setPopoverOpen(false);
+        };
+
+        const clearDraft = () => {
+          setDraftDept(undefined);
+          setDraftPhysician(undefined);
+          setDraftHis('all');
+          setDraftAmount('all');
+          setDraftDate(null);
+        };
+
+        const popoverContent = (
+          <div style={{ width: 320, display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <FilterField label="科室">
+              <Select size="small" placeholder="科室" allowClear value={draftDept}
+                onChange={(v) => setDraftDept(v)} style={{ width: '100%' }}
+                options={depts.map((d) => ({ value: d, label: d }))} />
+            </FilterField>
+            <FilterField label="主治医师">
+              <Select size="small" placeholder="主治医师" allowClear value={draftPhysician}
+                onChange={(v) => setDraftPhysician(v)} style={{ width: '100%' }}
+                options={physicians.map((d) => ({ value: d, label: d }))} />
+            </FilterField>
+            <FilterField label="HIS 回写">
+              <Select size="small" value={draftHis} onChange={(v) => setDraftHis(v)}
+                style={{ width: '100%' }}
+                options={HIS_FILTERS.map((h) => ({ value: h.value, label: h.label }))} />
+            </FilterField>
+            <FilterField label="金额段">
+              <Select size="small" value={draftAmount} onChange={setDraftAmount} style={{ width: '100%' }}
+                options={[
+                  { value: 'all',    label: '所有金额' },
+                  { value: 'capped', label: '已触顶' },
+                  { value: 'normal', label: '未触顶' },
+                ]} />
+            </FilterField>
+            <FilterField label="日期段">
+              <DatePicker.RangePicker size="small" placeholder={['开始', '结束']} style={{ width: '100%' }}
+                value={draftDate ?? undefined}
+                onChange={(r) => setDraftDate(r as any)} />
+            </FilterField>
+            <div style={{
+              display: 'flex', justifyContent: 'flex-end', gap: 6,
+              paddingTop: 6, borderTop: '1px solid rgba(9,9,11,0.06)',
+            }}>
+              <Button size="small" onClick={clearDraft}>清空</Button>
+              <Button size="small" type="primary" onClick={applyDraft}>应用</Button>
+            </div>
+          </div>
+        );
+
+        return (
+          <div style={{
+            display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+            marginBottom: 16, gap: 12, flexWrap: 'wrap',
+          }}>
+            <Space size={8} wrap>
+              <Input
+                size="small" placeholder="搜索患者 / MRN / 编码"
+                prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+                style={{ width: 240 }} value={search} onChange={(e) => setSearch(e.target.value)}
+                allowClear
+              />
+              <Space.Compact size="small">
+                {SIGNOFF_FILTERS.filter((f) => f.key === 'all' || signoffFilter === f.key || (signoffCounts[f.key] ?? 0) > 0).map((f) => {
+                  const c = signoffCounts[f.key] ?? 0;
+                  const active = signoffFilter === f.key;
+                  return (
+                    <Button
+                      key={f.key}
+                      type={active ? 'primary' : 'default'}
+                      onClick={() => setSignoffFilter(f.key)}
+                    >
+                      {f.label}
+                      <span style={{
+                        marginLeft: 6, fontFamily: mono, fontSize: 10,
+                        color: active ? 'rgba(255,255,255,0.85)' : '#94a3b8',
+                      }}>{c}</span>
+                    </Button>
+                  );
+                })}
+              </Space.Compact>
+              <Popover
+                trigger="click"
+                placement="bottomLeft"
+                open={popoverOpen}
+                onOpenChange={openPopover}
+                content={popoverContent}
+              >
                 <Button
-                  key={f.key}
-                  type={active ? 'primary' : 'default'}
-                  onClick={() => setSignoffFilter(f.key)}
+                  size="small"
+                  icon={<FilterOutlined />}
+                  type={moreCount > 0 ? 'primary' : 'default'}
                 >
-                  {f.label}
-                  <span style={{
-                    marginLeft: 6, fontFamily: mono, fontSize: 10,
-                    color: active ? 'rgba(255,255,255,0.85)' : '#94a3b8',
-                  }}>{c}</span>
+                  更多筛选{moreCount > 0 ? ` (${moreCount})` : ''}
                 </Button>
-              );
-            })}
-          </Space.Compact>
-          <Select size="small" placeholder="科室" allowClear value={deptFilter}
-            onChange={(v) => setDeptFilter(v)} style={{ minWidth: 130 }}
-            options={depts.map((d) => ({ value: d, label: d }))} />
-          <Select size="small" placeholder="主治医师" allowClear value={physicianFilter}
-            onChange={(v) => setPhysicianFilter(v)} style={{ minWidth: 130 }}
-            options={physicians.map((d) => ({ value: d, label: d }))} />
-          <Select size="small" value={hisFilter} onChange={(v) => setHisFilter(v)}
-            style={{ minWidth: 150 }}
-            options={HIS_FILTERS.map((h) => ({
-              value: h.value,
-              label: <span>HIS 回写 · <span style={{ fontFamily: mono }}>{h.label}</span></span>,
-            }))} />
-          <Select size="small" value={amountSeg} onChange={setAmountSeg} style={{ minWidth: 120 }}
-            options={[
-              { value: 'all',    label: '所有金额' },
-              { value: 'capped', label: '已触顶' },
-              { value: 'normal', label: '未触顶' },
-            ]} />
-          <DatePicker.RangePicker size="small" placeholder={['开始', '结束']} />
-          <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: mono }}>
-            {filtered.length} / {billingCharges.length}
-          </span>
-        </Space>
-        <Space size={8}>
-          <Button size="small" icon={<ProfileOutlined />} onClick={() => navigate('/admin/billing-monthly-report')}>
-            月度报表
-          </Button>
-          <Button size="small" icon={<ReloadOutlined />}>刷新</Button>
-          <Button size="small" type="primary" icon={<ExportOutlined />}>导出 CSV</Button>
-        </Space>
-      </div>
+              </Popover>
+              <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: mono }}>
+                {filtered.length} / {billingCharges.length}
+              </span>
+            </Space>
+            <Space size={8}>
+              <Button size="small" icon={<ProfileOutlined />} onClick={() => navigate('/admin/billing-monthly-report')}>
+                月度报表
+              </Button>
+              <Button size="small" icon={<ReloadOutlined />}>刷新</Button>
+              <Button size="small" type="primary" icon={<ExportOutlined />}>导出 CSV</Button>
+            </Space>
+          </div>
+        );
+      })()}
 
       {/* KPI cards · 6 张 */}
       <div style={{
@@ -341,6 +425,15 @@ export default function BillingChargeList() {
           ]}
         />
       </Surface>
+    </div>
+  );
+}
+
+function FilterField({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      <span style={{ fontSize: 11, color: '#71717a', fontWeight: 500 }}>{label}</span>
+      {children}
     </div>
   );
 }

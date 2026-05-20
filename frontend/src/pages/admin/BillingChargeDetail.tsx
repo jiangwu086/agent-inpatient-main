@@ -5,6 +5,7 @@ import { Button, Space, Tabs, Table, message, Popconfirm } from 'antd';
 import {
   ArrowLeftOutlined, ReloadOutlined, UserSwitchOutlined,
   CloseOutlined, DownloadOutlined, DollarCircleOutlined, LinkOutlined,
+  ArrowRightOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { billingCharges, hisPushLogs } from '@/mock';
@@ -13,6 +14,14 @@ import { SignoffTimeline, HisStatusBadge } from '@/components/clinical/his';
 import type { BillingCharge, ConnectorPushLog } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
+
+const HIS_STATUS_LABEL: Record<BillingCharge['hisPushStatus'], string> = {
+  pending: '待发送',
+  sent:    '已发送',
+  acked:   '已确认',
+  failed:  '失败',
+  dead:    '死信',
+};
 
 const fmtDateTime = (s?: string) => s ? new Date(s).toLocaleString('zh-CN', {
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
@@ -134,7 +143,7 @@ function OverviewTab({ b }: { b: BillingCharge }) {
         <Kpi label="证据归档" value={b.hisPushStatus === 'acked' ? '已归档' : '待归档'}
           color={b.hisPushStatus === 'acked' ? '#16a34a' : '#94a3b8'}
           sub="医保抽查证据包 sha256" />
-        <Kpi label="HIS 回写" value={b.hisPushStatus.toUpperCase()}
+        <Kpi label="HIS 回写" value={HIS_STATUS_LABEL[b.hisPushStatus]}
           color={b.hisPushStatus === 'acked' ? '#16a34a' : b.hisPushStatus === 'failed' || b.hisPushStatus === 'dead' ? '#dc2626' : '#2563eb'}
           sub={b.hisOrderNo ?? '待写入'} />
       </div>
@@ -155,7 +164,7 @@ function OverviewTab({ b }: { b: BillingCharge }) {
         <Surface padding={14}>
           <SectionHeader title="HIS 回写状态" />
           <KV k="HIS 单号" v={b.hisOrderNo ?? '—'} mono />
-          <KV k="加收状态" v={b.hisPushStatus.toUpperCase()} mono />
+          <KV k="加收状态" v={HIS_STATUS_LABEL[b.hisPushStatus]} />
           <KV k="推送时间" v={fmtDateTime(b.hisPushedAt)} mono />
           <KV k="HIS ACK 时间" v={fmtDateTime(b.hisAckedAt)} mono />
           <KV k="重试次数" v={String(b.retryCount)} mono />
@@ -165,14 +174,18 @@ function OverviewTab({ b }: { b: BillingCharge }) {
         </Surface>
       </div>
 
-      <Surface padding={14}>
-        <SectionHeader title="时间链 · 创建 → 签齐 → 回写完成" />
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10 }}>
-          <TimePoint label="创建" ts={b.createdAt} color="#2563eb" />
-          <TimePoint label="三方签字齐" ts={b.signoffCompleteAt} color="#7c3aed" />
-          <TimePoint label="HIS 回写完成" ts={b.writebackDoneAt} color="#16a34a" />
-        </div>
-      </Surface>
+      <div style={{
+        display: 'flex', alignItems: 'center', gap: 12,
+        padding: '12px 16px', background: '#fafaf9',
+        borderRadius: 6, fontSize: 12, color: '#3f3f46',
+        flexWrap: 'wrap',
+      }}>
+        <TimeNode label="创建" ts={b.createdAt} />
+        <ArrowRightOutlined style={{ color: '#cbd5e1', fontSize: 10 }} />
+        <TimeNode label="三方签字齐" ts={b.signoffCompleteAt} />
+        <ArrowRightOutlined style={{ color: '#cbd5e1', fontSize: 10 }} />
+        <TimeNode label="HIS 回写完成" ts={b.writebackDoneAt} />
+      </div>
     </div>
   );
 }
@@ -348,18 +361,14 @@ function KV({ k, v, mono }: { k: string; v: string; mono?: boolean }) {
   );
 }
 
-function TimePoint({ label, ts, color }: { label: string; ts?: string; color: string }) {
+function TimeNode({ label, ts }: { label: string; ts?: string }) {
   return (
-    <div style={{
-      padding: '12px 14px', borderRadius: 6,
-      background: ts ? '#ffffff' : '#fafaf9',
-      border: `1px solid ${ts ? color + '33' : 'rgba(9,9,11,0.06)'}`,
-      borderLeft: `3px solid ${ts ? color : '#d4d4d8'}`,
-    }}>
-      <div style={{ fontSize: 11, fontWeight: 600, color: '#71717a', letterSpacing: '0.04em', marginBottom: 4 }}>{label}</div>
-      <div style={{ fontFamily: MONO, fontSize: 13, color: ts ? color : '#a1a1aa', fontWeight: 600 }}>
-        {ts ? fmtDateTime(ts) : '未到'}
-      </div>
-    </div>
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <span>{label}</span>
+      <code style={{
+        fontFamily: MONO, fontSize: 11,
+        color: ts ? '#0f172a' : '#a1a1aa', fontWeight: ts ? 600 : 400,
+      }}>{ts ? fmtDateTime(ts) : '—'}</code>
+    </span>
   );
 }

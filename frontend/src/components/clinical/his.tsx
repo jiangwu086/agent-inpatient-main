@@ -339,19 +339,18 @@ export function dayChip(active: boolean): React.CSSProperties {
 /* ─── 三方签字 5 步流程时间线（PrescriptionDetail / BillingChargeDetail 共用） ─── */
 
 export const HIS_STATUS_CONF: Record<HisPushStatus, { color: string; label: string; bg: string; mark?: string }> = {
-  pending: { color: '#71717a', label: 'pending', bg: '#f4f4f5' },
-  sent:    { color: '#2563eb', label: 'sent',    bg: '#eff6ff' },
-  acked:   { color: '#16a34a', label: 'acked',   bg: '#f0fdf4' },
-  failed:  { color: '#dc2626', label: 'failed',  bg: '#fef2f2' },
-  dead:    { color: '#dc2626', label: 'dead',    bg: '#fef2f2', mark: '!' },
+  pending: { color: '#71717a', label: '待发送', bg: '#f4f4f5' },
+  sent:    { color: '#2563eb', label: '已发送', bg: '#eff6ff' },
+  acked:   { color: '#16a34a', label: '已确认', bg: '#f0fdf4' },
+  failed:  { color: '#dc2626', label: '失败',   bg: '#fef2f2' },
+  dead:    { color: '#dc2626', label: '死信',   bg: '#fef2f2', mark: '!' },
 };
 
 export function HisStatusBadge({ status }: { status: HisPushStatus }) {
   const c = HIS_STATUS_CONF[status];
   return (
     <span style={{
-      padding: '2px 8px', borderRadius: 4, fontSize: 10, fontWeight: 600,
-      fontFamily: MONO_FONT, letterSpacing: '0.05em', textTransform: 'uppercase',
+      padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600,
       background: c.bg, color: c.color, border: `1px solid ${c.color}33`,
       display: 'inline-flex', alignItems: 'center', gap: 4,
     }}>

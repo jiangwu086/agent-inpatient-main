@@ -360,6 +360,7 @@ export interface BillingMonthlyReport {
   byPhysician: Array<{ name: string; dept: string; amount: number; count: number }>;
   dailyTrend: Array<{ date: string; amount: number; count: number }>;
   failureReasons: Array<{ reason: string; count: number; color: string }>;
+  pendingArchiveSamples?: Array<{ id: string; patient: string; issue: string; amount: number }>;
 }
 
 export interface HisConnectorConfigItem {

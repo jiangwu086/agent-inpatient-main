@@ -13,19 +13,18 @@ import type { ConnectorPushLog, HisPushStatus } from '@/types';
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
 
 const HIS_CONF: Record<HisPushStatus, { color: string; label: string }> = {
-  pending: { color: '#71717a', label: 'PENDING' },
-  sent:    { color: '#2563eb', label: 'SENT' },
-  acked:   { color: '#16a34a', label: 'ACKED' },
-  failed:  { color: '#dc2626', label: 'FAILED' },
-  dead:    { color: '#dc2626', label: 'DEAD' },
+  pending: { color: '#71717a', label: '待发送' },
+  sent:    { color: '#2563eb', label: '已发送' },
+  acked:   { color: '#16a34a', label: '已确认' },
+  failed:  { color: '#dc2626', label: '失败' },
+  dead:    { color: '#dc2626', label: '死信' },
 };
 
 function HisBadge({ status }: { status: HisPushStatus }) {
   const c = HIS_CONF[status];
   return (
     <span style={{
-      padding: '2px 8px', borderRadius: 4, fontSize: 10, fontWeight: 600,
-      fontFamily: mono, letterSpacing: '0.05em',
+      padding: '2px 8px', borderRadius: 4, fontSize: 11, fontWeight: 600,
       background: `${c.color}14`, color: c.color, border: `1px solid ${c.color}33`,
       display: 'inline-flex', alignItems: 'center', gap: 4,
     }}>
@@ -60,11 +59,11 @@ const RES_LABEL: Record<ConnectorPushLog['resourceType'], string> = {
 
 const STATUS_FILTERS: Array<{ key: HisPushStatus | 'all'; label: string }> = [
   { key: 'all',      label: '全部' },
-  { key: 'pending',  label: 'QUEUED' },
-  { key: 'sent',     label: 'SENDING' },
-  { key: 'acked',    label: 'ACKED' },
-  { key: 'failed',   label: 'FAILED' },
-  { key: 'dead',     label: 'DEAD' },
+  { key: 'pending',  label: '已入队' },
+  { key: 'sent',     label: '发送中' },
+  { key: 'acked',    label: '已确认' },
+  { key: 'failed',   label: '失败' },
+  { key: 'dead',     label: '死信' },
 ];
 
 /* ─── 内联 mini sparkline ─── */
@@ -467,11 +466,11 @@ function ResourceDist({ data }: { data: { type: string; count: number; color: st
 
 function StatusMatrix({ stats }: { stats: { acked: number; sent: number; pending: number; failed: number; dead: number } }) {
   const items = [
-    { label: 'PENDING', v: stats.pending, c: '#71717a' },
-    { label: 'SENDING', v: stats.sent,    c: '#2563eb' },
-    { label: 'ACKED',   v: stats.acked,   c: '#16a34a' },
-    { label: 'FAILED',  v: stats.failed,  c: '#d97706' },
-    { label: 'DEAD',    v: stats.dead,    c: '#dc2626' },
+    { label: '待发送', v: stats.pending, c: '#71717a' },
+    { label: '发送中', v: stats.sent,    c: '#2563eb' },
+    { label: '已确认', v: stats.acked,   c: '#16a34a' },
+    { label: '失败',   v: stats.failed,  c: '#d97706' },
+    { label: '死信',   v: stats.dead,    c: '#dc2626' },
   ];
   const total = items.reduce((s, it) => s + it.v, 0) || 1;
   const max = Math.max(...items.map((i) => i.v), 1);
@@ -489,7 +488,7 @@ function StatusMatrix({ stats }: { stats: { acked: number; sent: number; pending
           }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 2 }}>
               <span style={{ width: 6, height: 6, background: it.c, borderRadius: 3 }} />
-              <span style={{ fontSize: 9, fontFamily: mono, color: it.c, fontWeight: 700, letterSpacing: '0.04em' }}>{it.label}</span>
+              <span style={{ fontSize: 11, color: it.c, fontWeight: 700 }}>{it.label}</span>
             </div>
             <div style={{ fontSize: 18, fontFamily: mono, fontWeight: 700, color: it.c, lineHeight: 1.1 }}>{it.v}</div>
             <div style={{ fontSize: 9, color: '#94a3b8', fontFamily: mono, marginTop: 1 }}>{pct.toFixed(0)}%</div>

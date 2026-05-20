@@ -342,6 +342,13 @@ export const billingMonthlyReport: BillingMonthlyReport = {
     { reason: '收费规则冲突',   count: 1, color: '#0891b2' },
     { reason: '其他',           count: 1, color: '#71717a' },
   ],
+  pendingArchiveSamples: [
+    { id: 'BC-2026-900012', patient: '王某某 02-15', issue: '缺 HIS 回执',       amount: 105 },
+    { id: 'BC-2026-900015', patient: '李某某 03-08', issue: '缺病程 doc_id',     amount: 90 },
+    { id: 'BC-2026-900023', patient: '张某某 03-22', issue: '缺医生签字',         amount: 75 },
+    { id: 'BC-2026-900031', patient: '陈某某 04-04', issue: '缺 HIS 回执',       amount: 60 },
+    { id: 'BC-2026-900048', patient: '刘某某 04-19', issue: '缺病程 doc_id + 缺医生签字', amount: 45 },
+  ],
 };
 
 // ─── HIS Connector 配置（5 厂商 × 多场景） ─────────────────────────────

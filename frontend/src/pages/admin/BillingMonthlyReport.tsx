@@ -5,7 +5,6 @@ import { Button, Space, Select, message, Modal } from 'antd';
 import {
   ArrowLeftOutlined, FileExcelOutlined, ProfileOutlined,
   DownloadOutlined, ExperimentOutlined,
-  CheckCircleFilled, CloseCircleFilled,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { billingMonthlyReport } from '@/mock';
@@ -169,15 +168,6 @@ function BigStat({ label, value, color, hint }: { label: string; value: string; 
   );
 }
 
-function Stat({ label, value, color }: { label: string; value: string; color: string }) {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-      <span style={{ fontSize: 12, color: '#3f3f46' }}>{label}</span>
-      <span style={{ fontFamily: MONO, fontSize: 18, fontWeight: 700, color }}>{value}</span>
-    </div>
-  );
-}
-
 function SectionHeader({ title, subtitle }: { title: string; subtitle?: string }) {
   return (
     <div style={{ marginBottom: 10 }}>
@@ -217,20 +207,15 @@ function ArchiveAuditCard({ data }: { data: typeof billingMonthlyReport }) {
   const archived = data.evidenceArchived;
   const missing = data.totalCount - data.evidenceArchived;
   const total = data.totalCount;
+  const samples = data.pendingArchiveSamples ?? [];
 
   const risk: { tone: 'ok' | 'warn' | 'danger'; label: string; color: string; bg: string } =
     rate >= 90 ? { tone: 'ok', label: '准备充分', color: '#16a34a', bg: '#dcfce7' }
     : rate >= 70 ? { tone: 'warn', label: '基本充分', color: '#d97706', bg: '#fef3c7' }
     : { tone: 'danger', label: '风险', color: '#dc2626', bg: '#fee2e2' };
 
-  const checklist: Array<{ label: string; ok: boolean; sub?: string }> = [
-    { label: '证据完整性', ok: rate >= 85, sub: 'AI 标红 / 药师签字 / 医生回复 / HIS 回执 / 病程 doc_id' },
-    { label: '签字哈希链一致性', ok: true, sub: 'sha256 完整 · 0 条断链' },
-    { label: '月度收支对账', ok: data.received / Math.max(1, data.receivable) >= 0.95, sub: '与 HIS 收费汇总对账' },
-    { label: '5 年归档保留合规', ok: true, sub: '《医疗保障基金使用监督管理条例》第 16 条' },
-  ];
-
   const onExport = () => message.info('已加入导出队列 · 含证据包索引 + sha256 清单');
+  const onRescue = (id: string) => message.success(`已进入补救流程 · ${id}`);
   const onMock = () => Modal.info({
     title: '飞检模拟报告',
     width: 560,
@@ -253,94 +238,122 @@ function ArchiveAuditCard({ data }: { data: typeof billingMonthlyReport }) {
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-      {/* 圆环进度 */}
-      <div style={{ display: 'flex', justifyContent: 'center', padding: '4px 0 8px' }}>
-        <Donut rate={rate} color={risk.color} />
-      </div>
-
-      {/* KV 三行 */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-        <KvRow label="已归档" value={archived.toLocaleString()} color="#16a34a" />
-        <KvRow label="未归档" value={missing.toLocaleString()} color="#d97706" />
-        <KvRow label="总数" value={total.toLocaleString()} color="#2563eb" />
-      </div>
-
-      {/* checklist */}
+      {/* 业务说明 */}
       <div style={{
-        borderTop: '1px dashed rgba(9,9,11,0.08)',
-        paddingTop: 10, display: 'flex', flexDirection: 'column', gap: 6,
+        fontSize: 11, color: '#3f3f46', lineHeight: 1.55,
+        padding: '8px 10px', background: '#f8fafc', borderRadius: 4,
+        border: '1px solid rgba(15,23,42,0.04)',
       }}>
-        <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: '0.06em', color: '#71717a', textTransform: 'uppercase' }}>
-          抽查准备 checklist
-        </div>
-        {checklist.map((c, i) => (
-          <div key={i} style={{ display: 'flex', gap: 8, alignItems: 'flex-start' }}>
-            {c.ok
-              ? <CheckCircleFilled style={{ color: '#16a34a', fontSize: 14, marginTop: 2 }} />
-              : <CloseCircleFilled style={{ color: '#dc2626', fontSize: 14, marginTop: 2 }} />}
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 12, color: '#0f172a', fontWeight: 500 }}>{c.label}</div>
-              {c.sub && (
-                <div style={{ fontSize: 11, color: '#71717a', marginTop: 1, lineHeight: 1.4 }}>{c.sub}</div>
-              )}
-            </div>
-          </div>
-        ))}
+        医保飞检随时可能上门抽查 15 元服务费的合规性。本卡显示当前可应对的笔数 +
+        还差多少笔需要补救（缺签字 / 缺 HIS 回执 / 缺病程）。
       </div>
 
-      {/* 风险评估 Pill */}
+      {/* 水平 progress bar */}
+      <div>
+        <div style={{
+          display: 'flex', justifyContent: 'space-between', alignItems: 'baseline',
+          marginBottom: 6, fontSize: 12, color: '#3f3f46',
+        }}>
+          <span>
+            已归档{' '}
+            <span style={{ fontFamily: MONO, fontWeight: 600, color: '#16a34a' }}>
+              {archived.toLocaleString()}
+            </span>{' '}
+            笔 / 总{' '}
+            <span style={{ fontFamily: MONO, fontWeight: 600, color: '#0f172a' }}>
+              {total.toLocaleString()}
+            </span>{' '}
+            笔
+          </span>
+          <span style={{ fontFamily: MONO, fontWeight: 700, color: risk.color }}>
+            {rate.toFixed(2)}%
+          </span>
+        </div>
+        <div style={{
+          height: 8, background: '#f1f5f9', borderRadius: 2, overflow: 'hidden',
+        }}>
+          <div style={{
+            width: `${Math.min(100, Math.max(0, rate))}%`, height: '100%',
+            background: risk.color, transition: 'width 200ms',
+          }} />
+        </div>
+        <div style={{ marginTop: 6, fontSize: 11, color: '#71717a' }}>
+          还差{' '}
+          <span style={{ fontFamily: MONO, fontWeight: 600, color: '#d97706' }}>
+            {missing.toLocaleString()}
+          </span>{' '}
+          笔需要补救
+        </div>
+      </div>
+
+      {/* 风险等级 Pill */}
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         padding: '8px 10px', borderRadius: 6, background: risk.bg,
         border: `1px solid ${risk.color}33`,
       }}>
-        <span style={{ fontSize: 11, color: '#71717a', fontWeight: 600, letterSpacing: '0.06em' }}>风险评估</span>
+        <span style={{ fontSize: 12, color: '#3f3f46', fontWeight: 500 }}>风险等级</span>
         <span style={{
           fontSize: 12, fontWeight: 700, color: risk.color,
-          fontFamily: MONO, letterSpacing: '0.02em',
         }}>{risk.label} · {rate.toFixed(0)}%</span>
       </div>
 
+      {/* 待补救清单 */}
+      <div>
+        <div style={{
+          fontSize: 12, fontWeight: 600, color: '#0f172a', marginBottom: 6,
+        }}>
+          待补救清单
+        </div>
+        <div style={{
+          border: '1px solid rgba(9,9,11,0.06)', borderRadius: 4, overflow: 'hidden',
+        }}>
+          <div style={{
+            display: 'grid', gridTemplateColumns: '1.6fr 1.2fr 1.6fr 56px',
+            gap: 6, padding: '6px 10px', background: '#fafaf9',
+            fontSize: 11, color: '#71717a', fontWeight: 500,
+            borderBottom: '1px solid rgba(9,9,11,0.06)',
+          }}>
+            <span>编码</span><span>患者</span><span>问题</span><span style={{ textAlign: 'right' }}>操作</span>
+          </div>
+          {samples.length === 0 && (
+            <div style={{ padding: 14, textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>
+              暂无待补救记录
+            </div>
+          )}
+          {samples.map((s) => (
+            <div key={s.id} style={{
+              display: 'grid', gridTemplateColumns: '1.6fr 1.2fr 1.6fr 56px',
+              gap: 6, padding: '7px 10px', alignItems: 'center', fontSize: 11,
+              borderBottom: '1px solid rgba(9,9,11,0.04)',
+            }}>
+              <span style={{ fontFamily: MONO, color: '#2563eb' }}>{s.id}</span>
+              <span style={{ color: '#0f172a' }}>{s.patient}</span>
+              <span style={{ color: '#dc2626' }}>{s.issue}</span>
+              <Button size="small" type="link" style={{ padding: 0, height: 'auto', justifySelf: 'end', fontSize: 11 }}
+                onClick={() => onRescue(s.id)}>补救</Button>
+            </div>
+          ))}
+        </div>
+        {missing > samples.length && (
+          <div style={{ marginTop: 6, textAlign: 'right' }}>
+            <Button size="small" type="link" style={{ padding: 0, height: 'auto', fontSize: 11 }}
+              onClick={() => message.info(`打开全部 ${missing} 条待处理（mock）`)}>
+              全部 {missing.toLocaleString()} 条待处理 →
+            </Button>
+          </div>
+        )}
+      </div>
+
       {/* 按钮 */}
-      <Space size={6} style={{ width: '100%' }}>
-        <Button size="small" icon={<DownloadOutlined />} onClick={onExport} style={{ flex: 1 }}>
-          导出抽查包
+      <Space size={6} style={{ width: '100%' }} wrap>
+        <Button size="small" icon={<DownloadOutlined />} onClick={onExport}>
+          导出抽查证据包（应对飞检）
         </Button>
         <Button size="small" type="primary" icon={<ExperimentOutlined />} onClick={onMock}>
-          飞检模拟
+          执行飞检模拟（看通过率）
         </Button>
       </Space>
-    </div>
-  );
-}
-
-function Donut({ rate, color }: { rate: number; color: string }) {
-  const r = 48;
-  const c = 2 * Math.PI * r;
-  const dash = (Math.min(100, Math.max(0, rate)) / 100) * c;
-  return (
-    <svg viewBox="0 0 120 120" width={140} height={140} style={{ display: 'block' }}>
-      <circle cx={60} cy={60} r={r} fill="none" stroke="#f1f5f9" strokeWidth={10} />
-      <circle cx={60} cy={60} r={r} fill="none" stroke={color} strokeWidth={10}
-        strokeDasharray={`${dash} ${c}`}
-        transform="rotate(-90 60 60)" strokeLinecap="round" />
-      <text x={60} y={58} textAnchor="middle"
-        fontSize={20} fontWeight={700} fill={color}
-        fontFamily={MONO} dominantBaseline="middle">
-        {rate.toFixed(2)}%
-      </text>
-      <text x={60} y={80} textAnchor="middle"
-        fontSize={10} fill="#71717a"
-        letterSpacing="0.1em">归档率</text>
-    </svg>
-  );
-}
-
-function KvRow({ label, value, color }: { label: string; value: string; color: string }) {
-  return (
-    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
-      <span style={{ fontSize: 12, color: '#3f3f46' }}>{label}</span>
-      <span style={{ fontFamily: MONO, fontSize: 16, fontWeight: 700, color }}>{value}</span>
     </div>
   );
 }
