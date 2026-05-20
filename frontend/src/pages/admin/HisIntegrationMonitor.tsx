@@ -1,12 +1,11 @@
 // HIS 对接监控 · push log + 7d 趋势 + 资源分布
 import { Space, Button, Table, Input, Select, message, Tooltip } from 'antd';
 import {
-  SearchOutlined, ReloadOutlined, ApiOutlined, WarningOutlined,
+  SearchOutlined, ReloadOutlined, ExportOutlined, WarningOutlined,
 } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
 import { hisPushLogs, hisPush7dTrend, hisResourceTypeDist } from '@/mock';
 import { Surface } from '@/components/ui';
-import { useHideChromeOnMount } from '@/stores/ui';
 import type { ConnectorPushLog, HisPushStatus } from '@/types';
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -45,8 +44,16 @@ const RES_LABEL: Record<ConnectorPushLog['resourceType'], string> = {
   adr_notification: 'ADR 上报',
 };
 
+const STATUS_FILTERS: Array<{ key: HisPushStatus | 'all'; label: string }> = [
+  { key: 'all',      label: '全部' },
+  { key: 'pending',  label: 'QUEUED' },
+  { key: 'sent',     label: 'SENDING' },
+  { key: 'acked',    label: 'ACKED' },
+  { key: 'failed',   label: 'FAILED' },
+  { key: 'dead',     label: 'DEAD' },
+];
+
 export default function HisIntegrationMonitor() {
-  useHideChromeOnMount();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<HisPushStatus | 'all'>('all');
   const [resFilter, setResFilter] = useState<ConnectorPushLog['resourceType'] | 'all'>('all');
@@ -71,140 +78,136 @@ export default function HisIntegrationMonitor() {
   }, []);
 
   return (
-    <div style={{ margin: -24, minHeight: '100vh', background: '#fafaf9' }}>
-      {/* Banner */}
-      <div style={{ padding: '20px 32px 16px', background: '#ffffff', borderBottom: '1px solid rgba(9,9,11,0.08)' }}>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
-          <div>
-            <div style={{
-              fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
-              textTransform: 'uppercase', color: '#2563eb', marginBottom: 4,
-            }}>院内集成 · HIS PUSH</div>
-            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em' }}>
-              HIS 对接监控
-            </h1>
-            <div style={{ marginTop: 4, fontSize: 12, color: '#71717a' }}>
-              加收 / 病程 / 医嘱修改 / ADR 通用 push 通道 · 失败自动重试 · 6 次后转死信
-            </div>
-          </div>
-        </div>
-
-        {/* 5 头部小卡 */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 12 }}>
-          <KpiCard label="今日 push 总数" value={stats.total.toString()} sub="全部资源类型" color="#2563eb" />
-          <KpiCard label="成功率" value={`${(stats.successRate * 100).toFixed(1)}%`} sub={`${stats.acked} ACKED`} color="#16a34a" />
-          <KpiCard label="平均延迟" value={`${stats.avgMs}ms`} sub="P50 ~400ms" color="#7c3aed" />
-          <KpiCard label="失败数" value={stats.failed.toString()} sub="待重试" color="#d97706" />
-          <KpiCard label="死信数" value={stats.dead.toString()} sub="需人工处理" color="#dc2626" />
-        </div>
-      </div>
-
-      <div style={{ padding: 24 }}>
-        {/* 趋势 + 资源分布 */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1.6fr 1fr', gap: 12, marginBottom: 12 }}>
-          <Surface padding={16}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 12 }}>
-              近 7 日 PUSH 趋势 · 成功 / 失败 / 死信
-            </div>
-            <TrendChart data={hisPush7dTrend} />
-          </Surface>
-
-          <Surface padding={16}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 12 }}>
-              资源类型分布
-            </div>
-            <ResourceDist data={hisResourceTypeDist} />
-          </Surface>
-        </div>
-
-        {/* Toolbar */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12, flexWrap: 'wrap' }}>
-          <Space size={8} wrap>
-            <Select size="small" placeholder="状态" allowClear value={statusFilter === 'all' ? undefined : statusFilter}
-              onChange={(v) => setStatusFilter(v ?? 'all')} style={{ minWidth: 130 }}
-              options={[
-                { value: 'pending', label: 'PENDING' },
-                { value: 'sent', label: 'SENT' },
-                { value: 'acked', label: 'ACKED' },
-                { value: 'failed', label: 'FAILED' },
-                { value: 'dead', label: 'DEAD' },
-              ]} />
-            <Select size="small" placeholder="资源类型" allowClear value={resFilter === 'all' ? undefined : resFilter}
-              onChange={(v) => setResFilter(v ?? 'all')} style={{ minWidth: 140 }}
-              options={[
-                { value: 'billing_charge', label: '15 元加收' },
-                { value: 'progress_note', label: '病程回写' },
-                { value: 'order_amendment', label: '医嘱修改' },
-                { value: 'adr_notification', label: 'ADR 上报' },
-              ]} />
-            <Input size="small" placeholder="搜索 push id / resource id / endpoint" prefix={<SearchOutlined />}
-              style={{ width: 280 }} value={search} onChange={(e) => setSearch(e.target.value)} allowClear />
-          </Space>
-          <span style={{ fontSize: 11, fontFamily: mono, color: '#71717a' }}>
+    <div>
+      {/* Toolbar */}
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 16, gap: 12, flexWrap: 'wrap',
+      }}>
+        <Space size={8} wrap>
+          <Input
+            size="small" placeholder="搜索 push id / resource id / endpoint"
+            prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+            style={{ width: 300 }} value={search} onChange={(e) => setSearch(e.target.value)}
+            allowClear
+          />
+          <Space.Compact size="small">
+            {STATUS_FILTERS.map((f) => (
+              <Button
+                key={f.key}
+                type={statusFilter === f.key ? 'primary' : 'default'}
+                onClick={() => setStatusFilter(f.key)}
+              >{f.label}</Button>
+            ))}
+          </Space.Compact>
+          <Select size="small" placeholder="资源类型" allowClear value={resFilter === 'all' ? undefined : resFilter}
+            onChange={(v) => setResFilter(v ?? 'all')} style={{ minWidth: 140 }}
+            options={[
+              { value: 'billing_charge', label: '15 元加收' },
+              { value: 'progress_note', label: '病程回写' },
+              { value: 'order_amendment', label: '医嘱修改' },
+              { value: 'adr_notification', label: 'ADR 上报' },
+            ]} />
+          <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: mono }}>
             {filtered.length} / {hisPushLogs.length}
           </span>
-        </div>
+        </Space>
+        <Space size={8}>
+          <Button size="small" icon={<ReloadOutlined />}>刷新</Button>
+          <Button size="small" type="primary" icon={<ExportOutlined />}>导出 CSV</Button>
+        </Space>
+      </div>
 
-        <Surface padding={0}>
-          <Table
-            dataSource={filtered} rowKey="id" size="middle"
-            pagination={{ pageSize: 20 }} scroll={{ x: 'max-content' }}
-            columns={[
-              { title: '时间', dataIndex: 'ts', width: 140, render: fmt },
-              { title: '资源类型', dataIndex: 'resourceType', width: 100,
-                render: (v: ConnectorPushLog['resourceType']) => (
-                  <span style={{ fontSize: 11, fontWeight: 500 }}>{RES_LABEL[v]}</span>
-                ) },
-              { title: '资源 ID', dataIndex: 'resourceId', width: 160,
-                render: (v: string) => <span style={{ fontFamily: mono, fontSize: 11, color: '#2563eb' }}>{v}</span> },
-              { title: '目标系统', dataIndex: 'targetSystem', width: 120 },
-              { title: 'Endpoint', dataIndex: 'targetEndpoint', ellipsis: true,
-                render: (v: string) => (
-                  <Tooltip title={v}>
-                    <span style={{ fontFamily: mono, fontSize: 11, color: '#71717a' }}>{v}</span>
-                  </Tooltip>
-                ) },
-              { title: '状态', dataIndex: 'status', width: 90,
-                render: (s: HisPushStatus) => <HisBadge status={s} /> },
-              { title: '重试', dataIndex: 'retryCount', width: 60, align: 'right' as const,
-                render: (v: number) => (
-                  <span style={{ fontFamily: mono, fontSize: 11, color: v > 0 ? '#dc2626' : '#71717a' }}>{v}</span>
-                ) },
-              { title: '下次重试', dataIndex: 'nextRetryAt', width: 140, render: fmt },
-              { title: '错误信息', dataIndex: 'errorMessage', ellipsis: true,
-                render: (v?: string) => v ? (
-                  <Tooltip title={v}>
-                    <span style={{ fontSize: 11, color: '#dc2626', fontFamily: mono }}>{v}</span>
-                  </Tooltip>
-                ) : <span style={{ color: '#d4d4d8' }}>—</span> },
-              { title: '操作', width: 160, fixed: 'right' as const,
-                render: (_, l: ConnectorPushLog) => (
-                  <Space size={4}>
-                    {(l.status === 'failed' || l.status === 'dead') && (
-                      <>
-                        <Button size="small" type="primary" danger icon={<ReloadOutlined />}
-                          onClick={() => message.success(`已重试 · ${l.id}`)}>
-                          重试
-                        </Button>
-                        {l.status === 'dead' && (
-                          <Button size="small" icon={<WarningOutlined />}
-                            onClick={() => message.info(`已转人工处理 · ${l.id}`)}>
-                            死信
-                          </Button>
-                        )}
-                      </>
-                    )}
-                    {l.status === 'acked' && (
-                      <Tooltip title={`耗时 ${l.durationMs ?? 0}ms`}>
-                        <span style={{ fontFamily: mono, fontSize: 11, color: '#16a34a' }}>OK</span>
-                      </Tooltip>
-                    )}
-                  </Space>
-                ) },
-            ]}
-          />
+      {/* KPI cards */}
+      <div style={{
+        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+        gap: 12, marginBottom: 16,
+      }}>
+        <KpiCard label="今日 PUSH 总数" value={stats.total.toString()} sub="全部资源类型" color="#2563eb" />
+        <KpiCard label="成功率" value={`${(stats.successRate * 100).toFixed(1)}%`} sub={`${stats.acked} ACKED`} color="#16a34a" />
+        <KpiCard label="平均延迟" value={`${stats.avgMs}ms`} sub="P50 ~400ms" color="#7c3aed" />
+        <KpiCard label="失败数" value={stats.failed.toString()} sub="待重试" color="#d97706" />
+        <KpiCard label="死信数" value={stats.dead.toString()} sub="需人工处理" color="#dc2626" />
+      </div>
+
+      {/* 趋势 + 资源分布 */}
+      <div style={{
+        display: 'grid', gridTemplateColumns: '1.6fr 1fr', gap: 12, marginBottom: 16,
+      }}>
+        <Surface padding={16}>
+          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 12 }}>
+            近 7 日 PUSH 趋势 · 成功 / 失败 / 死信
+          </div>
+          <TrendChart data={hisPush7dTrend} />
+        </Surface>
+
+        <Surface padding={16}>
+          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 12 }}>
+            资源类型分布
+          </div>
+          <ResourceDist data={hisResourceTypeDist} />
         </Surface>
       </div>
+
+      <Surface padding={0}>
+        <Table
+          dataSource={filtered} rowKey="id" size="middle"
+          pagination={{ pageSize: 20 }} scroll={{ x: 'max-content' }}
+          columns={[
+            { title: '时间', dataIndex: 'ts', width: 140, render: fmt },
+            { title: '资源类型', dataIndex: 'resourceType', width: 100,
+              render: (v: ConnectorPushLog['resourceType']) => (
+                <span style={{ fontSize: 11, fontWeight: 500 }}>{RES_LABEL[v]}</span>
+              ) },
+            { title: '资源 ID', dataIndex: 'resourceId', width: 160,
+              render: (v: string) => <span style={{ fontFamily: mono, fontSize: 11, color: '#2563eb' }}>{v}</span> },
+            { title: '目标系统', dataIndex: 'targetSystem', width: 120 },
+            { title: 'Endpoint', dataIndex: 'targetEndpoint', ellipsis: true,
+              render: (v: string) => (
+                <Tooltip title={v}>
+                  <span style={{ fontFamily: mono, fontSize: 11, color: '#71717a' }}>{v}</span>
+                </Tooltip>
+              ) },
+            { title: '状态', dataIndex: 'status', width: 90,
+              render: (s: HisPushStatus) => <HisBadge status={s} /> },
+            { title: '重试', dataIndex: 'retryCount', width: 60, align: 'right' as const,
+              render: (v: number) => (
+                <span style={{ fontFamily: mono, fontSize: 11, color: v > 0 ? '#dc2626' : '#71717a' }}>{v}</span>
+              ) },
+            { title: '下次重试', dataIndex: 'nextRetryAt', width: 140, render: fmt },
+            { title: '错误信息', dataIndex: 'errorMessage', ellipsis: true,
+              render: (v?: string) => v ? (
+                <Tooltip title={v}>
+                  <span style={{ fontSize: 11, color: '#dc2626', fontFamily: mono }}>{v}</span>
+                </Tooltip>
+              ) : <span style={{ color: '#d4d4d8' }}>—</span> },
+            { title: '操作', width: 160, fixed: 'right' as const,
+              render: (_, l: ConnectorPushLog) => (
+                <Space size={4}>
+                  {(l.status === 'failed' || l.status === 'dead') && (
+                    <>
+                      <Button size="small" type="primary" danger icon={<ReloadOutlined />}
+                        onClick={() => message.success(`已重试 · ${l.id}`)}>
+                        重试
+                      </Button>
+                      {l.status === 'dead' && (
+                        <Button size="small" icon={<WarningOutlined />}
+                          onClick={() => message.info(`已转人工处理 · ${l.id}`)}>
+                          死信
+                        </Button>
+                      )}
+                    </>
+                  )}
+                  {l.status === 'acked' && (
+                    <Tooltip title={`耗时 ${l.durationMs ?? 0}ms`}>
+                      <span style={{ fontFamily: mono, fontSize: 11, color: '#16a34a' }}>OK</span>
+                    </Tooltip>
+                  )}
+                </Space>
+              ) },
+          ]}
+        />
+      </Surface>
     </div>
   );
 }
@@ -298,6 +301,3 @@ function ResourceDist({ data }: { data: { type: string; count: number; color: st
     </div>
   );
 }
-
-// silence unused import
-void ApiOutlined;

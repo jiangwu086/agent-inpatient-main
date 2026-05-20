@@ -25,7 +25,7 @@ export function Sidebar({ collapsed }: { collapsed?: boolean }) {
       theme="dark"
       inlineCollapsed={collapsed}
       selectedKeys={[location.pathname]}
-      defaultOpenKeys={['workbench', 'agent', 'admin']}
+      defaultOpenKeys={['workbench', 'agent', 'admin', 'his-integration']}
       style={{ height: '100%', borderRight: 0, paddingTop: 8 }}
       items={items}
       onClick={({ key }) => {

@@ -7,7 +7,6 @@ import {
 import { useState, useMemo } from 'react';
 import { billingCharges } from '@/mock';
 import { Surface } from '@/components/ui';
-import { useHideChromeOnMount } from '@/stores/ui';
 import type { BillingCharge, HisPushStatus } from '@/types';
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -39,8 +38,16 @@ const fmt = (s?: string) => s ? new Date(s).toLocaleString('zh-CN', {
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit',
 }) : '—';
 
+const STATUS_FILTERS: Array<{ key: HisPushStatus | 'all'; label: string }> = [
+  { key: 'all',     label: '全部' },
+  { key: 'pending', label: 'PENDING' },
+  { key: 'sent',    label: 'SENT' },
+  { key: 'acked',   label: 'ACKED' },
+  { key: 'failed',  label: 'FAILED' },
+  { key: 'dead',    label: 'DEAD' },
+];
+
 export default function BillingChargeList() {
-  useHideChromeOnMount();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<HisPushStatus | 'all'>('all');
   const [deptFilter, setDeptFilter] = useState<string | undefined>(undefined);
@@ -64,146 +71,130 @@ export default function BillingChargeList() {
   }, []);
 
   return (
-    <div style={{ margin: -24, minHeight: '100vh', background: '#fafaf9' }}>
-      {/* 顶部 Banner */}
+    <div>
+      {/* Toolbar */}
       <div style={{
-        padding: '20px 32px 16px', background: '#ffffff',
-        borderBottom: '1px solid rgba(9,9,11,0.08)',
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 16, gap: 12, flexWrap: 'wrap',
       }}>
-        <div style={{
-          display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-          marginBottom: 16,
-        }}>
-          <div>
-            <div style={{
-              fontSize: 11, fontWeight: 600, letterSpacing: '0.08em',
-              textTransform: 'uppercase', color: '#16a34a', marginBottom: 4,
-            }}>院内集成 · BILLING</div>
-            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 600, letterSpacing: '-0.02em' }}>
-              15 元服务费收入
-            </h1>
-            <div style={{ marginTop: 4, fontSize: 12, color: '#71717a' }}>
-              三方签字闭环触发 · 自动写入 HIS 加收医嘱 · 医保抽查证据齐全
-            </div>
-          </div>
-          <Space>
-            <Button icon={<ExportOutlined />}>导出 CSV</Button>
-          </Space>
-        </div>
-
-        {/* 4 大头部小卡 */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 12 }}>
-          <KpiCard label="本月累计应收" value={`¥${stats.total.toLocaleString()}`}
-            sub={`${billingCharges.length} 笔 × ¥15`} color="#2563eb" />
-          <KpiCard label="本月实收" value={`¥${stats.received.toLocaleString()}`}
-            sub={`HIS ACKED ${billingCharges.filter((b) => b.hisPushStatus === 'acked').length} 笔`} color="#16a34a" />
-          <KpiCard label="失败笔数" value={`${stats.failed}`}
-            sub="待人工重试" color="#dc2626" />
-          <KpiCard label="累计封顶规则命中" value={`${stats.capped}`}
-            sub="单患者 7 天封顶 · 不再加收" color="#d97706" />
-        </div>
-      </div>
-
-      {/* 内容区 */}
-      <div style={{ padding: 24 }}>
-        {/* Toolbar */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12, flexWrap: 'wrap' }}>
-          <Space size={8} wrap>
-            <DatePicker.RangePicker size="small" placeholder={['开始', '结束']} />
-            <Select size="small" placeholder="HIS 回写状态" allowClear value={statusFilter === 'all' ? undefined : statusFilter}
-              onChange={(v) => setStatusFilter(v ?? 'all')} style={{ minWidth: 140 }}
-              options={[
-                { value: 'pending', label: 'PENDING' },
-                { value: 'sent', label: 'SENT' },
-                { value: 'acked', label: 'ACKED' },
-                { value: 'failed', label: 'FAILED' },
-                { value: 'dead', label: 'DEAD' },
-              ]} />
-            <Select size="small" placeholder="科室" allowClear value={deptFilter}
-              onChange={(v) => setDeptFilter(v)} style={{ minWidth: 130 }}
-              options={depts.map((d) => ({ value: d, label: d }))} />
-            <Input size="small" placeholder="患者 / MRN / 编码" prefix={<SearchOutlined />}
-              style={{ width: 220 }} value={search} onChange={(e) => setSearch(e.target.value)} allowClear />
-          </Space>
-          <span style={{ fontSize: 11, fontFamily: mono, color: '#71717a' }}>
+        <Space size={8} wrap>
+          <Input
+            size="small" placeholder="搜索患者 / MRN / 编码"
+            prefix={<SearchOutlined style={{ color: '#94a3b8' }} />}
+            style={{ width: 240 }} value={search} onChange={(e) => setSearch(e.target.value)}
+            allowClear
+          />
+          <Space.Compact size="small">
+            {STATUS_FILTERS.map((f) => (
+              <Button
+                key={f.key}
+                type={statusFilter === f.key ? 'primary' : 'default'}
+                onClick={() => setStatusFilter(f.key)}
+              >{f.label}</Button>
+            ))}
+          </Space.Compact>
+          <Select size="small" placeholder="科室" allowClear value={deptFilter}
+            onChange={(v) => setDeptFilter(v)} style={{ minWidth: 130 }}
+            options={depts.map((d) => ({ value: d, label: d }))} />
+          <DatePicker.RangePicker size="small" placeholder={['开始', '结束']} />
+          <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: mono }}>
             {filtered.length} / {billingCharges.length}
           </span>
-        </div>
-
-        <Surface padding={0}>
-          <Table
-            dataSource={filtered} rowKey="id" size="middle"
-            pagination={{ pageSize: 20 }} scroll={{ x: 'max-content' }}
-            columns={[
-              { title: '编码', dataIndex: 'id', width: 156,
-                render: (v: string) => <span style={{ fontFamily: mono, fontSize: 11, color: '#2563eb' }}>{v}</span> },
-              { title: '患者', width: 130,
-                render: (_, b: BillingCharge) => (
-                  <div>
-                    <div style={{ fontWeight: 500 }}>{b.patientName}</div>
-                    <div style={{ fontFamily: mono, fontSize: 11, color: '#71717a' }}>{b.patientMrn}</div>
-                  </div>
-                ) },
-              { title: '科室', dataIndex: 'deptName', width: 100 },
-              { title: '床号', dataIndex: 'bedNo', width: 70,
-                render: (v: string) => <span style={{ fontFamily: mono, fontSize: 11 }}>{v}</span> },
-              { title: '入院日', dataIndex: 'admittedDate', width: 100,
-                render: (v: string) => <span style={{ fontFamily: mono, fontSize: 11, color: '#71717a' }}>{v}</span> },
-              { title: '应收金额', dataIndex: 'amountYuan', width: 90,
-                render: (v: number) => (
-                  <span style={{ fontFamily: mono, fontSize: 13, fontWeight: 600, color: '#16a34a' }}>
-                    ¥{v}
-                  </span>
-                ) },
-              { title: '当月累计', dataIndex: 'monthlyAccumYuan', width: 110,
-                render: (v: number, b: BillingCharge) => (
-                  <div>
-                    <span style={{ fontFamily: mono, fontSize: 12, color: '#09090b' }}>¥{v}</span>
-                    {b.cappedReached && <Tag color="warning" style={{ marginLeft: 4 }}>触顶</Tag>}
-                  </div>
-                ) },
-              { title: '收费状态', width: 100,
-                render: (_, b: BillingCharge) => (
-                  b.hisPushStatus === 'acked'
-                    ? <Tag color="success">已收</Tag>
-                    : b.hisPushStatus === 'failed' || b.hisPushStatus === 'dead'
-                    ? <Tag color="error">失败</Tag>
-                    : <Tag>处理中</Tag>
-                ) },
-              { title: 'HIS 回写', width: 100,
-                render: (_, b: BillingCharge) => <HisBadge status={b.hisPushStatus} /> },
-              { title: '回写时间', dataIndex: 'hisPushedAt', width: 130,
-                render: fmt },
-              { title: '重试次数', dataIndex: 'retryCount', width: 80,
-                render: (v: number) => (
-                  <span style={{ fontFamily: mono, fontSize: 12, color: v > 0 ? '#dc2626' : '#71717a' }}>
-                    {v}
-                  </span>
-                ) },
-              { title: '操作', width: 220, fixed: 'right' as const,
-                render: (_, b: BillingCharge) => (
-                  <Space size={4}>
-                    <Button size="small" icon={<FileSearchOutlined />} onClick={() => setDrawerItem(b)}>
-                      证据包
-                    </Button>
-                    {(b.hisPushStatus === 'failed' || b.hisPushStatus === 'dead') && (
-                      <>
-                        <Button size="small" type="primary" danger icon={<ReloadOutlined />}
-                          onClick={() => message.success(`已加入重试 · ${b.id}`)}>
-                          重试
-                        </Button>
-                        <Button size="small" icon={<UserSwitchOutlined />}
-                          onClick={() => message.info(`已标记 ${b.id} 为人工处理`)}>
-                          人工
-                        </Button>
-                      </>
-                    )}
-                  </Space>
-                ) },
-            ]}
-          />
-        </Surface>
+        </Space>
+        <Space size={8}>
+          <Button size="small" icon={<ReloadOutlined />}>刷新</Button>
+          <Button size="small" type="primary" icon={<ExportOutlined />}>导出 CSV</Button>
+        </Space>
       </div>
+
+      {/* KPI cards */}
+      <div style={{
+        display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))',
+        gap: 12, marginBottom: 16,
+      }}>
+        <KpiCard label="本月累计应收" value={`¥${stats.total.toLocaleString()}`}
+          sub={`${billingCharges.length} 笔 × ¥15`} color="#2563eb" />
+        <KpiCard label="本月实收" value={`¥${stats.received.toLocaleString()}`}
+          sub={`HIS ACKED ${billingCharges.filter((b) => b.hisPushStatus === 'acked').length} 笔`} color="#16a34a" />
+        <KpiCard label="失败笔数" value={`${stats.failed}`}
+          sub="待人工重试" color="#dc2626" />
+        <KpiCard label="累计封顶规则命中" value={`${stats.capped}`}
+          sub="单患者 7 天封顶 · 不再加收" color="#d97706" />
+      </div>
+
+      <Surface padding={0}>
+        <Table
+          dataSource={filtered} rowKey="id" size="middle"
+          pagination={{ pageSize: 20 }} scroll={{ x: 'max-content' }}
+          columns={[
+            { title: '编码', dataIndex: 'id', width: 156,
+              render: (v: string) => <span style={{ fontFamily: mono, fontSize: 11, color: '#2563eb' }}>{v}</span> },
+            { title: '患者', width: 130,
+              render: (_, b: BillingCharge) => (
+                <div>
+                  <div style={{ fontWeight: 500 }}>{b.patientName}</div>
+                  <div style={{ fontFamily: mono, fontSize: 11, color: '#71717a' }}>{b.patientMrn}</div>
+                </div>
+              ) },
+            { title: '科室', dataIndex: 'deptName', width: 100 },
+            { title: '床号', dataIndex: 'bedNo', width: 70,
+              render: (v: string) => <span style={{ fontFamily: mono, fontSize: 11 }}>{v}</span> },
+            { title: '入院日', dataIndex: 'admittedDate', width: 100,
+              render: (v: string) => <span style={{ fontFamily: mono, fontSize: 11, color: '#71717a' }}>{v}</span> },
+            { title: '应收金额', dataIndex: 'amountYuan', width: 90,
+              render: (v: number) => (
+                <span style={{ fontFamily: mono, fontSize: 13, fontWeight: 600, color: '#16a34a' }}>
+                  ¥{v}
+                </span>
+              ) },
+            { title: '当月累计', dataIndex: 'monthlyAccumYuan', width: 110,
+              render: (v: number, b: BillingCharge) => (
+                <div>
+                  <span style={{ fontFamily: mono, fontSize: 12, color: '#09090b' }}>¥{v}</span>
+                  {b.cappedReached && <Tag color="warning" style={{ marginLeft: 4 }}>触顶</Tag>}
+                </div>
+              ) },
+            { title: '收费状态', width: 100,
+              render: (_, b: BillingCharge) => (
+                b.hisPushStatus === 'acked'
+                  ? <Tag color="success">已收</Tag>
+                  : b.hisPushStatus === 'failed' || b.hisPushStatus === 'dead'
+                  ? <Tag color="error">失败</Tag>
+                  : <Tag>处理中</Tag>
+              ) },
+            { title: 'HIS 回写', width: 100,
+              render: (_, b: BillingCharge) => <HisBadge status={b.hisPushStatus} /> },
+            { title: '回写时间', dataIndex: 'hisPushedAt', width: 130,
+              render: fmt },
+            { title: '重试次数', dataIndex: 'retryCount', width: 80,
+              render: (v: number) => (
+                <span style={{ fontFamily: mono, fontSize: 12, color: v > 0 ? '#dc2626' : '#71717a' }}>
+                  {v}
+                </span>
+              ) },
+            { title: '操作', width: 220, fixed: 'right' as const,
+              render: (_, b: BillingCharge) => (
+                <Space size={4}>
+                  <Button size="small" icon={<FileSearchOutlined />} onClick={() => setDrawerItem(b)}>
+                    证据包
+                  </Button>
+                  {(b.hisPushStatus === 'failed' || b.hisPushStatus === 'dead') && (
+                    <>
+                      <Button size="small" type="primary" danger icon={<ReloadOutlined />}
+                        onClick={() => message.success(`已加入重试 · ${b.id}`)}>
+                        重试
+                      </Button>
+                      <Button size="small" icon={<UserSwitchOutlined />}
+                        onClick={() => message.info(`已标记 ${b.id} 为人工处理`)}>
+                        人工
+                      </Button>
+                    </>
+                  )}
+                </Space>
+              ) },
+          ]}
+        />
+      </Surface>
 
       {/* 详情 Drawer */}
       <Drawer

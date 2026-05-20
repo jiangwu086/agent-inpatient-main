@@ -79,6 +79,14 @@ export const menuConfig: MenuConfig[] = [
         ],
       },
       {
+        key: 'his-integration', label: '院内集成', icon: ic(DollarCircleOutlined),
+        children: [
+          { key: 'billing-charges',  label: '服务费收入',   path: '/admin/billing-charges' },
+          { key: 'his-push',         label: 'HIS 对接监控', path: '/admin/his-integration' },
+          { key: 'adr-submissions',  label: 'ADR 上报日志', path: '/admin/adr-submissions' },
+        ],
+      },
+      {
         key: 'org', label: '组织', icon: ic(TeamOutlined),
         children: [
           { key: 'users', label: '用户',     path: '/admin/users' },
@@ -98,14 +106,6 @@ export const menuConfig: MenuConfig[] = [
         children: [
           { key: 'settings',   label: '系统设置', path: '/admin/settings' },
           { key: 'monitoring', label: '监控',     path: '/admin/monitoring' },
-        ],
-      },
-      {
-        key: 'his-integration', label: '院内集成', icon: ic(DollarCircleOutlined),
-        children: [
-          { key: 'billing-charges',  label: '服务费收入',   path: '/admin/billing-charges' },
-          { key: 'his-push',         label: 'HIS 对接监控', path: '/admin/his-integration' },
-          { key: 'adr-submissions',  label: 'ADR 上报日志', path: '/admin/adr-submissions' },
         ],
       },
     ],
