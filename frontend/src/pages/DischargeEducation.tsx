@@ -3,6 +3,8 @@ import { SendOutlined, ExportOutlined, MobileOutlined, PrinterOutlined, MessageO
 import { useState } from 'react';
 import { Surface, StatusPill, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
+import { useApiQuery } from '@/hooks/useApi';
+import { dischargeApi } from '@/api/workbench';
 
 interface EducationItem {
   id: number; patient: string; bed: string; age: number; dischargeDate: string;
@@ -11,7 +13,7 @@ interface EducationItem {
   primaryDx: string; channels?: string[];
 }
 
-const allItems: EducationItem[] = [
+const mockAllItems: EducationItem[] = [
   { id: 14001, patient: '钱某某', bed: '04-05', age: 65, dischargeDate: '2026-05-19', drugCount: 4, status: 'pending',   languageLevel: 'intermediate', primaryDx: '冠心病 PCI 术后' },
   { id: 14002, patient: '周某某', bed: '05-11', age: 60, dischargeDate: '2026-05-19', drugCount: 6, status: 'generated', languageLevel: 'basic',        primaryDx: '心力衰竭' },
   { id: 14003, patient: '吴某某', bed: '03-15', age: 70, dischargeDate: '2026-05-20', drugCount: 5, status: 'delivered', languageLevel: 'intermediate', primaryDx: '冠心病',    channels: ['sms', 'print'] },
@@ -88,6 +90,15 @@ function EduCard({ i }: { i: EducationItem }) {
 export default function DischargeEducation() {
   const [view, setView] = useViewMode('discharge', 'cards');
   const [status, setStatus] = useState<string[]>([]);
+
+  const { data: eduPage } = useApiQuery(
+    ['discharge-education'],
+    () => dischargeApi.list(),
+  );
+  const allItems: EducationItem[] = (eduPage?.items as EducationItem[] | undefined)?.length
+    ? (eduPage!.items as unknown as EducationItem[])
+    : mockAllItems;
+
   const stCount = (s: string) => allItems.filter((i) => i.status === s).length;
   const items = status.length > 0 ? allItems.filter((i) => status.includes(i.status)) : allItems;
 

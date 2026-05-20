@@ -8,10 +8,12 @@ import {
 import { useNavigate, useParams } from 'react-router-dom';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { useState } from 'react';
-import { cohorts, cohortAgentRuns } from '@/mock/cohorts';
+import { cohorts as mockCohorts, cohortAgentRuns as mockCohortAgentRuns } from '@/mock/cohorts';
 import { patients } from '@/mock';
 import { StatusPill, RiskBadge, Surface } from '@/components/ui';
-import type { Patient, CohortCondition, CohortOp } from '@/types';
+import { useApiQuery } from '@/hooks/useApi';
+import { cohortApi } from '@/api/cohort';
+import type { Patient, CohortCondition, CohortOp, Cohort } from '@/types';
 
 const opLabel: Record<CohortOp, string> = {
   eq: '等于', neq: '不等于', in: '属于', notIn: '不属于', contains: '包含',
@@ -30,8 +32,7 @@ function fmtTime(s: string) {
 }
 
 // pseudo matcher：基于 rule.conditions 简单 filter patients
-function pseudoMatch(cohortId: number): Patient[] {
-  const cohort = cohorts.find((c) => c.id === cohortId);
+function pseudoMatch(cohort: Cohort | undefined): Patient[] {
   if (!cohort) return [];
   let result: Patient[] = patients.slice();
   if (cohort.rule) {
@@ -66,11 +67,17 @@ export default function CohortDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
   const cohortId = Number(id);
-  const cohort = cohorts.find((c) => c.id === cohortId) ?? cohorts[0];
+  const { data: cohortData } = useApiQuery(['cohort', cohortId], () => cohortApi.get(cohortId), { enabled: !Number.isNaN(cohortId) });
+  const cohort: Cohort = cohortData ?? mockCohorts.find((c) => c.id === cohortId) ?? mockCohorts[0];
   const [subscribed, setSubscribed] = useState(cohort.isSubscribed ?? false);
 
-  const members = pseudoMatch(cohort.id);
-  const runs = cohortAgentRuns[cohort.id] ?? [];
+  const { data: runsData } = useApiQuery(
+    ['cohort', cohortId, 'agent-runs'],
+    () => cohortApi.agentRuns(cohortId),
+    { enabled: !Number.isNaN(cohortId) },
+  );
+  const members = pseudoMatch(cohort);
+  const runs = runsData ?? mockCohortAgentRuns[cohort.id] ?? [];
 
   const isDynamic = cohort.type === 'dynamic';
 

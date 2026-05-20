@@ -10,8 +10,10 @@ import {
   LinkOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { promptTemplates } from '@/mock/prompts';
+import { promptTemplates as mockTemplates } from '@/mock/prompts';
 import { Surface, StatusPill } from '@/components/ui';
+import { useApiQuery } from '@/hooks/useApi';
+import { promptApi } from '@/api/prompt';
 import type { PromptTemplateItem, PromptVersion } from '@/types';
 
 const fmtDateTime = (s?: string) =>
@@ -94,9 +96,15 @@ export default function PromptTemplateDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const tpl = useMemo(
-    () => promptTemplates.find((t) => String(t.id) === id) ?? promptTemplates[0],
-    [id],
+  const numericId = Number(id);
+  const { data: tplData } = useApiQuery(
+    ['prompt', numericId],
+    () => promptApi.get(numericId),
+    { enabled: !Number.isNaN(numericId) },
+  );
+  const tpl: PromptTemplateItem = useMemo(
+    () => tplData ?? mockTemplates.find((t) => String(t.id) === id) ?? mockTemplates[0],
+    [tplData, id],
   );
 
   const current = useMemo<PromptVersion>(

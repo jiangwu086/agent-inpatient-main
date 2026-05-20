@@ -7,8 +7,10 @@ import {
   FileTextOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { promptTemplates } from '@/mock/prompts';
+import { promptTemplates as mockTemplates } from '@/mock/prompts';
 import { Surface, StatusPill } from '@/components/ui';
+import { useApiQuery, useApiMutation } from '@/hooks/useApi';
+import { promptApi } from '@/api/prompt';
 import type { PromptTemplateItem, PromptVersion } from '@/types';
 
 const { TextArea } = Input;
@@ -104,10 +106,23 @@ export default function PromptEditor() {
   const { id } = useParams<{ id?: string }>();
   const isEdit = !!id && id !== 'new';
 
-  const baseTpl = useMemo(
-    () => (isEdit ? promptTemplates.find((t) => String(t.id) === id) : undefined),
-    [id, isEdit],
+  const numericId = isEdit ? Number(id) : NaN;
+  const { data: tplData } = useApiQuery(
+    ['prompt', numericId],
+    () => promptApi.get(numericId),
+    { enabled: isEdit && !Number.isNaN(numericId) },
   );
+  const baseTpl = useMemo(
+    () => tplData ?? (isEdit ? mockTemplates.find((t) => String(t.id) === id) : undefined),
+    [tplData, id, isEdit],
+  );
+  const saveMut = useApiMutation((vars: { id?: number; data: Parameters<typeof promptApi.create>[0] }) =>
+    vars.id ? promptApi.update(vars.id, vars.data) : promptApi.create(vars.data),
+  );
+  const versionMut = useApiMutation((vars: { id: number; data: Parameters<typeof promptApi.createVersion>[1] }) =>
+    promptApi.createVersion(vars.id, vars.data),
+  );
+  void versionMut;
   const baseVer = useMemo(
     () => baseTpl ? (baseTpl.versions.find((v) => v.status === 'active') ?? baseTpl.versions[0]) : undefined,
     [baseTpl],
@@ -142,12 +157,27 @@ export default function PromptEditor() {
     );
   }, [baseTpl]);
 
+  const buildPayload = () => ({
+    code: draft.code,
+    name: draft.name,
+    category: draft.category,
+    description: draft.description,
+    systemPrompt: draft.systemPrompt,
+    content: draft.promptTemplate,
+    outputSchema: draft.outputSchema,
+    changelog: draft.changelog,
+  });
+
   const handleSaveDraft = () => {
     if (!draft.name.trim()) { message.warning('请填写模板名称'); return; }
     if (!draft.code.trim()) { message.warning('请填写模板编码'); return; }
-    // eslint-disable-next-line no-console
-    console.log('[PromptEditor] save draft', draft);
-    message.success(isEdit ? '已保存为新草稿版本' : '草稿已保存');
+    saveMut.mutate(
+      { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload() },
+      {
+        onSuccess: () => message.success(isEdit ? '已保存为新草稿版本' : '草稿已保存'),
+        onError: () => message.error('保存失败'),
+      },
+    );
   };
 
   const handlePublish = () => {
@@ -161,10 +191,16 @@ export default function PromptEditor() {
         : '将创建模板并以新版本发布。',
       okText: '发布', cancelText: '取消',
       onOk: () => {
-        // eslint-disable-next-line no-console
-        console.log('[PromptEditor] publish', draft);
-        message.success(isEdit ? '已发布新版本' : 'Prompt 模板已创建并发布');
-        navigate(isEdit ? `/prompts/${id}` : '/prompts');
+        saveMut.mutate(
+          { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload() },
+          {
+            onSuccess: (saved) => {
+              message.success(isEdit ? '已发布新版本' : 'Prompt 模板已创建并发布');
+              navigate(saved?.id ? `/prompts/${saved.id}` : (isEdit ? `/prompts/${id}` : '/prompts'));
+            },
+            onError: () => message.error('发布失败'),
+          },
+        );
       },
     });
   };

@@ -4,10 +4,11 @@ import {
   SearchOutlined, ReloadOutlined, ExportOutlined, WarningOutlined,
   CopyOutlined, FileSearchOutlined,
 } from '@ant-design/icons';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { hisPushLogs, hisPush7dTrend } from '@/mock';
+import { hisPushLogs as fallbackPushes, hisPush7dTrend as fallbackTrend } from '@/mock';
 import { StatusPill } from '@/components/ui';
+import { hisPushApi } from '@/api/his';
 import type { ConnectorPushLog, HisPushStatus } from '@/types';
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -87,13 +88,31 @@ export default function HisIntegrationMonitor() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<HisPushStatus | 'all'>('all');
   const [resFilter, setResFilter] = useState<ConnectorPushLog['resourceType'] | 'all'>('all');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const [hisPushLogs, setHisPushLogs] = useState<ConnectorPushLog[]>(fallbackPushes);
+  const [hisPush7dTrend, setHisPush7dTrend] = useState<typeof fallbackTrend>(fallbackTrend);
+  const [failTop, setFailTop] = useState<Array<{ endpoint: string; count: number; lastError?: string }>>([]);
+
+  useEffect(() => {
+    let alive = true;
+    hisPushApi.list({ pageSize: 500 }).then((r) => {
+      if (alive && r.items?.length) setHisPushLogs(r.items);
+    }).catch(() => { /* fallback 已设 */ });
+    hisPushApi.failTop(5).then((r) => {
+      if (!alive) return;
+      setFailTop(r.top ?? []);
+      if (r.push7dTrend) setHisPush7dTrend(r.push7dTrend);
+    }).catch(() => { /* ignore */ });
+    return () => { alive = false; };
+  }, [reloadKey]);
 
   const filtered = useMemo(() => hisPushLogs.filter((l) => {
     if (statusFilter !== 'all' && l.status !== statusFilter) return false;
     if (resFilter !== 'all' && l.resourceType !== resFilter) return false;
     if (search && !(`${l.id}${l.resourceId}${l.targetEndpoint}`.toLowerCase().includes(search.toLowerCase()))) return false;
     return true;
-  }), [search, statusFilter, resFilter]);
+  }), [hisPushLogs, search, statusFilter, resFilter]);
 
   const stats = useMemo(() => {
     const total = hisPushLogs.length;
@@ -111,9 +130,11 @@ export default function HisIntegrationMonitor() {
       successRate: acked / Math.max(1, total),
       queueDepth: pending + sent,
     };
-  }, []);
+  }, [hisPushLogs]);
 
+  // 优先使用后端 _fail-top，否则前端聚合 fallback
   const endpointFailTop = useMemo(() => {
+    if (failTop.length) return failTop;
     const groups: Record<string, { endpoint: string; count: number; lastError?: string }> = {};
     hisPushLogs.filter((l) => l.status === 'failed' || l.status === 'dead').forEach((l) => {
       const key = l.targetEndpoint;
@@ -122,11 +143,11 @@ export default function HisIntegrationMonitor() {
       groups[key].lastError = l.errorMessage;
     });
     return Object.values(groups).sort((a, b) => b.count - a.count).slice(0, 5);
-  }, []);
+  }, [failTop, hisPushLogs]);
 
   const retryingTasks = useMemo(
     () => hisPushLogs.filter((l) => l.status === 'failed' && l.nextRetryAt).slice(0, 6),
-    [],
+    [hisPushLogs],
   );
 
   return (
@@ -165,8 +186,9 @@ export default function HisIntegrationMonitor() {
           </span>
         </Space>
         <Space size={8}>
-          <Button size="small" icon={<ReloadOutlined />}>刷新</Button>
-          <Button size="small" type="primary" icon={<ExportOutlined />}>导出 CSV</Button>
+          <Button size="small" icon={<ReloadOutlined />} onClick={() => setReloadKey((k) => k + 1)}>刷新</Button>
+          <Button size="small" type="primary" icon={<ExportOutlined />}
+            onClick={() => message.success('CSV 已开始下载（mock）')}>导出 CSV</Button>
         </Space>
       </div>
 
@@ -300,12 +322,18 @@ export default function HisIntegrationMonitor() {
                       <Tooltip title="重试">
                         <Button size="small" type="text"
                           icon={<ReloadOutlined style={{ color: '#dc2626' }} />}
-                          onClick={() => message.success(`已重试 · ${l.id}`)} />
+                          onClick={async () => {
+                            try { await hisPushApi.retry(l.id); message.success(`已重试 · ${l.id}`); setReloadKey((k) => k + 1); }
+                            catch { /* ignore */ }
+                          }} />
                       </Tooltip>
                       {l.status === 'failed' && (
                         <Tooltip title="标记死信">
                           <Button size="small" type="text" icon={<WarningOutlined />}
-                            onClick={() => message.info(`已转死信队列 · ${l.id}`)} />
+                            onClick={async () => {
+                              try { await hisPushApi.markDead(l.id); message.info(`已转死信队列 · ${l.id}`); setReloadKey((k) => k + 1); }
+                              catch { /* ignore */ }
+                            }} />
                         </Tooltip>
                       )}
                     </>

@@ -8,8 +8,10 @@ import {
   ArrowLeftOutlined, CloseOutlined, PlusOutlined, ThunderboltOutlined,
 } from '@ant-design/icons';
 import { Surface, StatusPill, RiskBadge } from '@/components/ui';
-import { cohorts, cohortFieldMeta, cohortLabFields, cohortTemplates } from '@/mock/cohorts';
+import { cohorts as mockCohorts, cohortFieldMeta, cohortLabFields, cohortTemplates } from '@/mock/cohorts';
 import { patients } from '@/mock';
+import { useApiQuery, useApiMutation } from '@/hooks/useApi';
+import { cohortApi } from '@/api/cohort';
 import type {
   Cohort, CohortCondition, CohortField, CohortOp, CohortRule, Patient,
 } from '@/types';
@@ -141,10 +143,21 @@ export default function CohortEditor() {
   const navigate = useNavigate();
   const { id } = useParams<{ id?: string }>();
   const isEdit = !!id && id !== 'new';
+  const numericId = isEdit ? Number(id) : NaN;
+
+  const { data: initialData } = useApiQuery(
+    ['cohort', numericId],
+    () => cohortApi.get(numericId),
+    { enabled: isEdit && !Number.isNaN(numericId) },
+  );
 
   const initial: Cohort | undefined = useMemo(
-    () => (isEdit ? cohorts.find((c) => String(c.id) === id) : undefined),
-    [id, isEdit],
+    () => initialData ?? (isEdit ? mockCohorts.find((c) => String(c.id) === id) : undefined),
+    [initialData, id, isEdit],
+  );
+
+  const saveMut = useApiMutation((vars: { id?: number; data: Parameters<typeof cohortApi.create>[0] }) =>
+    vars.id ? cohortApi.update(vars.id, vars.data) : cohortApi.create(vars.data),
   );
 
   const [name, setName] = useState(initial?.name ?? '');
@@ -210,18 +223,23 @@ export default function CohortEditor() {
       alert('请至少添加一条规则');
       return;
     }
-    const payload: Partial<Cohort> = {
-      id: initial?.id ?? Date.now(),
+    const payload = {
       name, description, type, visibility,
       refreshInterval,
       rule,
-      memberCount: matched.length,
-      riskDistribution: riskDist,
     };
-    // eslint-disable-next-line no-console
-    console.log('[CohortEditor] save', payload);
-    alert('保存成功');
-    navigate(initial ? `/cohorts/${initial.id}` : '/cohorts');
+    saveMut.mutate(
+      { id: initial?.id, data: payload },
+      {
+        onSuccess: (saved) => {
+          alert('保存成功');
+          navigate(saved?.id ? `/cohorts/${saved.id}` : (initial ? `/cohorts/${initial.id}` : '/cohorts'));
+        },
+        onError: () => {
+          alert('保存失败');
+        },
+      },
+    );
   };
 
   // ─── Render ───────────────────────────────────────────

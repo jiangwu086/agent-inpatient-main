@@ -3,6 +3,8 @@ import { PlusOutlined, ExportOutlined, SearchOutlined, ArrowRightOutlined } from
 import { useState } from 'react';
 import { Surface, StatusPill, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
+import { useApiQuery } from '@/hooks/useApi';
+import { adrApi } from '@/api/workbench';
 
 interface AdrReport {
   id: number; patient: string; bed: string; drug: string; reaction: string;
@@ -11,7 +13,7 @@ interface AdrReport {
   reportedAt: string;
 }
 
-const allReports: AdrReport[] = [
+const mockAllReports: AdrReport[] = [
   { id: 6001, patient: '王某某', bed: '02-15', drug: '万古霉素',     reaction: '皮疹+肝酶轻度升高',           severity: 'moderate', causality: '很可能',   reporter: '张药师', status: 'pending_followup',    reportedAt: '2026-05-18T11:20:00Z' },
   { id: 6002, patient: '孙某某', bed: '02-09', drug: '头孢曲松',     reaction: '皮疹（青霉素交叉过敏）',       severity: 'moderate', causality: '可能',     reporter: '王药师', status: 'submitted_national',  reportedAt: '2026-05-17T16:30:00Z' },
   { id: 6003, patient: '李某某', bed: '03-08', drug: '华法林',       reaction: '齿龈出血',                   severity: 'mild',     causality: '很可能',   reporter: '张药师', status: 'submitted_national',  reportedAt: '2026-05-15T09:15:00Z' },
@@ -86,6 +88,14 @@ export default function AdverseEvents() {
   const [severity, setSeverity] = useState<string[]>([]);
   const [status, setStatus] = useState<string[]>([]);
   const [search, setSearch] = useState('');
+
+  const { data: adrPage } = useApiQuery(
+    ['adr-reports'],
+    () => adrApi.list(),
+  );
+  const allReports: AdrReport[] = (adrPage?.items as AdrReport[] | undefined)?.length
+    ? (adrPage!.items as unknown as AdrReport[])
+    : mockAllReports;
 
   const reports = allReports.filter((r) => {
     if (severity.length > 0 && !severity.includes(r.severity)) return false;

@@ -7,10 +7,14 @@ import {
 import { useNavigate, useParams } from 'react-router-dom';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { useState, useEffect } from 'react';
-import { prescriptionReviews, patients } from '@/mock';
+import { prescriptionReviews as mockPrescriptionReviews, patients as mockPatients } from '@/mock';
 import { RiskBadge, Surface, KeyValue } from '@/components/ui';
+import { useApiQuery, useApiMutation } from '@/hooks/useApi';
+import { prescriptionApi } from '@/api/workbench';
+import { patientApi } from '@/api/cdr';
 import { SignoffTimeline } from '@/components/clinical/his';
-import type { AiFinding } from '@/types';
+import { signoffApi, getMockSsoTicket } from '@/api/his';
+import type { AiFinding, PrescriptionSignoff } from '@/types';
 
 const { TextArea } = Input;
 
@@ -31,13 +35,46 @@ export default function PrescriptionDetail() {
   useHideChromeOnMount();
   const { id } = useParams();
   const navigate = useNavigate();
-  const review = prescriptionReviews.find((r) => r.id === Number(id)) ?? prescriptionReviews[0];
-  const patient = patients.find((p) => p.id === review.patientId) ?? patients[0];
+
+  const reviewId = Number(id);
+  const { data: reviewData } = useApiQuery(
+    ['prescription-review', reviewId],
+    () => prescriptionApi.detail(reviewId),
+    { enabled: !Number.isNaN(reviewId) },
+  );
+  const review = reviewData
+    ?? mockPrescriptionReviews.find((r) => r.id === reviewId)
+    ?? mockPrescriptionReviews[0];
+
+  const { data: patientData } = useApiQuery(
+    ['cdr', 'patient', review.patientId],
+    () => patientApi.detail(review.patientId),
+    { enabled: !!review.patientId },
+  );
+  const patient = patientData
+    ?? mockPatients.find((p) => p.id === review.patientId)
+    ?? mockPatients[0];
+
+  const approveMut = useApiMutation((vars: { note?: string }) => prescriptionApi.approve(reviewId, vars));
+  const amendMut = useApiMutation((vars: { note?: string }) => prescriptionApi.amend(reviewId, vars));
+  const rejectMut = useApiMutation((vars: { note?: string }) => prescriptionApi.reject(reviewId, vars));
 
   const aiRecommendation: Decision = review.aiRiskLevel === 'normal' ? 'approve' : 'amend';
   const [decision, setDecision] = useState<Decision>(aiRecommendation);
   const [note, setNote] = useState('');
   const [showDetail, setShowDetail] = useState(false);
+
+  // L16 · 签字时间线接通 /api/v1/his/signoffs/{id}
+  const [signoff, setSignoff] = useState<PrescriptionSignoff | undefined>(review.signoff);
+  useEffect(() => {
+    setSignoff(review.signoff);
+    if (!review.id) return;
+    let alive = true;
+    signoffApi.get(review.id).then((r) => {
+      if (alive && r.signoff) setSignoff(r.signoff);
+    }).catch(() => { /* fallback: review.signoff */ });
+    return () => { alive = false; };
+  }, [review.id, review.signoff]);
 
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
@@ -54,7 +91,18 @@ export default function PrescriptionDetail() {
 
   const judgment = riskJudgment(review.aiRiskLevel);
 
-  const submit = () => {
+  const submit = async () => {
+    try {
+      const mut = decision === 'approve' ? approveMut : decision === 'amend' ? amendMut : rejectMut;
+      await mut.mutateAsync({ note });
+    } catch { /* 错误已在 client 拦截 toast，本页继续 */ }
+    // L16 · 同步走签字接口（带 mock SSO 票据），更新本地 timeline
+    try {
+      const r = await signoffApi.pharmacistDecide(reviewId, {
+        decision, note, ssoTicket: getMockSsoTicket(),
+      });
+      if (r.signoff) setSignoff(r.signoff);
+    } catch { /* 拦截器已 toast */ }
     message.success(`决策已提交 · ${decision === 'approve' ? '通过' : decision === 'amend' ? '退改' : '驳回'} · 已写签字哈希`);
     setTimeout(() => navigate('/prescription-review'), 600);
   };
@@ -94,7 +142,7 @@ export default function PrescriptionDetail() {
       </div>
 
       {/* ========== 5 步流程时间线 ========== */}
-      {review.signoff && <SignoffTimeline signoff={review.signoff} />}
+      {signoff && <SignoffTimeline signoff={signoff} />}
 
       {/* ========== AI 一句话判断 ========== */}
       <div style={{

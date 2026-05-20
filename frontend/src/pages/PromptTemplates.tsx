@@ -5,9 +5,11 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState, useMemo } from 'react';
-import { promptTemplates } from '@/mock/prompts';
+import { promptTemplates as mockTemplates } from '@/mock/prompts';
 import { StatusPill, Surface, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
+import { useApiQuery } from '@/hooks/useApi';
+import { promptApi } from '@/api/prompt';
 import type { PromptTemplateItem, PromptVersion } from '@/types';
 
 const fmtDate = (s: string) =>
@@ -188,16 +190,19 @@ export default function PromptTemplates() {
   const [view, setView] = useViewMode('prompts', 'cards');
   const [cats, setCats] = useState<string[]>([]);
 
+  const { data } = useApiQuery(['prompt', 'list'], () => promptApi.list());
+  const promptTemplates: PromptTemplateItem[] = data ?? mockTemplates;
+
   const allCats = useMemo(
     () => Array.from(new Set(promptTemplates.map((t) => t.category))),
-    [],
+    [promptTemplates],
   );
   const catCount = (c: string) => promptTemplates.filter((t) => t.category === c).length;
 
   const filtered = useMemo(() => {
     if (cats.length === 0) return promptTemplates;
     return promptTemplates.filter((t) => cats.includes(t.category));
-  }, [cats]);
+  }, [cats, promptTemplates]);
 
   const totalCount = promptTemplates.length;
   const canaryCount = promptTemplates.filter(isCanary).length;

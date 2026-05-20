@@ -1,16 +1,17 @@
 // Billing 详情 (/admin/billing-charges/:id) · 全屏 banner + 4 Tab
-import { useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button, Space, Tabs, Table, message, Popconfirm } from 'antd';
+import { Button, Space, Tabs, message, Popconfirm } from 'antd';
 import {
   ArrowLeftOutlined, ReloadOutlined, UserSwitchOutlined,
   CloseOutlined, DownloadOutlined, DollarCircleOutlined, LinkOutlined,
   ArrowRightOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { billingCharges, hisPushLogs } from '@/mock';
+import { billingCharges as fallbackCharges, hisPushLogs as fallbackPushes } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
 import { SignoffTimeline, HisStatusBadge } from '@/components/clinical/his';
+import { billingChargeApi, hisPushApi } from '@/api/his';
 import type { BillingCharge, ConnectorPushLog } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -31,14 +32,36 @@ export default function BillingChargeDetail() {
   useHideChromeOnMount();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const b: BillingCharge = useMemo(
-    () => billingCharges.find((x) => x.id === id) ?? billingCharges[0],
-    [id],
+  const [reloadKey, setReloadKey] = useState(0);
+  const [b, setB] = useState<BillingCharge>(() =>
+    fallbackCharges.find((x) => x.id === id) ?? fallbackCharges[0],
   );
-  const relatedPushes: ConnectorPushLog[] = useMemo(
-    () => hisPushLogs.filter((p) => p.resourceId === b.id || p.resourceId === b.progressNoteDocId),
-    [b],
+  const [relatedPushes, setRelatedPushes] = useState<ConnectorPushLog[]>(() =>
+    fallbackPushes.filter((p) => p.resourceId === id || p.resourceId === (fallbackCharges.find((x) => x.id === id)?.progressNoteDocId)),
   );
+
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    billingChargeApi.detail(id).then((r) => {
+      if (!alive) return;
+      setB(r);
+      // 详情拿到 progressNoteDocId 后过滤关联 push（mock 兜底）
+      setRelatedPushes(fallbackPushes.filter((p) => p.resourceId === r.id || p.resourceId === r.progressNoteDocId));
+    }).catch(() => { /* fallback 已设 */ });
+    hisPushApi.list({ pageSize: 500 }).then((page) => {
+      if (!alive) return;
+      const all = page.items ?? [];
+      setRelatedPushes((prev) => {
+        // 用接口数据替换（如能匹配到）
+        const bb = b;
+        const filtered = all.filter((p) => p.resourceId === bb.id || p.resourceId === bb.progressNoteDocId);
+        return filtered.length ? filtered : prev;
+      });
+    }).catch(() => { /* ignore */ });
+    return () => { alive = false; };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, reloadKey]);
 
   const statusPill = b.hisPushStatus === 'acked' ? <StatusPill tone="success" dot>已收</StatusPill>
                    : b.hisPushStatus === 'sent' ? <StatusPill tone="info" dot>已推送</StatusPill>
@@ -89,17 +112,34 @@ export default function BillingChargeDetail() {
           </Space>
           <Space size={6}>
             <Button size="small" icon={<DownloadOutlined />}
-              onClick={() => message.success(`正在下载证据包 · GET /prescriptions/${b.prescriptionId}/_evidence-bundle`)}>
+              onClick={async () => {
+                try {
+                  const blob = await billingChargeApi.evidenceBundle(b.id);
+                  const url = URL.createObjectURL(blob);
+                  const a = document.createElement('a');
+                  a.href = url;
+                  a.download = `evidence-${b.id}.zip`;
+                  a.click();
+                  URL.revokeObjectURL(url);
+                  message.success('证据包已开始下载');
+                } catch { /* client 已 toast */ }
+              }}>
               导出证据包
             </Button>
             {(b.hisPushStatus === 'failed' || b.hisPushStatus === 'dead') && (
               <Button size="small" type="primary" danger icon={<ReloadOutlined />}
-                onClick={() => message.success('已加入重试队列')}>
+                onClick={async () => {
+                  try { await billingChargeApi.retry(b.id); message.success('已加入重试队列'); setReloadKey((k) => k + 1); }
+                  catch { /* ignore */ }
+                }}>
                 重试回写
               </Button>
             )}
             <Button size="small" icon={<UserSwitchOutlined />}
-              onClick={() => message.info('已标记为人工处理')}>
+              onClick={async () => {
+                try { await billingChargeApi.manualResolve(b.id); message.info('已标记为人工处理'); setReloadKey((k) => k + 1); }
+                catch { /* ignore */ }
+              }}>
               标记人工
             </Button>
             <Popconfirm
@@ -277,7 +317,10 @@ function PushLogTab({ pushes, navigate }: { pushes: ConnectorPushLog[]; navigate
             <Space size={6} style={{ justifySelf: 'end' }}>
               <HisStatusBadge status={p.status} />
               {(p.status === 'failed' || p.status === 'dead') && (
-                <Button size="small" type="link" onClick={() => message.success(`已重试 · ${p.id}`)}>重试</Button>
+                <Button size="small" type="link" onClick={async () => {
+                  try { await hisPushApi.retry(p.id); message.success(`已重试 · ${p.id}`); }
+                  catch { /* ignore */ }
+                }}>重试</Button>
               )}
             </Space>
           </div>

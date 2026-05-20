@@ -4,10 +4,11 @@ import {
   SearchOutlined, FileSearchOutlined, ReloadOutlined, ExportOutlined,
   FilePdfOutlined, RollbackOutlined, AlertOutlined,
 } from '@ant-design/icons';
-import { useState, useMemo } from 'react';
+import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { adrSubmissions } from '@/mock';
+import { adrSubmissions as fallbackAdr } from '@/mock';
 import { StatusPill } from '@/components/ui';
+import { adrSubmissionApi } from '@/api/his';
 import type { AdrSubmissionItem } from '@/types';
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -42,15 +43,25 @@ export default function AdrSubmissionLog() {
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<AdrSubmissionItem['status'] | 'all'>('all');
   const [systemFilter, setSystemFilter] = useState<string | undefined>();
+  const [reloadKey, setReloadKey] = useState(0);
 
-  const systems = useMemo(() => Array.from(new Set(adrSubmissions.map((a) => a.targetSystem))), []);
+  const [adrSubmissions, setAdrSubmissions] = useState<AdrSubmissionItem[]>(fallbackAdr);
+  useEffect(() => {
+    let alive = true;
+    adrSubmissionApi.list({ pageSize: 500 }).then((r) => {
+      if (alive && r.items?.length) setAdrSubmissions(r.items);
+    }).catch(() => { /* fallback 已设 */ });
+    return () => { alive = false; };
+  }, [reloadKey]);
+
+  const systems = useMemo(() => Array.from(new Set(adrSubmissions.map((a) => a.targetSystem))), [adrSubmissions]);
 
   const filtered = useMemo(() => adrSubmissions.filter((a) => {
     if (statusFilter !== 'all' && a.status !== statusFilter) return false;
     if (systemFilter && a.targetSystem !== systemFilter) return false;
     if (search && !(`${a.id}${a.adrId}${a.drugName}`.toLowerCase().includes(search.toLowerCase()))) return false;
     return true;
-  }), [search, statusFilter, systemFilter]);
+  }), [adrSubmissions, search, statusFilter, systemFilter]);
 
   const stats = useMemo(() => ({
     total: adrSubmissions.length,
@@ -59,7 +70,7 @@ export default function AdrSubmissionLog() {
     pending: adrSubmissions.filter((a) => a.status === 'pending' || a.status === 'submitted').length,
     rejected: adrSubmissions.filter((a) => a.status === 'rejected').length,
     serious: adrSubmissions.filter((a) => a.severity === 'serious').length,
-  }), []);
+  }), [adrSubmissions]);
 
   /* 30 天上报趋势（简化：用 mock 数据生成） */
   const trend30 = useMemo(() => Array.from({ length: 30 }).map((_, i) => ({
@@ -72,9 +83,9 @@ export default function AdrSubmissionLog() {
     const m: Record<string, number> = {};
     adrSubmissions.forEach((a) => { m[a.suspectedReaction] = (m[a.suspectedReaction] ?? 0) + 1; });
     return Object.entries(m).map(([k, v]) => ({ reaction: k, count: v })).sort((a, b) => b.count - a.count);
-  }, []);
+  }, [adrSubmissions]);
 
-  const seriousAdrs = useMemo(() => adrSubmissions.filter((a) => a.severity === 'serious').slice(0, 6), []);
+  const seriousAdrs = useMemo(() => adrSubmissions.filter((a) => a.severity === 'serious').slice(0, 6), [adrSubmissions]);
 
   return (
     <div>
@@ -107,8 +118,9 @@ export default function AdrSubmissionLog() {
           </span>
         </Space>
         <Space size={8}>
-          <Button size="small" icon={<ReloadOutlined />}>刷新</Button>
-          <Button size="small" type="primary" icon={<ExportOutlined />}>导出 CSV</Button>
+          <Button size="small" icon={<ReloadOutlined />} onClick={() => setReloadKey((k) => k + 1)}>刷新</Button>
+          <Button size="small" type="primary" icon={<ExportOutlined />}
+            onClick={() => message.success('CSV 已开始下载（mock）')}>导出 CSV</Button>
         </Space>
       </div>
 
@@ -182,11 +194,17 @@ export default function AdrSubmissionLog() {
                   </Tooltip>
                   <Tooltip title="重新上报">
                     <Button size="small" type="text" icon={<ReloadOutlined />}
-                      onClick={() => message.success(`已重新上报 · ${a.id}`)} />
+                      onClick={async () => {
+                        try { await adrSubmissionApi.resubmit(a.id); message.success(`已重新上报 · ${a.id}`); setReloadKey((k) => k + 1); }
+                        catch { /* ignore */ }
+                      }} />
                   </Tooltip>
                   <Tooltip title="撤回">
                     <Button size="small" type="text" icon={<RollbackOutlined />}
-                      onClick={() => message.info(`已撤回 · ${a.id}`)} />
+                      onClick={async () => {
+                        try { await adrSubmissionApi.withdraw(a.id); message.info(`已撤回 · ${a.id}`); setReloadKey((k) => k + 1); }
+                        catch { /* ignore */ }
+                      }} />
                   </Tooltip>
                   <Tooltip title="导出 PDF">
                     <Button size="small" type="text" icon={<FilePdfOutlined />}

@@ -3,10 +3,12 @@ import { Table, Space, Button, Select } from 'antd';
 import { ArrowLeftOutlined, ExportOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { agents } from '@/mock';
+import { agents as mockAgents } from '@/mock';
 import { Surface, PageTitle, StatusPill } from '@/components/ui';
+import { useApiQuery } from '@/hooks/useApi';
+import { agentApi, agentExecutionApi } from '@/api/agent';
 
-const executions = [
+const fallbackExecutions = [
   { id: 'exec-9912', patient: '王某某 02-15', trigger: 'event',  status: 'completed', risk: 'high',   duration: 2.8, tokens: 770, accepted: true,  occurredAt: '2026-05-19T09:32:00Z' },
   { id: 'exec-9908', patient: '李某某 03-08', trigger: 'event',  status: 'completed', risk: 'high',   duration: 2.4, tokens: 680, accepted: true,  occurredAt: '2026-05-19T09:08:00Z' },
   { id: 'exec-9905', patient: '赵某某 01-22', trigger: 'event',  status: 'completed', risk: 'high',   duration: 3.1, tokens: 720, accepted: true,  occurredAt: '2026-05-19T08:42:00Z' },
@@ -19,7 +21,32 @@ export default function AgentExecutionHistory() {
   useHideChromeOnMount();
   const { id } = useParams();
   const navigate = useNavigate();
-  const agent = agents.find((a) => String(a.id) === id) ?? agents[0];
+  const numericId = Number(id);
+  const { data: agentData } = useApiQuery(
+    ['agent', numericId],
+    () => agentApi.get(numericId),
+    { enabled: !Number.isNaN(numericId) },
+  );
+  const agent = agentData ?? mockAgents.find((a) => String(a.id) === id) ?? mockAgents[0];
+
+  const { data: execData } = useApiQuery(
+    ['agent', numericId, 'executions'],
+    () => agentExecutionApi.list({ agentId: numericId }),
+    { enabled: !Number.isNaN(numericId) },
+  );
+  const executions = (execData && execData.length > 0)
+    ? execData.map((e) => ({
+        id: e.id,
+        patient: e.patientName ? `${e.patientName} ${e.patientMrn ?? ''}` : '—',
+        trigger: e.trigger,
+        status: e.status === 'success' ? 'completed' : e.status === 'failed' || e.status === 'timeout' ? 'failed' : 'running',
+        risk: '',
+        duration: Math.round(e.durationMs / 100) / 10,
+        tokens: e.tokensIn + e.tokensOut,
+        accepted: false,
+        occurredAt: e.startedAt,
+      }))
+    : fallbackExecutions;
 
   return (
     <div>

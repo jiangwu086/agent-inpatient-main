@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { cockpitHospital } from '@/mock/cockpit';
+import { useApiQuery } from '@/hooks/useApi';
+import { cockpitApi, COCKPIT_STALE_MS } from '@/api/cockpit';
 import {
   CockpitFrame, DenseCard, BigNumberDense, DenseTable, KVList,
   Sparkline, Sparkbar, StackedLineChart, PulseBadge, DeltaBadge,
@@ -17,7 +19,13 @@ const grid = (cols: number): React.CSSProperties => ({
 
 export default function HospitalCockpit() {
   useHideChromeOnMount();
-  const d = cockpitHospital;
+  const { data: envelope } = useApiQuery(
+    ['cockpit', 'hospital'],
+    () => cockpitApi.hospital(),
+    { staleTime: COCKPIT_STALE_MS, gcTime: COCKPIT_STALE_MS },
+  );
+  const d = envelope?.data ?? cockpitHospital;
+  const asOf = envelope?.asOf ?? d.asOf;
   const [range, setRange] = useState<'today' | 'month' | 'quarter'>('today');
 
   const o = d.ops;
@@ -39,7 +47,7 @@ export default function HospitalCockpit() {
     <CockpitFrame
       hospital={d.hospital}
       viewName="院领导驾驶舱"
-      subtitle={`医院运营总览 · 截至 ${d.asOf}`}
+      subtitle={`医院运营总览 · 截至 ${asOf}`}
       range={range}
       onRangeChange={setRange}
     >

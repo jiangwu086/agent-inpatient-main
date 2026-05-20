@@ -10,10 +10,12 @@ import {
   ApartmentOutlined, MenuOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { agentGroups, agents } from '@/mock';
+import { agentGroups as mockAgentGroups, agents as mockAgents } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
+import { useApiQuery, useApiMutation } from '@/hooks/useApi';
+import { agentGroupApi, agentApi } from '@/api/agent';
 import type {
-  AgentGroupItem, AgentGroupNode, AgentGroupEdge, AgentTriggerRule,
+  AgentGroupItem, AgentGroupNode, AgentGroupEdge, AgentTriggerRule, AgentItem,
 } from '@/types';
 
 const { TextArea } = Input;
@@ -72,9 +74,21 @@ export default function AgentGroupEditor() {
   const { id } = useParams<{ id?: string }>();
   const isEdit = !!id && id !== 'new';
 
+  const numericId = isEdit ? Number(id) : NaN;
+  const { data: groupData } = useApiQuery(
+    ['agent-group', numericId],
+    () => agentGroupApi.get(numericId),
+    { enabled: isEdit && !Number.isNaN(numericId) },
+  );
   const baseGroup = useMemo(
-    () => (isEdit ? agentGroups.find((g) => String(g.id) === id) : undefined),
-    [id, isEdit],
+    () => groupData ?? (isEdit ? mockAgentGroups.find((g) => String(g.id) === id) : undefined),
+    [groupData, id, isEdit],
+  );
+  const { data: agentsData } = useApiQuery(['agent', 'list'], () => agentApi.list());
+  const agents: AgentItem[] = agentsData ?? mockAgents;
+
+  const saveMut = useApiMutation((vars: { id?: number; data: Parameters<typeof agentGroupApi.create>[0] }) =>
+    vars.id ? agentGroupApi.update(vars.id, vars.data) : agentGroupApi.create(vars.data),
   );
 
   const [draft, setDraft] = useState<DraftGroup>(baseGroup ? groupToDraft(baseGroup) : emptyDraft);
@@ -132,16 +146,34 @@ export default function AgentGroupEditor() {
     setDraft((d) => ({ ...d, triggers: d.triggers.map((t) => t.id === tid ? { ...t, ...patch } : t) }));
 
   // ─── 估算 ──────────────────────────────────────────
-  const agentMap = useMemo(() => new Map(agents.map((a) => [a.id, a])), []);
+  const agentMap = useMemo(() => new Map(agents.map((a) => [a.id, a])), [agents]);
   const estimatedMs = draft.nodes.reduce((s, n) => s + (agentMap.get(n.agentId)?.avgDurationMs ?? 0), 0);
 
   // ─── 保存 / 发布 ────────────────────────────────────
+  const buildPayload = (status: AgentGroupItem['status']) => ({
+    name: draft.name,
+    description: draft.description,
+    category: draft.category,
+    status,
+    nodes: draft.nodes.map((n, i) => ({
+      id: n.id,
+      agentId: n.agentId,
+      agentName: n.agentName,
+      position: { x: 60 + i * 220, y: 80 },
+    })),
+    edges: draft.edges,
+  });
+
   const handleSaveDraft = () => {
     if (!draft.name.trim()) { message.warning('请填写编排名称'); return; }
     if (draft.nodes.length === 0) { message.warning('请至少添加一个节点'); return; }
-    // eslint-disable-next-line no-console
-    console.log('[AgentGroupEditor] save draft', draft);
-    message.success(isEdit ? '已保存为新草稿' : '草稿已保存');
+    saveMut.mutate(
+      { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload('draft') },
+      {
+        onSuccess: () => message.success(isEdit ? '已保存为新草稿' : '草稿已保存'),
+        onError: () => message.error('保存失败'),
+      },
+    );
   };
   const handlePublish = () => {
     if (!draft.name.trim()) { message.warning('请填写编排名称'); return; }
@@ -151,10 +183,16 @@ export default function AgentGroupEditor() {
       content: '发布后将按当前节点 DAG 和触发规则启用此编排。',
       okText: '发布', cancelText: '取消',
       onOk: () => {
-        // eslint-disable-next-line no-console
-        console.log('[AgentGroupEditor] publish', draft);
-        message.success(isEdit ? '已发布新版本' : '编排已创建并发布');
-        navigate(isEdit ? `/agent-groups/${id}` : '/agent-groups');
+        saveMut.mutate(
+          { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload('active') },
+          {
+            onSuccess: (saved) => {
+              message.success(isEdit ? '已发布新版本' : '编排已创建并发布');
+              navigate(saved?.id ? `/agent-groups/${saved.id}` : (isEdit ? `/agent-groups/${id}` : '/agent-groups'));
+            },
+            onError: () => message.error('发布失败'),
+          },
+        );
       },
     });
   };

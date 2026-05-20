@@ -5,11 +5,13 @@ import {
   SettingOutlined, BookOutlined, CloudOutlined, BellOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import type { ReactNode } from 'react';
-import { skillsLibrary } from '@/mock';
+import { skillsLibrary as mockSkillsLibrary } from '@/mock';
 import { StatusPill, Surface, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
+import { useApiQuery } from '@/hooks/useApi';
+import { skillApi } from '@/api/skill';
 import type { SkillItem } from '@/types';
 
 // ─── helpers ───────────────────────────────────────────
@@ -38,7 +40,7 @@ const fmtPct = (n?: number) => `${((n ?? 0) * 100).toFixed(2)}%`;
 const fmtDateTime = (s: string) =>
   new Date(s).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 
-const allCategories = Array.from(new Set(skillsLibrary.map((s) => s.category)));
+const allCategories = Array.from(new Set(mockSkillsLibrary.map((s) => s.category)));
 
 // ─── 卡片 ─────────────────────────────────────────────
 function SkillCard({ s, onToggleSub }: { s: SkillItem; onToggleSub: (id: number) => void }) {
@@ -211,12 +213,19 @@ export default function Skills() {
   const [type, setType] = useState<string[]>([]);
   const [status, setStatus] = useState<string[]>([]);
   const [category, setCategory] = useState<string[]>([]);
-  const [list, setList] = useState<SkillItem[]>(skillsLibrary);
+  const { data: skillsData } = useApiQuery(['skill', 'list'], () => skillApi.list());
+  const [list, setList] = useState<SkillItem[]>(mockSkillsLibrary);
+  useEffect(() => {
+    if (skillsData) setList(skillsData);
+  }, [skillsData]);
 
   const toggleSub = (id: number) => {
-    setList((arr) => arr.map((s) => (s.id === id ? { ...s, isSubscribed: !s.isSubscribed } : s)));
     const skill = list.find((s) => s.id === id);
-    message.success(skill?.isSubscribed ? '已取消订阅' : '已订阅');
+    const nextSub = !skill?.isSubscribed;
+    setList((arr) => arr.map((s) => (s.id === id ? { ...s, isSubscribed: nextSub } : s)));
+    (nextSub ? skillApi.subscribe(id) : skillApi.unsubscribe(id))
+      .then(() => message.success(nextSub ? '已订阅' : '已取消订阅'))
+      .catch(() => message.error('操作失败'));
   };
 
   const typeCount = (t: SkillItem['type']) => list.filter((s) => s.type === t).length;

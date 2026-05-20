@@ -6,9 +6,11 @@ import {
   ArrowLeftOutlined, ApartmentOutlined, EditOutlined, PlayCircleOutlined, PoweroffOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { agentGroups, agentGroupRuns, agents } from '@/mock';
+import { agentGroups as mockAgentGroups, agentGroupRuns as mockAgentGroupRuns, agents as mockAgents } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
-import type { AgentGroupItem } from '@/types';
+import { useApiQuery } from '@/hooks/useApi';
+import { agentGroupApi, agentApi } from '@/api/agent';
+import type { AgentGroupItem, AgentItem } from '@/types';
 
 const fmtDate = (s?: string) => s ? new Date(s).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' }) : '—';
 const fmtDateTime = (s?: string) => s
@@ -26,12 +28,30 @@ export default function AgentGroupDetail() {
   useHideChromeOnMount();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const group = useMemo(
-    () => agentGroups.find((g) => String(g.id) === id) ?? agentGroups[0],
-    [id],
+  const numericId = Number(id);
+  const { data: groupData } = useApiQuery(
+    ['agent-group', numericId],
+    () => agentGroupApi.get(numericId),
+    { enabled: !Number.isNaN(numericId) },
   );
+  const group = useMemo(
+    () => groupData ?? mockAgentGroups.find((g) => String(g.id) === id) ?? mockAgentGroups[0],
+    [groupData, id],
+  );
+  const { data: runsData } = useApiQuery(
+    ['agent-group', numericId, 'runs'],
+    () => agentGroupApi.runs(numericId),
+    { enabled: !Number.isNaN(numericId) },
+  );
+  const { data: agentsData } = useApiQuery(['agent', 'list'], () => agentApi.list());
+  const agents: AgentItem[] = agentsData ?? mockAgents;
   const [paused, setPaused] = useState(group.status === 'paused');
-  const runs = agentGroupRuns[group.id] ?? [];
+  type RunRow = {
+    id: number; date: string; patientName: string;
+    status: 'success' | 'partial' | 'failed';
+    durationMs: number; nodesTotal: number; nodesSuccess: number;
+  };
+  const runs: RunRow[] = ((runsData as RunRow[] | undefined) ?? mockAgentGroupRuns[group.id]) ?? [];
 
   const togglePause = () => {
     setPaused((p) => {
@@ -99,9 +119,9 @@ export default function AgentGroupDetail() {
           className="scrollable-tabs"
           tabBarStyle={{ margin: 0, padding: '0 20px', background: '#ffffff', borderBottom: '1px solid rgba(15,23,42,0.04)' }}
           items={[
-            { key: 'dag',     label: 'DAG 可视化', children: <DagTab group={group} /> },
+            { key: 'dag',     label: 'DAG 可视化', children: <DagTab group={group} agents={agents} /> },
             { key: 'history', label: '执行历史',   children: <HistoryTab runs={runs} /> },
-            { key: 'nodes',   label: '节点配置',   children: <NodesTab group={group} /> },
+            { key: 'nodes',   label: '节点配置',   children: <NodesTab group={group} agents={agents} /> },
             { key: 'trigger', label: '触发规则 / 设置', children: <TriggerTab group={group} /> },
           ]}
           style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
@@ -112,7 +132,7 @@ export default function AgentGroupDetail() {
 }
 
 // ─── DAG 可视化 ────────────────────────────────────────
-function DagTab({ group }: { group: AgentGroupItem }) {
+function DagTab({ group, agents }: { group: AgentGroupItem; agents: AgentItem[] }) {
   // 自动布局：根据节点的 position.x 把 x 归一化到画布
   const NODE_W = 180, NODE_H = 80;
   const COL_W = 240, ROW_H = 130;
@@ -306,7 +326,7 @@ function Kpi({ label, value, color }: { label: string; value: string; color: str
 }
 
 // ─── 节点配置 ──────────────────────────────────────────
-function NodesTab({ group }: { group: AgentGroupItem }) {
+function NodesTab({ group, agents }: { group: AgentGroupItem; agents: AgentItem[] }) {
   const agentMap = new Map(agents.map((a) => [a.id, a]));
   return (
     <div style={{ padding: 16, overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 8 }}>

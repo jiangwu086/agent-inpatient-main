@@ -9,8 +9,10 @@ import {
   SettingOutlined, BookOutlined, CloudOutlined, BellOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { skillsLibrary } from '@/mock';
+import { skillsLibrary as mockSkillsLibrary } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
+import { useApiQuery, useApiMutation } from '@/hooks/useApi';
+import { skillApi } from '@/api/skill';
 import type { SkillItem } from '@/types';
 
 const { TextArea } = Input;
@@ -112,9 +114,15 @@ export default function SkillEditor() {
   const navigate = useNavigate();
   const { id } = useParams<{ id?: string }>();
   const isEdit = !!id && id !== 'new';
+  const numericId = isEdit ? Number(id) : NaN;
+  const { data: skillData } = useApiQuery(
+    ['skill', numericId],
+    () => skillApi.get(numericId),
+    { enabled: isEdit && !Number.isNaN(numericId) },
+  );
   const baseSkill = useMemo(
-    () => (isEdit ? skillsLibrary.find((s) => String(s.id) === id) : undefined),
-    [id, isEdit],
+    () => skillData ?? (isEdit ? mockSkillsLibrary.find((s) => String(s.id) === id) : undefined),
+    [skillData, id, isEdit],
   );
 
   const [draft, setDraft] = useState<DraftSkill>(
@@ -124,13 +132,33 @@ export default function SkillEditor() {
   const update = <K extends keyof DraftSkill>(k: K, v: DraftSkill[K]) =>
     setDraft((d) => ({ ...d, [k]: v }));
 
+  const saveMut = useApiMutation((vars: { id?: number; data: Parameters<typeof skillApi.create>[0] }) =>
+    vars.id ? skillApi.update(vars.id, vars.data) : skillApi.create(vars.data),
+  );
+
+  const buildPayload = (): Parameters<typeof skillApi.create>[0] => ({
+    code: draft.code,
+    name: draft.name,
+    category: draft.category,
+    type: draft.type,
+    description: draft.description,
+    inputSchema: draft.inputSchema,
+    outputSchema: draft.outputSchema,
+    timeoutMs: draft.timeoutMs,
+  });
+
   const handleSaveDraft = () => {
     if (!draft.name.trim() || !draft.code.trim()) {
       message.warning('请填写名称和编码');
       return;
     }
-    console.log('[SkillEditor] save draft', draft);
-    message.success('草稿已保存');
+    saveMut.mutate(
+      { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload() },
+      {
+        onSuccess: () => message.success('草稿已保存'),
+        onError: () => message.error('保存失败'),
+      },
+    );
   };
 
   const handlePublish = () => {
@@ -143,9 +171,16 @@ export default function SkillEditor() {
       content: '发布后此本地 Skill 将可被智能体引用。',
       okText: '发布', cancelText: '取消',
       onOk: () => {
-        console.log('[SkillEditor] publish', draft);
-        message.success(isEdit ? '已发布新版本' : '本地 Skill 已创建并发布');
-        navigate(isEdit ? `/skills/${id}` : '/skills');
+        saveMut.mutate(
+          { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload() },
+          {
+            onSuccess: (saved) => {
+              message.success(isEdit ? '已发布新版本' : '本地 Skill 已创建并发布');
+              navigate(saved?.id ? `/skills/${saved.id}` : (isEdit ? `/skills/${id}` : '/skills'));
+            },
+            onError: () => message.error('发布失败'),
+          },
+        );
       },
     });
   };

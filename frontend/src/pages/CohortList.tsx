@@ -2,9 +2,11 @@ import { Space, Button, Avatar, Table, Select } from 'antd';
 import { PlusOutlined, EditOutlined, BellOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { cohorts } from '@/mock';
+import { cohorts as mockCohorts } from '@/mock';
 import { StatusPill, Surface, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
+import { useApiQuery } from '@/hooks/useApi';
+import { cohortApi } from '@/api/cohort';
 import type { Cohort } from '@/types';
 
 function CohortCard({ c }: { c: Cohort }) {
@@ -126,6 +128,9 @@ export default function CohortList() {
   const [view, setView] = useViewMode('cohorts', 'cards');
   const [scope, setScope] = useState<string[]>(['mine']);
   const [type, setType] = useState<string[]>([]);
+
+  const { data } = useApiQuery(['cohort', 'list'], () => cohortApi.list());
+  const cohorts: Cohort[] = data ?? mockCohorts;
 
   const mineCount = cohorts.filter((c) => c.ownerName === '张药师').length;
   const subCount  = cohorts.filter((c) => c.isSubscribed).length;

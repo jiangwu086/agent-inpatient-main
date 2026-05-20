@@ -1,5 +1,5 @@
 // Skill 详情页 (/skills/:id)
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Space, Tabs, Table, Switch, Popconfirm, message } from 'antd';
 import {
@@ -8,8 +8,10 @@ import {
 } from '@ant-design/icons';
 import type { ReactNode } from 'react';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { skillsLibrary } from '@/mock';
+import { skillsLibrary as mockSkillsLibrary } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
+import { useApiQuery, useApiMutation } from '@/hooks/useApi';
+import { skillApi } from '@/api/skill';
 import type { SkillItem } from '@/types';
 
 // ─── helpers ─────────────────────────────────────────
@@ -89,16 +91,35 @@ export default function SkillDetail() {
   useHideChromeOnMount();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const numericId = Number(id);
+  const { data: skillData } = useApiQuery(
+    ['skill', numericId],
+    () => skillApi.get(numericId),
+    { enabled: !Number.isNaN(numericId) },
+  );
   const initial = useMemo(
-    () => skillsLibrary.find((s) => String(s.id) === id) ?? skillsLibrary[0],
-    [id],
+    () => skillData ?? mockSkillsLibrary.find((s) => String(s.id) === id) ?? mockSkillsLibrary[0],
+    [skillData, id],
   );
   const [skill, setSkill] = useState<SkillItem>(initial);
+  // 同步真接口数据
+  useEffect(() => { setSkill(initial); }, [initial]);
+
+  const subMut = useApiMutation((vars: { id: number; sub: boolean }) =>
+    vars.sub ? skillApi.subscribe(vars.id) : skillApi.unsubscribe(vars.id),
+  );
 
   const toggleSub = () => {
     setSkill((s) => {
-      message.success(s.isSubscribed ? '已取消订阅' : '已订阅');
-      return { ...s, isSubscribed: !s.isSubscribed };
+      const next = !s.isSubscribed;
+      subMut.mutate(
+        { id: s.id, sub: next },
+        {
+          onSuccess: () => message.success(next ? '已订阅' : '已取消订阅'),
+          onError: () => message.error('操作失败'),
+        },
+      );
+      return { ...s, isSubscribed: next };
     });
   };
 

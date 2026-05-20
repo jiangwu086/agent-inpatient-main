@@ -5,10 +5,11 @@ import {
   UserSwitchOutlined, ProfileOutlined, RobotOutlined, UserOutlined,
   MedicineBoxOutlined, CheckOutlined, CloseOutlined, FilterOutlined,
 } from '@ant-design/icons';
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { billingCharges, billingMonthlyReport } from '@/mock';
+import { billingCharges as fallbackCharges, billingMonthlyReport as fallbackMonthly } from '@/mock';
 import { StatusPill } from '@/components/ui';
+import { billingChargeApi } from '@/api/his';
 import type { BillingCharge, HisPushStatus, SignoffStatus } from '@/types';
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -112,6 +113,24 @@ export default function BillingChargeList() {
   const [dateRange, setDateRange] = useState<[any, any] | null>(null);
   const [popoverOpen, setPopoverOpen] = useState(false);
 
+  // L16 接通 · 列表 + KPI（mock 兜底）
+  const [billingCharges, setBillingCharges] = useState<BillingCharge[]>(fallbackCharges);
+  const [monthlySpark, setMonthlySpark] = useState<number[]>(
+    fallbackMonthly.dailyTrend.slice(-7).map((d) => d.amount),
+  );
+  const [reloadKey, setReloadKey] = useState(0);
+  useEffect(() => {
+    let alive = true;
+    billingChargeApi.list({ pageSize: 500 }).then((r) => {
+      if (!alive) return;
+      if (r.items?.length) setBillingCharges(r.items);
+    }).catch(() => { /* mock 兜底已在 fallback */ });
+    billingChargeApi.stats().then((s) => {
+      if (alive && s.monthlySpark?.length) setMonthlySpark(s.monthlySpark);
+    }).catch(() => { /* ignore */ });
+    return () => { alive = false; };
+  }, [reloadKey]);
+
   // popover 内部草稿（点击应用前不影响列表）
   const [draftDept, setDraftDept] = useState<string | undefined>(deptFilter);
   const [draftPhysician, setDraftPhysician] = useState<string | undefined>(physicianFilter);
@@ -122,10 +141,10 @@ export default function BillingChargeList() {
   const signoffOf = (b: BillingCharge): SignoffStatus | undefined =>
     b.signoffStatus ?? b.signoff?.status;
 
-  const depts = useMemo(() => Array.from(new Set(billingCharges.map((b) => b.deptName))), []);
+  const depts = useMemo(() => Array.from(new Set(billingCharges.map((b) => b.deptName))), [billingCharges]);
   const physicians = useMemo(
     () => Array.from(new Set(billingCharges.map((b) => b.attendingPhysician).filter(Boolean))) as string[],
-    [],
+    [billingCharges],
   );
 
   const filtered = useMemo(() => billingCharges.filter((b) => {
@@ -137,7 +156,7 @@ export default function BillingChargeList() {
     if (amountSeg === 'normal' && b.cappedReached) return false;
     if (search && !(`${b.patientName}${b.patientMrn}${b.id}`.toLowerCase().includes(search.toLowerCase()))) return false;
     return true;
-  }), [search, signoffFilter, hisFilter, deptFilter, physicianFilter, amountSeg]);
+  }), [billingCharges, search, signoffFilter, hisFilter, deptFilter, physicianFilter, amountSeg]);
 
   // 各签字进度计数
   const signoffCounts = useMemo(() => {
@@ -147,12 +166,7 @@ export default function BillingChargeList() {
       if (s) m[s] = (m[s] ?? 0) + 1;
     }
     return m;
-  }, []);
-
-  const monthlySpark = useMemo(
-    () => billingMonthlyReport.dailyTrend.slice(-7).map((d) => d.amount),
-    [],
-  );
+  }, [billingCharges]);
 
   const stats = useMemo(() => {
     const monthRows = billingCharges.filter((b) => b.chargeDate.startsWith('2026-05'));
@@ -166,7 +180,7 @@ export default function BillingChargeList() {
       avgPerBedDay: 15,
       receivedPct: total ? (received / total) * 100 : 0,
     };
-  }, []);
+  }, [billingCharges]);
 
   return (
     <div>
@@ -299,8 +313,25 @@ export default function BillingChargeList() {
               </span>
             </Space>
             <Space size={8}>
-              <Button size="small" icon={<ReloadOutlined />}>刷新</Button>
-              <Button size="small" type="primary" icon={<ExportOutlined />}>导出 CSV</Button>
+              <Button size="small" icon={<ReloadOutlined />} onClick={() => setReloadKey((k) => k + 1)}>刷新</Button>
+              <Button size="small" type="primary" icon={<ExportOutlined />}
+                onClick={async () => {
+                  try {
+                    const blob = await billingChargeApi.exportCsv({
+                      search, signoffStatus: signoffFilter, hisPushStatus: hisFilter,
+                      deptName: deptFilter, attendingPhysician: physicianFilter, amountSeg,
+                    });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `billing-charges-${Date.now()}.csv`;
+                    a.click();
+                    URL.revokeObjectURL(url);
+                    message.success('CSV 已开始下载');
+                  } catch {
+                    message.error('导出失败');
+                  }
+                }}>导出 CSV</Button>
             </Space>
           </div>
         );
@@ -397,12 +428,18 @@ export default function BillingChargeList() {
                   {(b.hisPushStatus === 'failed' || b.hisPushStatus === 'dead') && (
                     <Tooltip title="重试回写">
                       <Button size="small" type="text" icon={<ReloadOutlined style={{ color: '#dc2626' }} />}
-                        onClick={() => message.success(`已加入重试 · ${b.id}`)} />
+                        onClick={async () => {
+                          try { await billingChargeApi.retry(b.id); message.success(`已加入重试 · ${b.id}`); setReloadKey((k) => k + 1); }
+                          catch { /* client 已 toast */ }
+                        }} />
                     </Tooltip>
                   )}
                   <Tooltip title="标记人工">
                     <Button size="small" type="text" icon={<UserSwitchOutlined />}
-                      onClick={() => message.info(`已标记 ${b.id} 为人工处理`)} />
+                      onClick={async () => {
+                        try { await billingChargeApi.manualResolve(b.id); message.info(`已标记 ${b.id} 为人工处理`); setReloadKey((k) => k + 1); }
+                        catch { /* client 已 toast */ }
+                      }} />
                   </Tooltip>
                   <Popconfirm
                     title="确认取消该 15 元加收？"

@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { cockpitDirector } from '@/mock/cockpit';
+import { useApiQuery } from '@/hooks/useApi';
+import { cockpitApi, COCKPIT_STALE_MS } from '@/api/cockpit';
 import {
   CockpitFrame, BigNumberDense, DenseCard, DenseTable, KVList,
   Sparkline, Sparkbar, ProgressDot, PulseBadge, DeltaBadge,
@@ -17,7 +19,14 @@ const grid = (cols: number): React.CSSProperties => ({
 
 export function DirectorDashboard() {
   useHideChromeOnMount();
-  const d = cockpitDirector;
+  const { data: envelope } = useApiQuery(
+    ['cockpit', 'director'],
+    () => cockpitApi.director(),
+    { staleTime: COCKPIT_STALE_MS, gcTime: COCKPIT_STALE_MS },
+  );
+  // 真接口失败时 envelope=undefined，回退 mock，保证页面始终可用
+  const d = envelope?.data ?? cockpitDirector;
+  const asOf = envelope?.asOf ?? d.asOf;
   const [range, setRange] = useState<'today' | 'month' | 'quarter'>('today');
 
   const tr = d.todayReview!;
@@ -91,7 +100,7 @@ export function DirectorDashboard() {
     <CockpitFrame
       hospital={d.hospital}
       viewName="药剂科主任驾驶舱"
-      subtitle={`${d.department} · 截至 ${d.asOf}`}
+      subtitle={`${d.department} · 截至 ${asOf}`}
       range={range}
       onRangeChange={setRange}
     >

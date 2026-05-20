@@ -10,14 +10,17 @@ import {
   ClockCircleOutlined, WarningFilled, CheckOutlined, RollbackOutlined, StopOutlined,
   SearchOutlined, CalendarOutlined,
 } from '@ant-design/icons';
-import { todoTasks, currentUser } from '@/mock';
-import { detailedPatient } from '@/mock/patient-detail';
+import { todoTasks as mockTodoTasks, currentUser } from '@/mock';
+import { detailedPatient as mockDetailedPatient } from '@/mock/patient-detail';
+import { useApiQuery } from '@/hooks/useApi';
+import { taskApi, dashboardApi } from '@/api/workbench';
+import { patientApi } from '@/api/cdr';
 import { RiskBadge } from '@/components/ui';
 import { useCurrentRole } from '@/stores/role';
 import { useUiStore } from '@/stores/ui';
 import { DateTimeline } from '@/components/clinical/his';
 
-type TaskType = (typeof todoTasks)[number]['type'];
+type TaskType = (typeof mockTodoTasks)[number]['type'];
 
 const typeConf: Record<TaskType, { label: string; color: string }> = {
   prescription_review:  { label: '审方',     color: '#2563eb' },
@@ -108,6 +111,20 @@ function Resizer({ onDrag }: { onDrag: (dx: number) => void }) {
 export default function Dashboard() {
   const navigate = useNavigate();
   const role = useCurrentRole();
+
+  // L3 工作台 - 后端待办与汇总
+  const { data: todoPage } = useApiQuery(['workbench', 'todo-tasks'], () => taskApi.list());
+  useApiQuery(['workbench', 'dashboard-summary'], () => dashboardApi.summary());
+
+  const todoTasks = todoPage?.items ?? mockTodoTasks;
+
+  // L4 患者档案 - 右栏当前选中患者（mock 走 detailedPatient）
+  const initialPatientId = mockDetailedPatient.id;
+  const { data: detailedPatientData } = useApiQuery(
+    ['cdr', 'patient', initialPatientId],
+    () => patientApi.detail(initialPatientId),
+  );
+  const detailedPatient = detailedPatientData ?? mockDetailedPatient;
 
   // 角色变化时重置默认 bucket / filter
   const [bucketKey, setBucketKey] = useState(role.defaultBucket);

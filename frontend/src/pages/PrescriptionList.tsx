@@ -6,8 +6,10 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { prescriptionReviews } from '@/mock';
+import { prescriptionReviews as mockPrescriptionReviews } from '@/mock';
 import { RiskBadge, Surface } from '@/components/ui';
+import { useApiQuery } from '@/hooks/useApi';
+import { prescriptionApi } from '@/api/workbench';
 import type { PrescriptionReview, SignoffStatus, HisPushStatus } from '@/types';
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -126,6 +128,11 @@ export default function PrescriptionList() {
   const navigate = useNavigate();
   const [filter, setFilter] = useState<SignoffStatus | 'all'>('all');
 
+  const { data: pageData } = useApiQuery(
+    ['prescription-reviews', 'list'],
+    () => prescriptionApi.list(),
+  );
+  const prescriptionReviews: PrescriptionReview[] = pageData?.items ?? mockPrescriptionReviews;
   const all = prescriptionReviews;
   const counts: Record<string, number> = { all: all.length };
   STATUS_LIST.forEach((s) => {

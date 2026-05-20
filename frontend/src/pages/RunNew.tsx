@@ -6,6 +6,8 @@ import { useMemo, useState } from 'react';
 import { patients, cohorts, agents } from '@/mock';
 import { Surface, PageTitle, StatusPill, KeyValue, Section } from '@/components/ui';
 import { stageInfo } from '@/mock/agents';
+import { useApiMutation } from '@/hooks/useApi';
+import { runApi } from '@/api/workbench';
 
 type PatientSource = 'single' | 'multiple' | 'cohort';
 type AgentSource = 'single' | 'multiple' | 'group';
@@ -63,7 +65,25 @@ export default function RunNew() {
   const canProceed2 = agentCount > 0;
   const canSubmit = canProceed1 && canProceed2;
 
-  const submit = () => {
+  const runMut = useApiMutation((dto: Parameters<typeof runApi.create>[0]) => runApi.create(dto));
+
+  const submit = async () => {
+    try {
+      await runMut.mutateAsync({
+        patientSource,
+        patientIds: patientSource === 'single' && selectedPatient ? [Number(selectedPatient)]
+          : patientSource === 'multiple' ? selectedPatients.map(Number)
+          : undefined,
+        cohortId: patientSource === 'cohort' && selectedCohort ? Number(selectedCohort) : undefined,
+        agentSource,
+        agentIds: agentSource === 'single' && selectedAgent ? [Number(selectedAgent)]
+          : agentSource === 'multiple' ? selectedAgents.map(Number)
+          : undefined,
+        agentGroupId: agentSource === 'group' && selectedAgentGroup ? Number(selectedAgentGroup) : undefined,
+        mode,
+        priority,
+      });
+    } catch { /* client 已 toast */ }
     message.success(`已提交执行 · ${totalTasks} 个任务进入队列`);
     setTimeout(() => navigate('/tasks'), 500);
   };

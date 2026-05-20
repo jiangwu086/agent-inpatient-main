@@ -3,9 +3,11 @@ import { useState, useMemo } from 'react';
 import { Space, Button, Select, Table, Avatar } from 'antd';
 import { PlusOutlined, ApartmentOutlined, EditOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
-import { agentGroups } from '@/mock';
+import { agentGroups as mockAgentGroups } from '@/mock';
 import { Surface, StatusPill, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
+import { useApiQuery } from '@/hooks/useApi';
+import { agentGroupApi } from '@/api/agent';
 import type { AgentGroupItem } from '@/types';
 
 const statusConf: Record<AgentGroupItem['status'], { tone: 'success' | 'info' | 'neutral' | 'warning'; label: string }> = {
@@ -184,10 +186,13 @@ export default function AgentGroups() {
   const [status, setStatus] = useState<string[]>([]);
   const [category, setCategory] = useState<string[]>([]);
 
+  const { data } = useApiQuery(['agent-group', 'list'], () => agentGroupApi.list());
+  const agentGroups: AgentGroupItem[] = data ?? mockAgentGroups;
+
   const stCount = (s: AgentGroupItem['status']) => agentGroups.filter((g) => g.status === s).length;
   const categories = useMemo(
     () => Array.from(new Set(agentGroups.map((g) => g.category).filter(Boolean))) as string[],
-    [],
+    [agentGroups],
   );
 
   const filtered = agentGroups.filter((g) => {

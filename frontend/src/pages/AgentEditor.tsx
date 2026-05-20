@@ -9,8 +9,10 @@ import {
   PlusOutlined, DeleteOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { agents, stageInfo } from '@/mock/agents';
+import { agents as mockAgents, stageInfo } from '@/mock/agents';
 import { Surface, StatusPill } from '@/components/ui';
+import { useApiQuery, useApiMutation } from '@/hooks/useApi';
+import { agentApi } from '@/api/agent';
 import type {
   AgentItem, AgentStage, AgentSkill, AgentTriggerRule,
 } from '@/types';
@@ -111,9 +113,19 @@ export default function AgentEditor() {
   const navigate = useNavigate();
   const { id } = useParams<{ id?: string }>();
   const isEdit = !!id && id !== 'new';
+  const numericId = isEdit ? Number(id) : NaN;
+  const { data: agentData } = useApiQuery(
+    ['agent', numericId],
+    () => agentApi.get(numericId),
+    { enabled: isEdit && !Number.isNaN(numericId) },
+  );
   const baseAgent = useMemo(
-    () => (isEdit ? agents.find((a) => String(a.id) === id) : undefined),
-    [id, isEdit],
+    () => agentData ?? (isEdit ? mockAgents.find((a) => String(a.id) === id) : undefined),
+    [agentData, id, isEdit],
+  );
+
+  const saveMut = useApiMutation((vars: { id?: number; data: Parameters<typeof agentApi.create>[0] }) =>
+    vars.id ? agentApi.update(vars.id, vars.data) : agentApi.create(vars.data),
   );
 
   const [draft, setDraft] = useState<DraftAgent>(
@@ -167,15 +179,37 @@ export default function AgentEditor() {
     }));
   };
 
+  const buildPayload = (status: AgentItem['status']) => ({
+    name: draft.name,
+    code: draft.code,
+    category: draft.category,
+    description: draft.description,
+    stages: draft.stages,
+    promptTemplate: draft.promptTemplate,
+    systemPrompt: draft.systemPrompt,
+    model: draft.model,
+    temperature: draft.temperature,
+    maxTokens: draft.maxTokens,
+    inputSchema: draft.inputSchema,
+    outputSchema: draft.outputSchema,
+    triggers: draft.triggers,
+    triggerTypes: Array.from(new Set(draft.triggers.map((t) => t.type))),
+    toolCount: draft.skillIds.length,
+    status,
+  });
+
   const handleSaveDraft = () => {
     if (!draft.name.trim()) {
       message.warning('请填写智能体名称');
       return;
     }
-    // mock：仅打印到 console
-    // eslint-disable-next-line no-console
-    console.log('[AgentEditor] save draft', draft);
-    message.success(isEdit ? '已保存为新草稿版本' : '草稿已保存');
+    saveMut.mutate(
+      { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload('draft') },
+      {
+        onSuccess: () => message.success(isEdit ? '已保存为新草稿版本' : '草稿已保存'),
+        onError: () => message.error('保存失败'),
+      },
+    );
   };
 
   const handlePublish = () => {
@@ -188,10 +222,16 @@ export default function AgentEditor() {
       content: '发布后将创建新版本，并按当前触发规则启用。',
       okText: '发布', cancelText: '取消',
       onOk: () => {
-        // eslint-disable-next-line no-console
-        console.log('[AgentEditor] publish', draft);
-        message.success(isEdit ? '已发布新版本' : '智能体已创建并发布');
-        navigate(isEdit ? `/agents/${id}` : '/agents');
+        saveMut.mutate(
+          { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload('active') },
+          {
+            onSuccess: (saved) => {
+              message.success(isEdit ? '已发布新版本' : '智能体已创建并发布');
+              navigate(saved?.id ? `/agents/${saved.id}` : (isEdit ? `/agents/${id}` : '/agents'));
+            },
+            onError: () => message.error('发布失败'),
+          },
+        );
       },
     });
   };

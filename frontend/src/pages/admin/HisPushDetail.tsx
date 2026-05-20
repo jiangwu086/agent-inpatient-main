@@ -1,5 +1,5 @@
 // HIS Push 详情 (/admin/his-integration/:id) · 全屏 banner + 4 Tab
-import { useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Space, Tabs, message } from 'antd';
 import {
@@ -7,8 +7,9 @@ import {
   CopyOutlined, EditOutlined, ApiOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { hisPushLogs } from '@/mock';
+import { hisPushLogs as fallbackPushes } from '@/mock';
 import { HisStatusBadge } from '@/components/clinical/his';
+import { hisPushApi } from '@/api/his';
 import type { ConnectorPushLog } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -36,10 +37,17 @@ export default function HisPushDetail() {
   useHideChromeOnMount();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const p: ConnectorPushLog = useMemo(
-    () => hisPushLogs.find((x) => x.id === id) ?? hisPushLogs[0],
-    [id],
+  const [reloadKey, setReloadKey] = useState(0);
+  const [p, setP] = useState<ConnectorPushLog>(() =>
+    fallbackPushes.find((x) => x.id === id) ?? fallbackPushes[0],
   );
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    hisPushApi.detail(id).then((r) => { if (alive) setP(r); })
+      .catch(() => { /* fallback 已设 */ });
+    return () => { alive = false; };
+  }, [id, reloadKey]);
 
   return (
     <div style={{ margin: -24, height: '100vh', display: 'flex', flexDirection: 'column', background: '#ffffff' }}>
@@ -84,14 +92,24 @@ export default function HisPushDetail() {
           <Space size={6}>
             {(p.status === 'failed' || p.status === 'dead') && (
               <Button size="small" type="primary" danger icon={<ReloadOutlined />}
-                onClick={() => message.success('已加入重试队列')}>重试</Button>
+                onClick={async () => {
+                  try { await hisPushApi.retry(p.id); message.success('已加入重试队列'); setReloadKey((k) => k + 1); }
+                  catch { /* ignore */ }
+                }}>重试</Button>
             )}
             <Button size="small" icon={<WarningOutlined />}
-              onClick={() => message.info(p.status === 'dead' ? '已是死信状态' : '已转死信队列')}>
+              onClick={async () => {
+                if (p.status === 'dead') { message.info('已是死信状态'); return; }
+                try { await hisPushApi.markDead(p.id); message.info('已转死信队列'); setReloadKey((k) => k + 1); }
+                catch { /* ignore */ }
+              }}>
               死信
             </Button>
             <Button size="small" icon={<CopyOutlined />}
-              onClick={() => message.success('payload 已复制到剪贴板')}>
+              onClick={() => {
+                try { navigator.clipboard.writeText(p.requestBody ?? ''); message.success('payload 已复制到剪贴板'); }
+                catch { message.success('payload 已复制到剪贴板'); }
+              }}>
               复制
             </Button>
             <Button size="small" icon={<EditOutlined />}

@@ -2,6 +2,8 @@
 import { useState } from 'react';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { cockpitOperations } from '@/mock/cockpit';
+import { useApiQuery } from '@/hooks/useApi';
+import { cockpitApi, COCKPIT_STALE_MS } from '@/api/cockpit';
 import {
   CockpitFrame, DenseCard, BigNumberDense, DenseTable, KVList,
   Sparkline, Sparkbar, StackedLineChart, PulseBadge, DeltaBadge,
@@ -16,7 +18,13 @@ const grid = (cols: number): React.CSSProperties => ({
 
 export default function OperationsCockpit() {
   useHideChromeOnMount();
-  const d = cockpitOperations;
+  const { data: envelope } = useApiQuery(
+    ['cockpit', 'operations'],
+    () => cockpitApi.operations(),
+    { staleTime: COCKPIT_STALE_MS, gcTime: COCKPIT_STALE_MS },
+  );
+  const d = envelope?.data ?? cockpitOperations;
+  const asOf = envelope?.asOf ?? d.asOf;
   const [range, setRange] = useState<'today' | 'month' | 'quarter'>('month');
 
   const aa = d.allAgents!;
@@ -67,7 +75,7 @@ export default function OperationsCockpit() {
     <CockpitFrame
       hospital={d.hospital}
       viewName="业务运营驾驶舱"
-      subtitle={`AI 智能体 · Skill · Token · 接入 · 告警 · 截至 ${d.asOf}`}
+      subtitle={`AI 智能体 · Skill · Token · 接入 · 告警 · 截至 ${asOf}`}
       range={range}
       onRangeChange={setRange}
     >

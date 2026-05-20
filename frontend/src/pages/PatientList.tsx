@@ -6,9 +6,11 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { patients } from '@/mock';
+import { patients as mockPatients } from '@/mock';
 import { RiskBadge, StatusPill, Surface, PageTitle, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
+import { useApiQuery } from '@/hooks/useApi';
+import { patientApi } from '@/api/cdr';
 import type { Patient } from '@/types';
 
 function PatientCard({ p, navigate }: { p: Patient; navigate: any }) {
@@ -85,6 +87,12 @@ export default function PatientList() {
   const [stage, setStage] = useState<string[]>([]);
   const [tag, setTag] = useState<string[]>([]);
   const [selected, setSelected] = useState<number[]>([]);
+
+  const { data: pPage } = useApiQuery(
+    ['cdr', 'patients', { page: 1, size: 200, q: search }],
+    () => patientApi.list({ page: 1, size: 200, q: search }),
+  );
+  const patients: Patient[] = pPage?.items ?? mockPatients;
 
   const filtered = patients.filter((p) => {
     if (search) {

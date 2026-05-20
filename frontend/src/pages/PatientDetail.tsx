@@ -10,9 +10,11 @@ import {
 } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useRef, useState, useMemo, useEffect } from 'react';
-import { patients, runsByPatient, agents, currentHospital } from '@/mock';
+import { patients as mockPatients, runsByPatient, agents, currentHospital } from '@/mock';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { stageInfo } from '@/mock/agents';
+import { useApiQuery } from '@/hooks/useApi';
+import { patientApi } from '@/api/cdr';
 import { RiskBadge, StatusPill } from '@/components/ui';
 import { HisBox, HisGrid, BlockLine, SectionNav, useSectionSpy, DateTimeline } from '@/components/clinical/his';
 import type { AgentStage, AgentItem, PatientAgentRun } from '@/types';
@@ -186,7 +188,30 @@ function timeAgo(s: string) {
 export default function PatientDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const patient = patients.find((p) => p.id === Number(id)) ?? patients[0];
+
+  const patientId = Number(id);
+  const { data: patientData } = useApiQuery(
+    ['cdr', 'patient', patientId],
+    () => patientApi.detail(patientId),
+    { enabled: !Number.isNaN(patientId) },
+  );
+  const patient = patientData
+    ?? mockPatients.find((p) => p.id === patientId)
+    ?? mockPatients[0];
+
+  // 14 子资源懒加载（VITE_USE_MOCK=true 时直接命中 mock；真接口时按需独立请求）
+  useApiQuery(['cdr', 'patient', patient.id, 'encounters'], () => patientApi.encounters(patient.id));
+  useApiQuery(['cdr', 'patient', patient.id, 'observations'], () => patientApi.observations(patient.id));
+  useApiQuery(['cdr', 'patient', patient.id, 'labs'], () => patientApi.labs(patient.id));
+  useApiQuery(['cdr', 'patient', patient.id, 'microbiology'], () => patientApi.microbiology(patient.id));
+  useApiQuery(['cdr', 'patient', patient.id, 'imaging'], () => patientApi.imaging(patient.id));
+  useApiQuery(['cdr', 'patient', patient.id, 'progress-notes'], () => patientApi.progressNotes(patient.id));
+  useApiQuery(['cdr', 'patient', patient.id, 'intake-output'], () => patientApi.intakeOutput(patient.id));
+  useApiQuery(['cdr', 'patient', patient.id, 'surgeries'], () => patientApi.surgeries(patient.id));
+  useApiQuery(['cdr', 'patient', patient.id, 'medications'], () => patientApi.medications(patient.id));
+  useApiQuery(['cdr', 'patient', patient.id, 'allergies'], () => patientApi.allergies(patient.id));
+  useApiQuery(['cdr', 'patient', patient.id, 'diagnoses'], () => patientApi.diagnoses(patient.id));
+
   const allRuns = useMemo(() => runsByPatient(patient.id).sort(
     (a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime(),
   ), [patient.id]);

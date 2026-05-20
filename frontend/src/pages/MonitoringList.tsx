@@ -2,9 +2,12 @@ import { Space, Button, Select, Avatar, Tooltip, Table } from 'antd';
 import { PlayCircleOutlined, ArrowRightOutlined, EyeInvisibleOutlined, ClockCircleOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { patients } from '@/mock';
+import { patients as mockPatients } from '@/mock';
 import { RiskBadge, StatusPill, Surface, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
+import { useApiQuery } from '@/hooks/useApi';
+import { monitoringTaskApi } from '@/api/workbench';
+import { patientApi } from '@/api/cdr';
 import type { Patient, RiskLevel } from '@/types';
 
 interface MonitoringTask {
@@ -73,6 +76,14 @@ export default function MonitoringList() {
   const [view, setView] = useViewMode('monitoring', 'cards');
   const [risk, setRisk] = useState<RiskLevel | 'all'>('all');
 
+  // 监护任务（L4 真接口；mock 模式下为空，下方走患者列表 fallback）
+  useApiQuery(['monitoring-tasks'], () => monitoringTaskApi.list());
+
+  const { data: patientPage } = useApiQuery(
+    ['cdr', 'patients', 'monitoring'],
+    () => patientApi.list({ size: 100 }),
+  );
+  const patients: Patient[] = patientPage?.items ?? mockPatients;
   const flagged = patients.filter((p) => p.aiAlerts > 0);
   const tasks: MonitoringTask[] = flagged.map((p, i) => ({
     id: 8000 + i, patient: p,

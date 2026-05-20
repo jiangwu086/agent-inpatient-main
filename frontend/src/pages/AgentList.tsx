@@ -2,10 +2,11 @@ import { Space, Button, Table, Select } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { agents } from '@/mock';
-import { stageInfo } from '@/mock/agents';
+import { agents as mockAgents, stageInfo } from '@/mock/agents';
 import { StatusPill, Surface, ViewToggle } from '@/components/ui';
 import { useViewMode } from '@/hooks/useViewMode';
+import { useApiQuery } from '@/hooks/useApi';
+import { agentApi } from '@/api/agent';
 import type { AgentItem, AgentStage } from '@/types';
 
 const statusTone = (s: AgentItem['status']) => {
@@ -91,6 +92,9 @@ export default function AgentList() {
   const [view, setView] = useViewMode('agents', 'cards');
   const [stages, setStages] = useState<AgentStage[]>([]);
   const [statuses, setStatuses] = useState<string[]>([]);
+
+  const { data } = useApiQuery(['agent', 'list'], () => agentApi.list());
+  const agents: AgentItem[] = data ?? mockAgents;
 
   const filtered = agents.filter((a) => {
     if (stages.length > 0 && !stages.some((s) => a.stages.includes(s))) return false;

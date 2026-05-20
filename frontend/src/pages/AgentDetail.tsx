@@ -8,8 +8,10 @@ import {
   PlusOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { agents, stageInfo } from '@/mock/agents';
+import { agents as mockAgents, stageInfo } from '@/mock/agents';
 import { Surface, StatusPill } from '@/components/ui';
+import { useApiQuery } from '@/hooks/useApi';
+import { agentApi } from '@/api/agent';
 import type { AgentItem, AgentDailyStat, AgentVersion } from '@/types';
 
 // ─── helpers ───────────────────────────────────────────
@@ -73,9 +75,15 @@ export default function AgentDetail() {
   useHideChromeOnMount();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const agent = useMemo(
-    () => agents.find((a) => String(a.id) === id) ?? agents[0],
-    [id],
+  const numericId = Number(id);
+  const { data: agentData } = useApiQuery(
+    ['agent', numericId],
+    () => agentApi.get(numericId),
+    { enabled: !Number.isNaN(numericId) },
+  );
+  const agent: AgentItem = useMemo(
+    () => agentData ?? mockAgents.find((a) => String(a.id) === id) ?? mockAgents[0],
+    [agentData, id],
   );
 
   const [paused, setPaused] = useState(agent.status === 'paused');

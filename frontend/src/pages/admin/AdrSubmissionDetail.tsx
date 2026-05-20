@@ -1,5 +1,5 @@
 // ADR 上报详情 (/admin/adr-submissions/:id) · 全屏 banner + 5 Tab
-import { useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Space, Tabs, message } from 'antd';
 import {
@@ -7,8 +7,9 @@ import {
   FilePdfOutlined, AlertOutlined, LinkOutlined, ExportOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { adrSubmissions } from '@/mock';
+import { adrSubmissions as fallbackAdr } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
+import { adrSubmissionApi } from '@/api/his';
 import type { AdrSubmissionItem } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -21,10 +22,17 @@ export default function AdrSubmissionDetail() {
   useHideChromeOnMount();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const a: AdrSubmissionItem = useMemo(
-    () => adrSubmissions.find((x) => x.id === id) ?? adrSubmissions[0],
-    [id],
+  const [reloadKey, setReloadKey] = useState(0);
+  const [a, setA] = useState<AdrSubmissionItem>(() =>
+    fallbackAdr.find((x) => x.id === id) ?? fallbackAdr[0],
   );
+  useEffect(() => {
+    if (!id) return;
+    let alive = true;
+    adrSubmissionApi.detail(id).then((r) => { if (alive) setA(r); })
+      .catch(() => { /* fallback 已设 */ });
+    return () => { alive = false; };
+  }, [id, reloadKey]);
 
   const statusTone = a.status === 'accepted' ? 'success' : a.status === 'rejected' ? 'danger' : a.status === 'submitted' ? 'info' : 'neutral';
   const statusLabel = a.status === 'accepted' ? '已受理' : a.status === 'rejected' ? '已驳回' : a.status === 'submitted' ? '已提交' : '待审核';
@@ -69,9 +77,20 @@ export default function AdrSubmissionDetail() {
           </Space>
           <Space size={6}>
             <Button size="small" icon={<ReloadOutlined />}
-              onClick={() => message.success(`已重新上报 · ${a.id}`)}>重新上报</Button>
+              onClick={async () => {
+                try { await adrSubmissionApi.resubmit(a.id); message.success(`已重新上报 · ${a.id}`); setReloadKey((k) => k + 1); }
+                catch { /* ignore */ }
+              }}>重新上报</Button>
             <Button size="small" icon={<RollbackOutlined />}
-              onClick={() => message.info(`已撤回 · ${a.id}`)}>撤回</Button>
+              onClick={async () => {
+                try { await adrSubmissionApi.withdraw(a.id); message.info(`已撤回 · ${a.id}`); setReloadKey((k) => k + 1); }
+                catch { /* ignore */ }
+              }}>撤回</Button>
+            <Button size="small"
+              onClick={async () => {
+                try { const r = await adrSubmissionApi.queryAck(a.id); setA(r); message.success('已刷新国家系统回执'); }
+                catch { /* ignore */ }
+              }}>查询回执</Button>
             <Button size="small" icon={<FilePdfOutlined />}
               onClick={() => message.success(`已导出 PDF · ${a.id}.pdf`)}>导出 PDF</Button>
             <Button size="small" type="primary" icon={<ExportOutlined />}
