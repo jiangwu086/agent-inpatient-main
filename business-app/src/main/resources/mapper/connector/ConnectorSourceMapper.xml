@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.connector.mapper.ConnectorSourceMapper">
+
+    <sql id="cols">
+        c.id,
+        c.code,
+        c.name,
+        c.source_type            AS sourceType,
+        c.status,
+        c.vendor_type            AS vendorType,
+        c.direction,
+        c.vendor_name            AS vendorName,
+        c.vendor_version         AS vendorVersion,
+        c.sync_mode              AS syncMode,
+        c.sync_interval_sec      AS syncIntervalSec,
+        c.today_events           AS todayEvents,
+        c.success_rate           AS successRate,
+        c.last_sync_at           AS lastSyncAt,
+        c.last_error             AS lastError,
+        c.endpoint,
+        c.owner_id               AS ownerId,
+        c.description,
+        c.config_json::text      AS configJson,
+        c.resource_types_json::text AS resourceTypesJson,
+        c.created_at             AS createdAt
+    </sql>
+
+    <select id="selectConnectorPage" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM connector_source c
+        <where>
+            c.deleted_at IS NULL
+            <if test="q != null and q != ''">
+                AND (c.code LIKE CONCAT('%', #{q}, '%') OR c.name LIKE CONCAT('%', #{q}, '%'))
+            </if>
+            <if test="vendorType != null and vendorType != ''">
+                AND c.vendor_type = #{vendorType}
+            </if>
+            <if test="sourceType != null and sourceType != ''">
+                AND c.source_type = #{sourceType}
+            </if>
+            <if test="status != null and status != ''">
+                AND c.status = #{status}
+            </if>
+            <if test="direction != null and direction != ''">
+                AND c.direction = #{direction}
+            </if>
+        </where>
+        ORDER BY c.id DESC
+    </select>
+
+    <select id="selectConnectorDetail" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM connector_source c
+        WHERE c.id = #{id} AND c.deleted_at IS NULL
+    </select>
+
+    <update id="updateConfigJson">
+        UPDATE connector_source
+        SET config_json = CAST(#{configJson} AS JSONB),
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateResourceTypesJson">
+        UPDATE connector_source
+        SET resource_types_json = CAST(#{resourceTypesJson} AS JSONB),
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateStatus">
+        UPDATE connector_source SET status = #{status}, updated_at = NOW() WHERE id = #{id}
+    </update>
+</mapper>

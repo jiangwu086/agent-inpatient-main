@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.cdr.mapper.ObservationMapper">
+
+    <select id="selectByPatientWindow" resultType="cn.chocwell.inpatient.cdr.entity.Observation">
+        SELECT * FROM cdr_observation
+        <where>
+            deleted_at IS NULL
+            AND patient_id = #{patientId}
+            <if test="category != null and category != ''">
+                AND category = #{category}
+            </if>
+            <if test="code != null and code != ''">
+                AND code = lower(#{code})
+            </if>
+            <if test="from != null">
+                AND observed_at &gt;= #{from}
+            </if>
+            <if test="to != null">
+                AND observed_at &lt;= #{to}
+            </if>
+        </where>
+        ORDER BY observed_at DESC
+        <if test="limit != null">
+            LIMIT #{limit}
+        </if>
+    </select>
+</mapper>

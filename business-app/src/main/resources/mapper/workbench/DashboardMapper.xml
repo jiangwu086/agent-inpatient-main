@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.workbench.mapper.DashboardMapper">
+
+    <select id="selectSummary" resultType="java.util.LinkedHashMap">
+        SELECT
+            (SELECT COUNT(*) FROM prescription_review r
+              WHERE r.deleted_at IS NULL
+                AND r.review_status = 'pending'
+                <if test="deptId != null">AND r.dept_id = #{deptId}</if>
+            ) AS pendingReviewCount,
+            (SELECT COUNT(*) FROM monitoring_task m
+              WHERE m.deleted_at IS NULL
+                AND m.status IN ('pending','in_progress')
+                <if test="deptId != null">AND m.dept_id = #{deptId}</if>
+            ) AS pendingMonitoringCount,
+            (SELECT COUNT(*) FROM prescription_review r
+              WHERE r.deleted_at IS NULL
+                AND r.review_status = 'amendment_requested'
+                <if test="deptId != null">AND r.dept_id = #{deptId}</if>
+            ) AS pendingDoubleCheckCount,
+            (SELECT COUNT(*) FROM prescription_review r
+              WHERE r.deleted_at IS NULL
+                AND r.reviewed_at::date = CURRENT_DATE
+                <if test="deptId != null">AND r.dept_id = #{deptId}</if>
+            ) AS todayCompletedCount
+    </select>
+
+    <select id="selectWeeklyChart" resultType="java.util.LinkedHashMap">
+        SELECT to_char(d::date, 'YYYY-MM-DD') AS date,
+               COUNT(r.id) FILTER (WHERE r.review_status IN ('approved','amendment_requested','rejected')) AS reviewed,
+               COUNT(r.id) FILTER (WHERE r.ai_risk_level IN ('high','medium')) AS flagged
+          FROM generate_series(#{from}::date, #{to}::date, '1 day') d
+          LEFT JOIN prescription_review r
+                 ON r.created_at::date = d::date
+                AND r.deleted_at IS NULL
+                <if test="deptId != null">AND r.dept_id = #{deptId}</if>
+         GROUP BY d ORDER BY d
+    </select>
+</mapper>

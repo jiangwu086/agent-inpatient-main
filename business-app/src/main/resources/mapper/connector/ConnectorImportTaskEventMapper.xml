@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.connector.mapper.ConnectorImportTaskEventMapper">
+
+    <select id="selectEventPage" resultType="java.util.LinkedHashMap">
+        SELECT e.id,
+               e.task_id   AS taskId,
+               e.ts,
+               e.level,
+               e.message,
+               e.raw_payload::text AS rawPayload
+        FROM connector_import_task_event e
+        <where>
+            e.task_id = #{taskId}
+            <if test="level != null and level != ''">
+                AND e.level = #{level}
+            </if>
+        </where>
+        ORDER BY e.ts DESC
+    </select>
+
+    <insert id="insertEvent" useGeneratedKeys="true" keyProperty="e.id">
+        INSERT INTO connector_import_task_event
+            (task_id, ts, level, message, raw_payload, org_id)
+        VALUES
+            (#{e.taskId},
+             COALESCE(#{e.ts}, NOW()),
+             #{e.level},
+             #{e.message},
+             CAST(#{e.rawPayload} AS JSONB),
+             COALESCE(#{e.orgId}, 1))
+    </insert>
+</mapper>

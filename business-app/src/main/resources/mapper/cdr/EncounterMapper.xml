@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.cdr.mapper.EncounterMapper">
+
+    <resultMap id="encounterMap" type="cn.chocwell.inpatient.cdr.entity.Encounter" autoMapping="true">
+        <id property="id" column="id"/>
+        <result property="encounterClass" column="class"/>
+    </resultMap>
+
+    <select id="selectCurrentByPatient" resultMap="encounterMap">
+        SELECT e.* FROM cdr_encounter e
+         WHERE e.patient_id = #{patientId}
+           AND e.deleted_at IS NULL
+         ORDER BY (e.discharged_at IS NULL) DESC, e.admitted_at DESC NULLS LAST
+         LIMIT 1
+    </select>
+
+    <select id="selectByPatient" resultMap="encounterMap">
+        SELECT * FROM cdr_encounter
+         WHERE patient_id = #{patientId} AND deleted_at IS NULL
+         ORDER BY admitted_at DESC NULLS LAST
+    </select>
+</mapper>

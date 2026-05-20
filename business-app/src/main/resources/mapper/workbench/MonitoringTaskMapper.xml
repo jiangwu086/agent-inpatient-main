@@ -1,0 +1,59 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.workbench.mapper.MonitoringTaskMapper">
+
+    <select id="selectTaskPage" resultType="java.util.LinkedHashMap">
+        SELECT m.id,
+               m.patient_id          AS patientId,
+               m.cohort_id           AS cohortId,
+               m.agent_id            AS agentId,
+               m.risk_level          AS riskLevel,
+               m.status,
+               m.task_type           AS taskType,
+               m.assigned_to         AS assignedTo,
+               m.title,
+               m.description,
+               m.dept_id             AS deptId,
+               m.sla_due_at          AS slaDueAt,
+               m.handled_at          AS handledAt,
+               m.handled_by          AS handledBy,
+               m.handler_note        AS handlerNote,
+               m.created_at          AS createdAt,
+               m.origins_json        AS originsJson,
+               p.name                AS patientName,
+               p.mrn                 AS patientMrn,
+               d.name                AS deptName,
+               e.bed_no              AS bedNo
+        FROM monitoring_task m
+        LEFT JOIN cdr_patient p ON p.id = m.patient_id
+        LEFT JOIN iam_dept d ON d.id = m.dept_id
+        LEFT JOIN LATERAL (
+            SELECT bed_no FROM cdr_encounter ec
+             WHERE ec.patient_id = m.patient_id AND ec.deleted_at IS NULL
+             ORDER BY (ec.discharged_at IS NULL) DESC, ec.admitted_at DESC NULLS LAST
+             LIMIT 1
+        ) e ON TRUE
+        <where>
+            m.deleted_at IS NULL
+            <if test="status != null and status != ''">
+                AND m.status = #{status}
+            </if>
+            <if test="risk != null and risk != ''">
+                AND m.risk_level = #{risk}
+            </if>
+            <if test="type != null and type != ''">
+                AND m.task_type = #{type}
+            </if>
+            <if test="assignedTo != null">
+                AND m.assigned_to = #{assignedTo}
+            </if>
+            <if test="deptId != null">
+                AND m.dept_id = #{deptId}
+            </if>
+        </where>
+        ORDER BY
+            CASE m.risk_level WHEN 'high' THEN 1 WHEN 'medium' THEN 2 ELSE 3 END,
+            m.sla_due_at NULLS LAST,
+            m.created_at DESC
+    </select>
+</mapper>

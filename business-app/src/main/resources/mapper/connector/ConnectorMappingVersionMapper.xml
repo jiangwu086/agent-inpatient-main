@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.connector.mapper.ConnectorMappingVersionMapper">
+
+    <sql id="cols">
+        id,
+        mapping_id        AS mappingId,
+        version,
+        changelog,
+        status,
+        fields_snapshot::text AS fieldsSnapshot,
+        field_diff_json::text AS fieldDiffJson,
+        created_at        AS createdAt,
+        created_by        AS createdBy,
+        published_at      AS publishedAt
+    </sql>
+
+    <select id="selectVersionsByMapping" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM connector_mapping_version
+        WHERE mapping_id = #{mappingId}
+        ORDER BY created_at DESC
+    </select>
+
+    <select id="selectByMappingAndVersion" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM connector_mapping_version
+        WHERE mapping_id = #{mappingId} AND version = #{version}
+    </select>
+
+    <insert id="insertVersion" useGeneratedKeys="true" keyProperty="v.id">
+        INSERT INTO connector_mapping_version
+            (mapping_id, version, changelog, status, fields_snapshot, field_diff_json, created_at, created_by, published_at, org_id)
+        VALUES
+            (#{v.mappingId},
+             #{v.version},
+             #{v.changelog},
+             COALESCE(#{v.status}, 'archived'),
+             CAST(#{v.fieldsSnapshot} AS JSONB),
+             CAST(#{v.fieldDiffJson} AS JSONB),
+             COALESCE(#{v.createdAt}, NOW()),
+             #{v.createdBy},
+             #{v.publishedAt},
+             COALESCE(#{v.orgId}, 1))
+    </insert>
+
+    <update id="updateStatus">
+        UPDATE connector_mapping_version SET status = #{status} WHERE id = #{id}
+    </update>
+</mapper>

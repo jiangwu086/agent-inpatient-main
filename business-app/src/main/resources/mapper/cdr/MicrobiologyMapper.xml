@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.cdr.mapper.MicrobiologyMapper">
+
+    <select id="selectByPatientWindow" resultType="cn.chocwell.inpatient.cdr.entity.Microbiology">
+        SELECT * FROM cdr_microbiology
+        <where>
+            deleted_at IS NULL
+            AND patient_id = #{patientId}
+            <if test="from != null">
+                AND collected_at &gt;= #{from}
+            </if>
+            <if test="to != null">
+                AND collected_at &lt;= #{to}
+            </if>
+        </where>
+        ORDER BY collected_at DESC NULLS LAST
+    </select>
+</mapper>

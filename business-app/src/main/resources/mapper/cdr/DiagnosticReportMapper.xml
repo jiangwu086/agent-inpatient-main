@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.cdr.mapper.DiagnosticReportMapper">
+
+    <select id="selectByPatientWindow" resultType="cn.chocwell.inpatient.cdr.entity.DiagnosticReport">
+        SELECT * FROM cdr_diagnostic_report
+        <where>
+            deleted_at IS NULL
+            AND patient_id = #{patientId}
+            <if test="category != null and category != ''">
+                AND category = #{category}
+            </if>
+            <if test="from != null">
+                AND issued_at &gt;= #{from}
+            </if>
+            <if test="to != null">
+                AND issued_at &lt;= #{to}
+            </if>
+        </where>
+        ORDER BY issued_at DESC NULLS LAST
+    </select>
+</mapper>

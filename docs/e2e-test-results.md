@@ -3,7 +3,7 @@
 > 每个批次实施完后跑一遍端到端测试，结果落本档。
 
 
-## B1 · IAM + 通用基础设施 · 2026-05-20T09:08:53Z
+## B1 · IAM + 通用基础设施 · 2026-05-20T09:15:33Z
 
 **PASS** · 19/19 通过
 
@@ -28,4 +28,40 @@
 | 审计日志 list | ✓ PASS | `<non-empty>` |
 | 登出 code=0 | ✓ PASS | `0` |
 | 旧 token 失效 | ✓ PASS | `10002` |
+
+
+## B2 · CDR + 工作台 · 2026-05-20T09:15:34Z
+
+**PASS** · 28/28 通过
+
+| 用例 | 结果 | 实际 |
+|---|---|---|
+| patients 分页 code=0 | ✓ PASS | `0` |
+| patients 分页 total | ✓ PASS | `<non-empty>` |
+| patients page | ✓ PASS | `1` |
+| patient detail code (0 或 404) | ✓ PASS | `contains 10004` |
+| patient/1/encounters 返业务码 | ✓ PASS | `contains 0` |
+| patient/1/vitals 返业务码 | ✓ PASS | `contains 0` |
+| patient/1/labs 返业务码 | ✓ PASS | `contains 0` |
+| patient/1/imaging 返业务码 | ✓ PASS | `contains 0` |
+| patient/1/microbiology 返业务码 | ✓ PASS | `contains 0` |
+| patient/1/progress-notes 返业务码 | ✓ PASS | `contains 0` |
+| patient/1/intake-output 返业务码 | ✓ PASS | `contains 0` |
+| patient/1/surgeries 返业务码 | ✓ PASS | `contains 0` |
+| patient/1/medications 返业务码 | ✓ PASS | `contains 0` |
+| patient/1/allergies 返业务码 | ✓ PASS | `contains 0` |
+| patient/1/diagnoses 返业务码 | ✓ PASS | `contains 0` |
+| encounters _current code | ✓ PASS | `contains 10004` |
+| prescription-reviews list code=0 | ✓ PASS | `0` |
+| _batch-approve 业务码 | ✓ PASS | `contains 0` |
+| monitoring-tasks list code=0 | ✓ PASS | `0` |
+| adr-reports list code=0 | ✓ PASS | `0` |
+| discharge-education list code=0 | ✓ PASS | `0` |
+| todo-tasks list code=0 | ✓ PASS | `0` |
+| execution-batches code | ✓ PASS | `contains 0` |
+| dashboard summary code=0 | ✓ PASS | `0` |
+| 未登录访问 cdr/patients 401 | ✓ PASS | `401` |
+| cdr_patient 镜像 4 列 | ✓ PASS | `source_id,source_system,sync_version,synced_at` |
+| CDR 5 张新子表 | ✓ PASS | `5` |
+| 工作台 3 张新表 | ✓ PASS | `3` |
 

@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.workbench.mapper.PrescriptionReviewMapper">
+
+    <select id="selectReviewPage" resultType="java.util.LinkedHashMap">
+        SELECT r.id,
+               r.patient_id          AS patientId,
+               r.encounter_id        AS encounterId,
+               r.dept_id             AS deptId,
+               r.medication_request_id AS medicationRequestId,
+               r.ai_risk_level       AS aiRiskLevel,
+               r.ai_findings_json    AS aiFindingsJson,
+               r.ai_suggestion       AS aiSuggestion,
+               r.ai_generated_at     AS aiGeneratedAt,
+               r.review_status       AS reviewStatus,
+               r.reviewer_id         AS reviewerId,
+               r.reviewed_at         AS reviewedAt,
+               r.reviewer_note       AS reviewerNote,
+               r.decision,
+               r.sla_due_at          AS slaDueAt,
+               r.created_at          AS createdAt,
+               r.ai_agent_id         AS aiAgentId,
+               r.ai_agent_version    AS aiAgentVersion,
+               r.decided_at          AS decidedAt,
+               p.name                AS patientName,
+               p.mrn                 AS patientMrn,
+               e.bed_no              AS bedNo,
+               d.name                AS deptName,
+               mr.drug_name          AS drugName,
+               mr.dosage             AS dosage,
+               mr.dosage_unit        AS dosageUnit,
+               mr.frequency,
+               mr.route,
+               mr.prescriber_name    AS prescriberName,
+               u.display_name        AS reviewerName
+        FROM prescription_review r
+        LEFT JOIN cdr_patient p ON p.id = r.patient_id
+        LEFT JOIN cdr_encounter e ON e.id = r.encounter_id
+        LEFT JOIN iam_dept d ON d.id = r.dept_id
+        LEFT JOIN cdr_medication_request mr ON mr.id = r.medication_request_id
+        LEFT JOIN iam_user u ON u.id = r.reviewer_id
+        <where>
+            r.deleted_at IS NULL
+            <if test="status != null and status != ''">
+                AND r.review_status = #{status}
+            </if>
+            <if test="risk != null and risk != ''">
+                AND r.ai_risk_level = #{risk}
+            </if>
+            <if test="deptId != null">
+                AND r.dept_id = #{deptId}
+            </if>
+            <if test="reviewerId != null">
+                AND r.reviewer_id = #{reviewerId}
+            </if>
+            <if test="from != null">
+                AND r.created_at &gt;= #{from}
+            </if>
+            <if test="to != null">
+                AND r.created_at &lt;= #{to}
+            </if>
+            <if test="q != null and q != ''">
+                AND (p.name LIKE CONCAT('%', #{q}, '%')
+                  OR p.mrn LIKE CONCAT('%', #{q}, '%')
+                  OR mr.drug_name LIKE CONCAT('%', #{q}, '%')
+                  OR e.bed_no LIKE CONCAT('%', #{q}, '%'))
+            </if>
+        </where>
+        ORDER BY
+            CASE r.ai_risk_level WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
+            r.sla_due_at NULLS LAST,
+            r.created_at DESC
+    </select>
+
+    <select id="selectReviewDetail" resultType="java.util.LinkedHashMap">
+        SELECT r.*,
+               p.name                AS patientName,
+               p.mrn                 AS patientMrn,
+               e.bed_no              AS bedNo,
+               d.name                AS deptName,
+               mr.drug_name          AS drugName,
+               mr.dosage             AS dosage,
+               mr.dosage_unit        AS dosageUnit,
+               mr.frequency,
+               mr.route,
+               mr.prescriber_name    AS prescriberName,
+               u.display_name        AS reviewerName
+        FROM prescription_review r
+        LEFT JOIN cdr_patient p ON p.id = r.patient_id
+        LEFT JOIN cdr_encounter e ON e.id = r.encounter_id
+        LEFT JOIN iam_dept d ON d.id = r.dept_id
+        LEFT JOIN cdr_medication_request mr ON mr.id = r.medication_request_id
+        LEFT JOIN iam_user u ON u.id = r.reviewer_id
+        WHERE r.id = #{id} AND r.deleted_at IS NULL
+    </select>
+</mapper>

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.connector.mapper.ConnectorMappingFieldMapper">
+
+    <select id="selectByMapping" resultType="cn.chocwell.inpatient.connector.entity.ConnectorMappingField">
+        SELECT
+            id,
+            mapping_id     AS mappingId,
+            source_field   AS sourceField,
+            source_type    AS sourceType,
+            target_field   AS targetField,
+            target_type    AS targetType,
+            rule_type      AS ruleType,
+            transformation,
+            default_value  AS defaultValue,
+            required,
+            coverage,
+            sample,
+            note,
+            sort_order     AS sortOrder,
+            created_at     AS createdAt,
+            org_id         AS orgId
+        FROM connector_mapping_field
+        WHERE mapping_id = #{mappingId}
+        ORDER BY sort_order ASC, id ASC
+    </select>
+
+    <delete id="deleteByMapping">
+        DELETE FROM connector_mapping_field WHERE mapping_id = #{mappingId}
+    </delete>
+</mapper>

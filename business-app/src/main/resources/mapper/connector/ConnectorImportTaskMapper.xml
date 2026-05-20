@@ -1,0 +1,90 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.connector.mapper.ConnectorImportTaskMapper">
+
+    <sql id="cols">
+        t.id,
+        t.task_name              AS taskName,
+        t.source,
+        t.connector_id           AS connectorId,
+        t.resource_types_json::text AS resourceTypesJson,
+        t.range_from             AS rangeFrom,
+        t.range_to               AS rangeTo,
+        t.status,
+        t.total_count            AS totalCount,
+        t.done_count             AS doneCount,
+        t.failed_count           AS failedCount,
+        t.rate_rows_per_sec      AS rateRowsPerSec,
+        t.eta_at                 AS etaAt,
+        t.progress,
+        t.description,
+        t.started_at             AS startedAt,
+        t.finished_at            AS finishedAt,
+        t.creator_id             AS creatorId,
+        t.extension_json::text   AS extensionJson,
+        t.created_at             AS createdAt,
+        t.updated_at             AS updatedAt
+    </sql>
+
+    <select id="selectTaskPage" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM connector_import_task t
+        <where>
+            <if test="q != null and q != ''">
+                AND t.task_name LIKE CONCAT('%', #{q}, '%')
+            </if>
+            <if test="status != null and status != ''">
+                AND t.status = #{status}
+            </if>
+            <if test="connectorId != null">
+                AND t.connector_id = #{connectorId}
+            </if>
+        </where>
+        ORDER BY t.id DESC
+    </select>
+
+    <select id="selectTaskDetail" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM connector_import_task t
+        WHERE t.id = #{id}
+    </select>
+
+    <update id="updateStatus">
+        UPDATE connector_import_task
+        SET status = #{status},
+            updated_at = NOW(),
+            started_at = CASE WHEN #{status} = 'running' AND started_at IS NULL THEN NOW() ELSE started_at END,
+            finished_at = CASE WHEN #{status} IN ('completed','failed','cancelled') THEN NOW() ELSE finished_at END
+        WHERE id = #{id}
+    </update>
+
+    <update id="updateProgress">
+        UPDATE connector_import_task
+        SET done_count = #{done},
+            failed_count = #{failed},
+            progress = #{progress},
+            updated_at = NOW()
+        WHERE id = #{id}
+    </update>
+
+    <insert id="insertWithJsonb" useGeneratedKeys="true" keyProperty="t.id">
+        INSERT INTO connector_import_task
+            (task_name, source, connector_id, resource_types_json, range_from, range_to,
+             status, total_count, done_count, failed_count, description, creator_id, extension_json, org_id)
+        VALUES
+            (#{t.taskName},
+             #{t.source},
+             #{t.connectorId},
+             CAST(#{t.resourceTypesJson} AS JSONB),
+             #{t.rangeFrom},
+             #{t.rangeTo},
+             COALESCE(#{t.status}, 'pending'),
+             COALESCE(#{t.totalCount}, 0),
+             COALESCE(#{t.doneCount}, 0),
+             COALESCE(#{t.failedCount}, 0),
+             #{t.description},
+             #{t.creatorId},
+             CAST(#{t.extensionJson} AS JSONB),
+             COALESCE(#{t.orgId}, 1))
+    </insert>
+</mapper>

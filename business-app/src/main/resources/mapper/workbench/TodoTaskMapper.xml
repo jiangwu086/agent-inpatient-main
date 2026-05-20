@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.workbench.mapper.TodoTaskMapper">
+
+    <!--
+      首版聚合实现：UNION 多源（prescription_review / monitoring_task / wb_todo_task 自建项）。
+      考虑性能后续可改物化视图。
+    -->
+    <select id="selectTodoPage" resultType="java.util.LinkedHashMap">
+        WITH unioned AS (
+            -- 自建待办
+            SELECT t.id,
+                   t.task_type             AS type,
+                   t.title,
+                   t.description,
+                   t.patient_id            AS patientId,
+                   t.encounter_id          AS encounterId,
+                   t.dept_id               AS deptId,
+                   t.risk_level            AS riskLevel,
+                   t.sla_due_at            AS slaDueAt,
+                   t.status,
+                   t.assigned_to_id        AS assignedTo,
+                   t.link_path             AS link,
+                   t.origins_json          AS originsJson,
+                   t.created_at            AS createdAt,
+                   'todo'                  AS source
+              FROM wb_todo_task t
+             WHERE t.deleted_at IS NULL
+            UNION ALL
+            -- 待审方
+            SELECT r.id,
+                   'prescription_review'   AS type,
+                   COALESCE(mr.drug_name,'审方任务') AS title,
+                   r.ai_suggestion          AS description,
+                   r.patient_id             AS patientId,
+                   r.encounter_id           AS encounterId,
+                   r.dept_id                AS deptId,
+                   r.ai_risk_level          AS riskLevel,
+                   r.sla_due_at             AS slaDueAt,
+                   r.review_status          AS status,
+                   r.reviewer_id            AS assignedTo,
+                   CONCAT('/workbench/prescription-reviews/', r.id) AS link,
+                   '[]'::jsonb              AS originsJson,
+                   r.created_at             AS createdAt,
+                   'prescription_review'    AS source
+              FROM prescription_review r
+              LEFT JOIN cdr_medication_request mr ON mr.id = r.medication_request_id
+             WHERE r.review_status IN ('pending') AND r.deleted_at IS NULL
+            UNION ALL
+            -- 用药监护
+            SELECT m.id,
+                   COALESCE(m.task_type,'monitoring') AS type,
+                   COALESCE(m.title,'监护任务')         AS title,
+                   m.description,
+                   m.patient_id             AS patientId,
+                   NULL                     AS encounterId,
+                   m.dept_id                AS deptId,
+                   m.risk_level             AS riskLevel,
+                   m.sla_due_at             AS slaDueAt,
+                   m.status,
+                   m.assigned_to            AS assignedTo,
+                   CONCAT('/workbench/monitoring-tasks/', m.id) AS link,
+                   m.origins_json           AS originsJson,
+                   m.created_at             AS createdAt,
+                   'monitoring_task'        AS source
+              FROM monitoring_task m
+             WHERE m.status IN ('pending','in_progress') AND m.deleted_at IS NULL
+        )
+        SELECT *
+          FROM unioned u
+        <where>
+            <if test="type != null and type != ''">
+                AND u.type = #{type}
+            </if>
+            <if test="deptId != null">
+                AND u.deptId = #{deptId}
+            </if>
+            <if test="risk != null and risk != ''">
+                AND u.riskLevel = #{risk}
+            </if>
+            <if test="status != null and status != ''">
+                AND u.status = #{status}
+            </if>
+            <if test="assignedTo != null">
+                AND u.assignedTo = #{assignedTo}
+            </if>
+            <if test="slaWithinHours != null">
+                AND u.slaDueAt IS NOT NULL
+                AND u.slaDueAt &lt;= NOW() + (#{slaWithinHours} * INTERVAL '1 hour')
+            </if>
+        </where>
+        ORDER BY
+            CASE u.riskLevel WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
+            u.slaDueAt NULLS LAST,
+            u.createdAt DESC
+    </select>
+</mapper>

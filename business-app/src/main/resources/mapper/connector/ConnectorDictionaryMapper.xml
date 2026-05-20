@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.connector.mapper.ConnectorDictionaryMapper">
+
+    <select id="selectDictionarySummary" resultType="java.util.LinkedHashMap">
+        SELECT d.id,
+               d.code,
+               d.name,
+               d.description,
+               COUNT(e.id)                                                        AS entryCount,
+               SUM(CASE WHEN e.match_status = 'unmatched'        THEN 1 ELSE 0 END) AS unmatchedCount,
+               SUM(CASE WHEN e.match_status = 'auto'             THEN 1 ELSE 0 END) AS autoCount,
+               SUM(CASE WHEN e.match_status = 'human_confirmed'  THEN 1 ELSE 0 END) AS confirmedCount,
+               SUM(CASE WHEN e.match_status = 'rejected'         THEN 1 ELSE 0 END) AS rejectedCount
+        FROM connector_dictionary d
+        LEFT JOIN connector_dictionary_entry e ON e.dict_id = d.id
+        WHERE d.deleted_at IS NULL
+        GROUP BY d.id, d.code, d.name, d.description
+        ORDER BY d.id ASC
+    </select>
+
+    <select id="selectByCode" resultType="cn.chocwell.inpatient.connector.entity.ConnectorDictionary">
+        SELECT id, code, name, description,
+               created_at AS createdAt,
+               created_by AS createdBy,
+               updated_at AS updatedAt,
+               updated_by AS updatedBy,
+               deleted_at AS deletedAt
+        FROM connector_dictionary
+        WHERE code = #{code} AND deleted_at IS NULL
+        LIMIT 1
+    </select>
+</mapper>

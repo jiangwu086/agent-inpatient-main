@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.cdr.mapper.MedicationRequestMapper">
+
+    <select id="selectByPatient" resultType="java.util.LinkedHashMap">
+        SELECT
+            id,
+            patient_id        AS patientId,
+            encounter_id      AS encounterId,
+            drug_code         AS drugCode,
+            drug_name         AS drugName,
+            atc_code          AS atcCode,
+            dosage,
+            dosage_unit       AS dosageUnit,
+            frequency,
+            route,
+            duration_days     AS durationDays,
+            start_at          AS startAt,
+            end_at            AS endAt,
+            status,
+            prescriber_id     AS prescriberId,
+            prescriber_name   AS prescriberName,
+            review_status     AS reviewStatus,
+            note,
+            extension_json    AS extensionJson
+        FROM cdr_medication_request
+        <where>
+            deleted_at IS NULL
+            AND patient_id = #{patientId}
+            <if test="from != null">
+                AND start_at &gt;= #{from}
+            </if>
+            <if test="to != null">
+                AND start_at &lt;= #{to}
+            </if>
+            <if test="isActive != null and isActive == true">
+                AND status = 'active'
+            </if>
+            <if test="isAntibiotic != null and isAntibiotic == true">
+                AND (atc_code LIKE 'J01%' OR atc_code LIKE 'J02%' OR atc_code LIKE 'J04%')
+            </if>
+            <if test="isHighRisk != null and isHighRisk == true">
+                AND extension_json @&gt; '{"isHighRisk": true}'::jsonb
+            </if>
+        </where>
+        ORDER BY start_at DESC NULLS LAST
+    </select>
+</mapper>

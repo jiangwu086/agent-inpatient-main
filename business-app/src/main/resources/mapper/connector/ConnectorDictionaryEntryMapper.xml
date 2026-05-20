@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.connector.mapper.ConnectorDictionaryEntryMapper">
+
+    <sql id="cols">
+        e.id,
+        e.dict_id         AS dictId,
+        d.code            AS dictCode,
+        e.source_code     AS sourceCode,
+        e.source_label    AS sourceLabel,
+        e.standard_code   AS standardCode,
+        e.standard_label  AS standardLabel,
+        e.confidence,
+        e.match_status    AS matchStatus,
+        e.last_used_at    AS lastUsedAt,
+        e.created_at      AS createdAt,
+        e.updated_at      AS updatedAt
+    </sql>
+
+    <select id="selectEntryPage" resultType="java.util.LinkedHashMap">
+        SELECT <include refid="cols"/>
+        FROM connector_dictionary_entry e
+        JOIN connector_dictionary d ON d.id = e.dict_id
+        <where>
+            <if test="dictId != null">
+                AND e.dict_id = #{dictId}
+            </if>
+            <if test="q != null and q != ''">
+                AND (e.source_code LIKE CONCAT('%', #{q}, '%')
+                  OR e.source_label LIKE CONCAT('%', #{q}, '%')
+                  OR e.standard_code LIKE CONCAT('%', #{q}, '%')
+                  OR e.standard_label LIKE CONCAT('%', #{q}, '%'))
+            </if>
+            <if test="matchStatus != null and matchStatus != ''">
+                AND e.match_status = #{matchStatus}
+            </if>
+        </where>
+        ORDER BY e.id DESC
+    </select>
+
+    <select id="selectUnmatchedByDict" resultType="cn.chocwell.inpatient.connector.entity.ConnectorDictionaryEntry">
+        SELECT id,
+               dict_id        AS dictId,
+               source_code    AS sourceCode,
+               source_label   AS sourceLabel,
+               standard_code  AS standardCode,
+               standard_label AS standardLabel,
+               confidence,
+               match_status   AS matchStatus,
+               last_used_at   AS lastUsedAt,
+               created_at     AS createdAt,
+               updated_at     AS updatedAt
+        FROM connector_dictionary_entry
+        WHERE dict_id = #{dictId} AND match_status = 'unmatched'
+        ORDER BY id ASC
+        LIMIT #{limit}
+    </select>
+</mapper>
