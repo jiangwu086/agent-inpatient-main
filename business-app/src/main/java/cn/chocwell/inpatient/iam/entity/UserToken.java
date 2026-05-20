@@ -5,12 +5,11 @@ import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableName;
 import lombok.Data;
-import org.apache.ibatis.type.JdbcType;
 
 import java.time.OffsetDateTime;
 
 @Data
-@TableName(value = "iam_user_token", autoResultMap = true)
+@TableName(value = "iam_user_token")
 public class UserToken {
     @TableId(type = IdType.INPUT)
     private Long id;
@@ -19,7 +18,9 @@ public class UserToken {
     private String tokenPrefix;
     private String tokenHash;
 
-    @TableField(jdbcType = JdbcType.ARRAY)
+    // PG text[] 数组：MyBatis 默认 typeHandler 不支持。
+    // 从 ORM 排除，走自定义 mapper XML SELECT 单独填充 scope。
+    @TableField(exist = false)
     private String[] scope;
 
     private OffsetDateTime createdAt;

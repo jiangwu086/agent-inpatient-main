@@ -61,15 +61,7 @@ chocwell:
     enabled: true
     default-qps: 30
   auth:
-    whitelist:
-      - /api/healthz
-      - /api/hello
-      - /api/v1/iam/auth/login
-      - /api/v1/iam/auth/sso
-      - /v3/api-docs/**
-      - /swagger-ui/**
-      - /swagger-ui.html
-      - /actuator/**
+    whitelist: /api/healthz,/api/hello,/api/v1/iam/auth/login,/api/v1/iam/auth/sso,/v3/api-docs/**,/swagger-ui/**,/swagger-ui.html,/actuator/**
 
 logging:
   level:
