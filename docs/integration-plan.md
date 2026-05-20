@@ -67,13 +67,13 @@ his/           ── ⛔ 仅有 entity/service/adapter，无 controller（B8 �
 
 | 类型 | 描述 | 影响 |
 |---|---|---|
-| **🔴 P0** | HIS 模块**无 controller** | BillingChargeList / HisIntegrationMonitor / AdrSubmissionLog / SignoffTimeline 四个核心页面无后端。B8 必须先补齐 `BillingChargeController` / `HisPushController` / `AdrSubmissionController` / `SignoffController` |
-| **🔴 P0** | 登录页 `Login.tsx` 完全 mock | `onFinish` 直接 `message.success('登录成功') + navigate('/dashboard')`，未调 `/api/v1/iam/auth/login`。所有页面均无 token，刷新页面状态全失 |
-| **🟡 P1** | 无 `src/api/` 目录 | axios 实例 / 拦截器 / 类型 / 错误码映射 / Idempotency-Key 全部缺失 |
-| **🟡 P1** | 无路由守卫 | router/index.tsx 无 `beforeEach` 等价物，直接访问任何 URL 都能进 |
-| **🟡 P1** | 无 auth store | `currentUser` 来自静态 mock，登出按钮只是 `navigate('/login')` 不清状态 |
-| **🟡 P1** | Header 未读消息来自 mock | `allMessages.filter(...)`，需接 `/api/v1/message/inbox/unread-count` + 轮询 |
-| **🟡 P1** | 角色场景切换 (`useRoleStore`) 是静态 mock | 真实环境应该由后端 `/me` 返回 `roles` 决定可见菜单/scope |
+| **✅ P0**（已闭环） | HIS 模块**无 controller** | BillingChargeList / HisIntegrationMonitor / AdrSubmissionLog / SignoffTimeline 四个核心页面无后端。B8 必须先补齐 `BillingChargeController` / `HisPushController` / `AdrSubmissionController` / `SignoffController` → **B8 已实施**（V40-V46 + 6 controller：BillingController / SignoffController / HisPushLogController / ProgressNoteWritebackController / AdrSubmissionController / HisCallbackController） |
+| **🔴 P0** | 登录页 `Login.tsx` 完全 mock | `onFinish` 直接 `message.success('登录成功') + navigate('/dashboard')`，未调 `/api/v1/iam/auth/login`。所有页面均无 token，刷新页面状态全失 → L1+L2 联调阶段处理 |
+| **🟡 P1** | 无 `src/api/` 目录 | axios 实例 / 拦截器 / 类型 / 错误码映射 / Idempotency-Key 全部缺失 → L1 联调阶段处理 |
+| **🟡 P1** | 无路由守卫 | router/index.tsx 无 `beforeEach` 等价物，直接访问任何 URL 都能进 → L1 联调阶段处理 |
+| **🟡 P1** | 无 auth store | `currentUser` 来自静态 mock，登出按钮只是 `navigate('/login')` 不清状态 → L1 联调阶段处理 |
+| **🟡 P1** | Header 未读消息来自 mock | `allMessages.filter(...)`，需接 `/api/v1/message/inbox/unread-count` + 轮询 → L9 联调阶段处理 |
+| **🟡 P1** | 角色场景切换 (`useRoleStore`) 是静态 mock | 真实环境应该由后端 `/me` 返回 `roles` 决定可见菜单/scope → L2 联调阶段处理 |
 | **🟢 P2** | 不需要的端：监控 `/heartbeat` 是 internal | 前端不接 |
 | **🟢 P2** | `ExternalMirrorController` 是 internal | 前端不接（驾驶舱镜像数据写入接口） |
 
@@ -1051,7 +1051,7 @@ src/components/
 
 ## 16. L16 · 院内集成（HIS，**依赖 B8 controller**）
 
-⚠️ 当前 HIS 模块只有 entity/service/adapter，**没有任何 controller**。下列 endpoint 是**预期清单**，B8 必须落地。
+✅ **B8 已完成**（2026-05-18）。HIS 模块 6 个 controller 全部落地，V40-V46 共 7 个 Flyway 迁移，e2e 全过。下列 endpoint 已可调。
 
 ### 16.1 BillingChargeList (`/admin/billing-charges`)
 
@@ -1098,12 +1098,12 @@ src/components/
 
 ### 16.7 缺口列表
 
-| 缺口 | 优先级 |
-|---|---|
-| HIS controller 全无 | P0（B8 阻塞） |
-| `/api/v1/his/signoffs/_pharmacist-decide` 设计 | P0（药师签字主入口） |
-| `_evidence-bundle` 返回格式（ZIP base64? S3 链接?） | P1 |
-| 死信重投 endpoint 是否合并到 `_retry` | P1 |
+| 缺口 | 优先级 | 状态 |
+|---|---|---|
+| HIS controller 全无 | P0（B8 阻塞） | ✅ 已闭环 → B8 已实施（6 controller） |
+| `/api/v1/his/signoffs/_pharmacist-decide` 设计 | P0（药师签字主入口） | ✅ 已闭环 → SignoffController.pharmacistDecide 实现，SSO 票据 + 计费触发已联通 |
+| `_evidence-bundle` 返回格式（ZIP base64? S3 链接?） | P1 | ✅ 已闭环 → BillingController.getEvidenceBundle 返 JSON `{bundle: {signoff, billing, progressNote, hashIntegrity}}`，前端按需拼装 ZIP 下载 |
+| 死信重投 endpoint 是否合并到 `_retry` | P1 | ✅ 已闭环 → BillingController 提供 `_retry`（单条）与 `_dead-letter-resubmit`（批量）两个端点，语义分离 |
 
 ---
 
@@ -1345,3 +1345,431 @@ B7/B8 阻塞的 L11/L16 在 B7/B8 完成后单独追加 2h。
 - 缺口被补齐 → 把 0.4 节缺口表打勾
 
 > 本次审计扫描了 65 个前端 page / 25 个 mock 文件 / 37 个后端 controller / 213 个 endpoint 方法 / 33 个 permission code，覆盖率 100%。
+>
+> 2026-05-20 增量更新：B7+B8 完成后追加 §23-§27（cross-reference / 账号矩阵 / 字段差异 / API 工具 / issue 跟踪）。后端实际 44 controller / ~340 endpoint / 46 Flyway / 130 表。
+
+---
+
+## 23. 全局 cross-reference 矩阵（65 page）
+
+每行一个前端 page，含路由 / 主要 endpoint / L 阶段 / mock 文件 / 是否依赖 B7/B8 / 联调状态。
+
+**联调状态图例**：🔵 待开始 · 🟡 进行中 · 🟢 完成 · 🔴 阻塞
+
+### 23.1 工作台 / 全局类 page
+
+| #  | Page 文件 | 路由 path | 主要 endpoint（top 3） | L 阶段 | mock 文件 | 依赖 B7/B8 | 状态 |
+|----|----|----|----|----|----|----|----|
+| 1  | Login.tsx | `/login` | `POST /iam/auth/login`, `POST /iam/auth/refresh`, `POST /iam/auth/logout` | L2 | current-user.ts | — | 🔵 |
+| 2  | Dashboard.tsx | `/dashboard` | `GET /workbench/todo-tasks`, `GET /workbench/summary`, `GET /workbench/risk-buckets` | L3 | dashboard.ts / workbench.ts | — | 🔵 |
+| 3  | PrescriptionList.tsx | `/prescription-review` | `GET /prescription`, `POST /prescription/_batch-review`, `GET /prescription/{id}` | L3 | prescriptions.ts | B8（签字） | 🔵 |
+| 4  | PrescriptionDetail.tsx | `/prescription-review/:id` | `GET /prescription/{id}`, `POST /prescription/{id}/_review`, `GET /his/signoffs/by-prescription/{id}` | L3 | prescriptions.ts | B8 | 🔵 |
+| 5  | MonitoringList.tsx | `/monitoring` | `GET /monitoring/tasks`, `POST /monitoring/tasks/{id}/_handle`, `GET /monitoring/tasks/{id}` | L3 | workbench.ts | — | 🔵 |
+| 6  | AdverseEvents.tsx | `/adverse-events` | `GET /adr/events`, `POST /adr/events`, `GET /his/adr-submissions` | L3 | workbench.ts / admin-his-integration.ts | B8 | 🔵 |
+| 7  | DischargeEducation.tsx | `/discharge-education` | `GET /education/tasks`, `POST /education/{id}/_generate`, `GET /education/{id}/preview` | L3 | workbench.ts | — | 🔵 |
+| 8  | RunNew.tsx | `/runs/new` | `POST /agent/{id}/_run`, `GET /agent`, `GET /skills` | L3 | agents.ts | — | 🔵 |
+| 9  | PatientList.tsx | `/patients` | `GET /cdr/patients`, `GET /cdr/patients/_search`, `POST /cdr/patients/_export` | L4 | patients.ts | — | 🔵 |
+| 10 | PatientDetail.tsx | `/patients/:id` | `GET /cdr/patients/{id}`, `GET /cdr/patients/{id}/labs`, `GET /cdr/patients/{id}/medications` +N more | L4 | patient-detail.ts | — | 🔵 |
+| 11 | CohortList.tsx | `/cohorts` | `GET /cohort`, `POST /cohort`, `POST /cohort/{id}/_run` | L5 | cohorts.ts | — | 🔵 |
+| 12 | CohortDetail.tsx | `/cohorts/:id` | `GET /cohort/{id}`, `GET /cohort/{id}/members`, `GET /cohort/{id}/runs` | L5 | cohorts.ts | — | 🔵 |
+| 13 | CohortEditor.tsx | `/cohorts/new` / `/cohorts/:id/edit` | `POST /cohort`, `PUT /cohort/{id}`, `POST /cohort/_preview` | L5 | cohorts.ts | — | 🔵 |
+| 14 | AgentList.tsx | `/agents` | `GET /agent`, `POST /agent`, `DELETE /agent/{id}` | L6 | agents.ts | — | 🔵 |
+| 15 | AgentDetail.tsx | `/agents/:id` | `GET /agent/{id}`, `GET /agent/{id}/versions`, `POST /agent/{id}/_publish` +N more | L6 | agents.ts | — | 🔵 |
+| 16 | AgentEditor.tsx | `/agents/new` / `/agents/:id/edit` | `POST /agent`, `PUT /agent/{id}`, `POST /agent/_preview-dag` | L6 | agents.ts | — | 🔵 |
+| 17 | AgentExecutionHistory.tsx | `/agents/:id/executions` | `GET /agent/{id}/executions`, `GET /agent/executions/{eid}`, `POST /agent/executions/{eid}/_retry` | L6 | patient-executions.ts | — | 🔵 |
+| 18 | AgentGroups.tsx | `/agent-groups` | `GET /agent/groups`, `POST /agent/groups`, `POST /agent/groups/{id}/_run` | L6 | agent-groups.ts | — | 🔵 |
+| 19 | AgentGroupDetail.tsx | `/agent-groups/:id` | `GET /agent/groups/{id}`, `GET /agent/groups/{id}/runs`, `GET /agent/groups/{id}/members` | L6 | agent-groups.ts | — | 🔵 |
+| 20 | AgentGroupEditor.tsx | `/agent-groups/new` / `:id/edit` | `POST /agent/groups`, `PUT /agent/groups/{id}`, `GET /agent` | L6 | agent-groups.ts | — | 🔵 |
+| 21 | PromptTemplates.tsx | `/prompts` | `GET /agent/prompts`, `POST /agent/prompts`, `DELETE /agent/prompts/{id}` | L6 | prompts.ts | — | 🔵 |
+| 22 | PromptTemplateDetail.tsx | `/prompts/:id` | `GET /agent/prompts/{id}`, `GET /agent/prompts/{id}/versions`, `POST /agent/prompts/{id}/_test` | L6 | prompts.ts | — | 🔵 |
+| 23 | PromptEditor.tsx | `/prompts/new` / `:id/edit` | `POST /agent/prompts`, `PUT /agent/prompts/{id}`, `GET /knowledge/_search` | L6 | prompts.ts / knowledge.ts | — | 🔵 |
+| 24 | Skills.tsx | `/skills` | `GET /skills`, `POST /skills`, `DELETE /skills/{id}` | L6 | skills.ts | — | 🔵 |
+| 25 | SkillDetail.tsx | `/skills/:id` | `GET /skills/{id}`, `GET /skills/{id}/runs`, `POST /skills/{id}/_test` | L6 | skills.ts | — | 🔵 |
+| 26 | SkillEditor.tsx | `/skills/new` / `:id/edit` | `POST /skills`, `PUT /skills/{id}`, `POST /skills/_validate-schema` | L6 | skills.ts | — | 🔵 |
+| 27 | Knowledge.tsx | `/knowledge` | `GET /knowledge`, `POST /knowledge`, `DELETE /knowledge/{id}` | L7 | knowledge.ts | — | 🔵 |
+| 28 | KnowledgeDetail.tsx | `/knowledge/:id` | `GET /knowledge/{id}`, `GET /knowledge/{id}/documents`, `POST /knowledge/{id}/_reindex` | L7 | knowledge.ts | — | 🔵 |
+| 29 | KnowledgeEditor.tsx | `/knowledge/new` / `:id/edit` | `POST /knowledge`, `PUT /knowledge/{id}`, `POST /knowledge/{id}/documents/_upload` | L7 | knowledge.ts | — | 🔵 |
+| 30 | ReportList.tsx | `/reports` | `GET /reports`, `POST /reports`, `GET /reports/_categories` | L8 | （无独立 mock，复用 workbench） | — | 🔵 |
+| 31 | ReportDetail.tsx | `/reports/:id` | `GET /reports/{id}`, `POST /reports/{id}/_submit`, `POST /reports/{id}/_publish` +N more | L8 | — | — | 🔵 |
+| 32 | Messages.tsx | `/messages` | `GET /message/inbox`, `POST /message/inbox/_batch-read`, `GET /message/inbox/unread-count` | L9 | messages.ts | — | 🔵 |
+| 33 | Profile.tsx | `/profile` | `GET /iam/me`, `PUT /iam/me`, `POST /iam/me/_change-password` | L10 | profile.ts / current-user.ts | — | 🔵 |
+| 34 | Preferences.tsx | `/preferences` | `GET /iam/me/preferences`, `PUT /iam/me/preferences`, `GET /iam/me/notification-settings` | L10 | profile.ts | — | 🔵 |
+| 35 | DirectorDashboard.tsx | `/cockpit/director` | `GET /cockpit/director/snapshot`, `GET /cockpit/director/trends`, `POST /cockpit/director/_refresh` | L11 | cockpit.ts | B7 | 🔵 |
+
+### 23.2 驾驶舱 / 管理后台类 page
+
+| #  | Page 文件 | 路由 path | 主要 endpoint（top 3） | L 阶段 | mock 文件 | 依赖 B7/B8 | 状态 |
+|----|----|----|----|----|----|----|----|
+| 36 | cockpit/HospitalCockpit.tsx | `/cockpit/hospital` | `GET /cockpit/hospital/snapshot`, `GET /cockpit/hospital/dept-rank`, `POST /cockpit/hospital/_refresh` | L11 | cockpit.ts | B7 | 🔵 |
+| 37 | cockpit/OperationsCockpit.tsx | `/cockpit/operations` | `GET /cockpit/operations/snapshot`, `GET /cockpit/operations/llm-cost`, `GET /cockpit/operations/sla` | L11 | cockpit.ts | B7 | 🔵 |
+| 38 | cockpit/_shared.tsx | — (组件) | — (内部 hook + util，无独立 endpoint) | L11 | cockpit.ts | B7 | 🔵 |
+| 39 | admin/ConnectorList.tsx | `/admin/connectors` | `GET /connector`, `POST /connector/{id}/_start`, `POST /connector/{id}/_stop` | L12 | connectors.ts | — | 🔵 |
+| 40 | admin/ConnectorDetail.tsx | `/admin/connectors/:id` | `GET /connector/{id}`, `GET /connector/{id}/runs`, `POST /connector/{id}/_test` | L12 | connectors.ts | — | 🔵 |
+| 41 | admin/ConnectorEditor.tsx | `/admin/connectors/new` / `:id/edit` | `POST /connector`, `PUT /connector/{id}`, `POST /connector/_test-config` | L12 | connectors.ts | — | 🔵 |
+| 42 | admin/MappingList.tsx | `/admin/mappings` | `GET /connector/mappings`, `POST /connector/mappings`, `DELETE /connector/mappings/{id}` | L12 | admin-data-access.ts | — | 🔵 |
+| 43 | admin/MappingDetail.tsx | `/admin/mappings/:id` | `GET /connector/mappings/{id}`, `GET /connector/mappings/{id}/versions`, `POST /connector/mappings/{id}/_dry-run` | L12 | admin-data-access.ts | — | 🔵 |
+| 44 | admin/MappingEditor.tsx | `/admin/mappings/new` / `:id/edit` | `POST /connector/mappings`, `PUT /connector/mappings/{id}`, `POST /connector/mappings/_validate-dsl` | L12 | admin-data-access.ts | — | 🔵 |
+| 45 | admin/DictionaryList.tsx | `/admin/dictionaries` | `GET /connector/dictionaries`, `POST /connector/dictionaries/_import-excel`, `GET /connector/dictionaries/{code}/items` | L12 | admin-data-access.ts | — | 🔵 |
+| 46 | admin/DataQuality.tsx | `/admin/data-quality` | `GET /connector/data-quality/summary`, `GET /connector/data-quality/coverage`, `GET /connector/data-quality/anomalies` | L12 | admin-data-access.ts | — | 🔵 |
+| 47 | admin/DataImport.tsx | `/admin/data-import` | `GET /connector/import-tasks`, `POST /connector/import-tasks`, `GET /connector/import-tasks/{id}/events` +N more | L12 | admin-data-access.ts | — | 🔵 |
+| 48 | admin/Users.tsx | `/admin/users` | `GET /iam/users`, `POST /iam/users`, `POST /iam/users/_sync-his` +N more | L13 | admin-org.ts | — | 🔵 |
+| 49 | admin/UserDetail.tsx | `/admin/users/:id` | `GET /iam/users/{id}`, `GET /iam/users/{id}/sessions`, `DELETE /iam/users/{id}/sessions/{sid}` | L13 | admin-org.ts | — | 🔵 |
+| 50 | admin/UserEditor.tsx | `/admin/users/new` / `:id/edit` | `POST /iam/users`, `PUT /iam/users/{id}`, `POST /iam/users/{id}/_reset-password` | L13 | admin-org.ts / roles.ts | — | 🔵 |
+| 51 | admin/Roles.tsx | `/admin/roles` | `GET /iam/roles`, `POST /iam/roles`, `POST /iam/roles/{code}/_duplicate` | L13 | roles.ts | — | 🔵 |
+| 52 | admin/RoleDetail.tsx | `/admin/roles/:id` | `GET /iam/roles/{code}`, `GET /iam/roles/{code}/changes`, `GET /iam/roles/{code}/users` | L13 | roles.ts | — | 🔵 |
+| 53 | admin/RoleEditor.tsx | `/admin/roles/new` / `:id/edit` | `POST /iam/roles`, `PUT /iam/roles/{code}`, `GET /iam/permissions/_by-category` | L13 | roles.ts | — | 🔵 |
+| 54 | admin/Departments.tsx | `/admin/depts` | `GET /iam/depts/tree`, `POST /iam/depts`, `GET /iam/depts/{id}/_stats` | L13 | admin-org.ts | — | 🔵 |
+| 55 | admin/AuditLog.tsx | `/admin/audit-logs` | `GET /audit-logs`, `GET /audit-logs/{id}`, `POST /audit-logs/_export-csv` | L14 | admin-audit.ts / audit.ts | — | 🔵 |
+| 56 | admin/AgentExecutions.tsx | `/admin/agent-executions` | `GET /agent/executions`, `POST /agent/executions/{id}/_retry`, `POST /agent/executions/{id}/_cancel` | L14 | patient-executions.ts | — | 🔵 |
+| 57 | admin/AgentExecutionDetail.tsx | `/admin/agent-executions/:id` | `GET /agent/executions/{id}`, `GET /agent/executions/{id}/steps`, `GET /agent/executions/{id}/llm-calls` | L14 | patient-executions.ts | — | 🔵 |
+| 58 | admin/Settings.tsx | `/admin/settings` | `GET/PUT /settings/llm`, `GET/PUT /settings/smtp`, `GET/PUT /settings/security` +N more（28 个） | L15 | admin-system.ts | — | 🔵 |
+| 59 | admin/Monitoring.tsx | `/admin/monitoring` | `GET /monitoring/snapshot`, `GET /monitoring/metrics`, `GET /monitoring/cluster` | L15 | admin-system.ts | — | 🔵 |
+| 60 | admin/BillingChargeList.tsx | `/admin/billing-charges` | `GET /his/billing-charges`, `POST /his/billing-charges/{id}/_retry`, `POST /his/billing-charges/_dead-letter-resubmit` | L16 | admin-his-integration.ts | **B8** | 🔵 |
+| 61 | admin/BillingChargeDetail.tsx | `/admin/billing-charges/:id` | `GET /his/billing-charges/{id}`, `GET /his/billing-charges/{id}/_evidence-bundle`, `POST /his/billing-charges/{id}/_retry` | L16 | admin-his-integration.ts | **B8** | 🔵 |
+| 62 | admin/HisIntegrationMonitor.tsx | `/admin/his-integration` | `GET /his/push-logs`, `POST /his/push-logs/{id}/_retry`, `GET /his/push-logs/_stats` | L16 | admin-his-integration.ts | **B8** | 🔵 |
+| 63 | admin/HisPushDetail.tsx | `/admin/his-integration/:id` | `GET /his/push-logs/{id}`, `GET /his/push-logs/{id}/_history`, `POST /his/push-logs/{id}/_retry` | L16 | admin-his-integration.ts | **B8** | 🔵 |
+| 64 | admin/AdrSubmissionLog.tsx | `/admin/adr-submissions` | `GET /his/adr-submissions`, `POST /his/adr-submissions/{id}/_retry`, `GET /his/adr-submissions/_stats` | L16 | admin-his-integration.ts | **B8** | 🔵 |
+| 65 | admin/AdrSubmissionDetail.tsx | `/admin/adr-submissions/:id` | `GET /his/adr-submissions/{id}`, `POST /his/adr-submissions/{id}/_retry`, `GET /his/adr-submissions/{id}/_causality` | L16 | admin-his-integration.ts | **B8** | 🔵 |
+
+**说明**：
+- `+N more` 表示该 page 还有 ≥4 个相关 endpoint，详见对应 L 章节。
+- `cockpit/_shared.tsx` 是工具组件不是独立 page，但完整性列出（计入 65）。
+- mock 文件名相对 `frontend/src/mock/`；列名 "依赖 B7/B8" 仅标记**必需**依赖，非必需联通后端 B7/B8 数据视为通用依赖。
+
+---
+
+## 24. 测试账号 + 权限矩阵
+
+### 24.1 种子账号清单（来自 V13 + V46）
+
+| 用户名 | 默认密码 | 修改后密码 | 显示名 | 主角色 | 主科室 | 备注 |
+|----|----|----|----|----|----|----|
+| admin | admin123 | （首次登录强制改） | 系统管理员 | super_admin | 协和医院（ROOT） | V13 唯一种子，BCrypt hash `$2a$10$ZX7H7tWp...` |
+
+> **当前 V13 / V46 只 seed 了一个 admin 账号**。L13 联调阶段需手工创建以下测试账号（建议在 `/admin/users` 调 `POST /iam/users` 建，或追加 V47 seed）：
+>
+> | 建议用户名 | 建议初始密码 | 建议角色 | 建议主科室 | 用途 |
+> |----|----|----|----|----|
+> | impl01 | Impl@2026 | implementor | PHARMACY | 数据接入联调，验 Connector / Mapping / Dictionary |
+> | chief01 | Chief@2026 | chief_pharmacist | PHARMACY | 全院药师视角，验 Cohort 全院 scope |
+> | pharm01 | Pharm@2026 | pharmacist | CARDIO | 单科室药师，验科室隔离 |
+> | pharm02 | Pharm@2026 | pharmacist | NEPHRO | 跨科室对比 |
+> | doc01 | Doc@2026 | physician | CARDIO | 只读医师视角 |
+> | auditor01 | Audit@2026 | （需新建只读角色） | PHARMACY | 仅 audit:view，验 AuditLog 只读 |
+
+### 24.2 角色 × 权限矩阵
+
+行=角色 code，列=权限 category，单元格 = 权限数 / 关键权限名。
+
+| 角色 code | workbench | cdr | cohort | agent | connector | iam | audit | system | his | 合计 |
+|----|----|----|----|----|----|----|----|----|----|----|
+| super_admin | 6 / 全部 | 2 / 全部 | 3 / 全部 | 3 / 全部 | 4 / 全部 | 3 / 全部 | 2 / 全部 | 1 / settings | 6 / 全部 | **30** |
+| admin | 6 / 全部 | 2 / 全部 | 3 / 全部 | 3 / 全部 | 4 / 全部 | 3 / 全部 | 2 / 全部 | 0 / — | 6 / 全部 | **29** |
+| implementor | 0 | 1 / view | 0 | 1 / view | 4 / 全部 | 0 | 1 / view | 0 | 0 | **7** |
+| chief_pharmacist | 6 / 全部 | 2 / 全部 | 3 / 全部 | 3 / 全部 | 0 | 0 | 1 / view | 0 | 2 / signoff+billing:view | **17** |
+| pharmacist | 6 / 全部 | 1 / view | 2 / view+execute | 1 / view | 0 | 0 | 0 | 0 | 2 / signoff+billing:view | **12** |
+| physician | 1 / prescription:view | 1 / patient:view | 0 | 0 | 0 | 0 | 0 | 0 | 0 | **2** |
+
+**HIS 权限点（V46 新增 6 个）**：`signoff:pharmacist` / `billing:view` / `billing:retry` / `his:push_manage` / `adr:submit_nmpa` / `evidence:export`
+
+### 24.3 联调测试场景
+
+| 场景编号 | 账号 | 验证要点 | 预期结果 |
+|----|----|----|----|
+| T24.1 | admin | 登录 → 访问全部 65 个 page | 全可见，无 403 |
+| T24.2 | pharmacist (pharm01) | 登录 → 访问 `/admin/users` / `/admin/connectors` / `/admin/settings` | 403 / 路由守卫拦截 + toast"权限不足" |
+| T24.3 | pharmacist (pharm01) | 访问 `/patients/:id` 跨科室患者 | 后端按主科室过滤，看不到非本科室 |
+| T24.4 | auditor01 | 访问 `/admin/audit-logs` | 可见列表 + CSV 导出；其他写操作按钮置灰 |
+| T24.5 | implementor (impl01) | 访问 `/admin/mappings` / `/admin/connectors` | 可见 + CRUD；访问 `/admin/users` 403 |
+| T24.6 | chief_pharmacist (chief01) | 访问 `/cohorts` 全院群组 | 可见全部群组（含其他科室） |
+| T24.7 | physician (doc01) | 访问 `/prescription-review` | 仅 view，无 `_review` 按钮 |
+| T24.8 | admin | 用 admin 改自己密码 → 重新登录 | 旧密码失效，新密码通过 |
+| T24.9 | pharm01 | 触发 HIS 签字（`_pharmacist-decide`） | 成功 + 后端写 billing_charge + 计费 15 元 |
+| T24.10 | pharm01 | 触发证据包导出（`evidence:export`） | 403（无 his admin 权限） |
+| T24.11 | admin | 触发 `_evidence-bundle` | 返 JSON `{bundle: {signoff, billing, progressNote, hashIntegrity}}` |
+| T24.12 | 任意已登录 | 8h 后任意请求 | 401 → 自动登出跳 `/login?returnUrl=...` |
+
+---
+
+## 25. 字段差异核对清单（前端 TS ↔ 后端 DTO ↔ DB 列）
+
+> 重点字段抽取自 `docs/data-model.md` §6.13 + 实际 DTO/TS type。联调时前端**必须做转换**才能正确展示。
+
+### 25.1 命名差异
+
+| # | 类别 | 前端 TS 字段 | 后端 DTO 字段 | DB 列名 | 前端转换 |
+|---|----|----|----|----|----|
+| 1 | LLM token | `tokensIn` / `tokensOut` | `tokenUsageIn` / `tokenUsageOut` | `token_usage_in` / `token_usage_out` | 接口层 map：`{tokensIn: dto.tokenUsageIn}` |
+| 2 | LLM token 合计 | `tokensTotal` | `tokenUsageTotal` | `token_usage_total` | 同上 |
+| 3 | LLM 成本 | `costCents` | `costCents`（不变） | `cost_cents` | 展示 `(costCents/100).toFixed(2) + ' 元'` |
+| 4 | 时间字段 | `createdAt`（ISO 8601 UTC `2026-05-20T08:00:00Z`） | `createdAt`（同） | `created_at`（TIMESTAMPTZ） | `dayjs(createdAt).format('YYYY-MM-DD HH:mm')` 转本地 |
+| 5 | 时间字段 | `updatedAt` | `updatedAt` | `updated_at` | 同上 |
+| 6 | 时间字段 | `asOf` / `generatedAt`（驾驶舱） | `asOf` / `generatedAt` | `mv_refreshed_at` / `generated_at` | 同上 |
+| 7 | 金额（医保加收） | `amountYuan: 15` | `amountCents: 1500` | `amount_cents`（INT） | 前端 `amountYuan = amountCents / 100` |
+| 8 | 月度封顶 | `monthlyCapYuan: 30` | `monthlyCapCents: 3000` | `monthly_cap_cents` | 同上 |
+| 9 | 月度累计 | `monthlyAccumYuan` | `monthlyAccumCents` | `monthly_accum_cents` | 同上 |
+| 10 | 数据质量百分比 | `coverage: 89.2`（%） | `coverage: 0.892`（0-1） | `coverage_ratio NUMERIC(5,4)` | `coverage = dto.coverage * 100`，展示 `89.2%` |
+| 11 | 命中率 | `hitRate: 76.5` | `hitRate: 0.765` | `hit_rate` | 同上 |
+| 12 | SLA 达成率 | `slaRate: 98.7` | `slaRate: 0.987` | `sla_rate` | 同上 |
+| 13 | 体征 / 长度 | `value: 70, unit: 'kg'` | `value: 70.0, unit: 'kg'` | `value NUMERIC, unit VARCHAR` 关联 `unit_dictionary` | 直接展示，单位走字典 |
+| 14 | 体温 | `value: 36.8, unit: '°C'` | 同 | 同 | 单位字典 code='Cel' name='°C' |
+| 15 | 健康状态枚举 | `health: 'healthy' \| 'degraded' \| 'down'` | 同 | 同 VARCHAR(16) | UI map：healthy→绿 / degraded→黄 / down→红 |
+| 16 | 告警级别 | `severity: 'info' \| 'warning' \| 'critical'` | 同 | 同 | UI map：info→蓝 / warning→橙 / critical→红 |
+| 17 | 处方状态 | `status: 'pending' \| 'reviewing' \| 'approved' \| 'rejected' \| 'returned' \| 'expired' \| 'signed'` | 同 | 同 VARCHAR(16) | 7 态状态机 |
+| 18 | 监护任务状态 | `status: 'open' \| 'handling' \| 'handled' \| 'escalated' \| 'closed' \| 'expired' \| 'cancelled'` | 同 | 同 | 7 态 |
+| 19 | ADR 状态 | `status: 'draft' \| 'submitted' \| 'ack' \| 'failed' \| 'rejected' \| 'rolled-back' \| 'archived'` | 同 | 同 | 7 态 |
+| 20 | 报告状态 | `status: 'draft' \| 'submitted' \| 'reviewing' \| 'approved' \| 'rejected' \| 'published' \| 'archived' \| 'recalled'` | 同 | 同 | 8 态 |
+| 21 | Agent 执行状态 | `status: 'queued' \| 'running' \| 'success' \| 'failed' \| 'cancelled' \| 'timeout' \| 'retrying'` | 同 | 同 | 7 态 |
+| 22 | Import task 状态 | `status: 'pending' \| 'running' \| 'paused' \| 'completed' \| 'failed' \| 'cancelled' \| 'partial'` | 同 | 同 | 7 态 |
+| 23 | HIS push 状态 | `status: 'pending' \| 'sent' \| 'ack' \| 'failed' \| 'retrying' \| 'dead-letter' \| 'cancelled'` | 同 | 同 | 7 态 |
+| 24 | Signoff 状态 | `status: 'pending' \| 'pharmacist-signed' \| 'physician-replied' \| 'completed' \| 'rejected' \| 'timeout' \| 'cancelled'` | 同 | 同 | 7 态 |
+| 25 | Billing charge 状态 | `status: 'pending' \| 'charged' \| 'capped' \| 'refunded' \| 'failed' \| 'reconciled' \| 'disputed'` | 同 | 同 | 7 态 |
+| 26 | Cohort 状态 | `status: 'draft' \| 'active' \| 'paused' \| 'archived' \| 'expired'` | 同 | 同 | 5 态 |
+| 27 | 角色 code | `roleCode: 'pharmacist'`（snake_case 单词） | 同 | `iam_role.code` | 直接用作 i18n key |
+| 28 | 权限 code | `permission: 'prescription:review'`（冒号分隔） | 同 | `iam_permission.code` | 直接用 |
+| 29 | tenantId | 前端**不发**（后端注入） | `tenantId: 1` | `tenant_id BIGINT` | 私有化只 1 个 tenant，前端忽略 |
+| 30 | hashIntegrity | `hashIntegrity: 'ok' \| 'mismatch' \| 'missing'` | 同 | 同 | UI map：ok→绿勾 / mismatch→红叉 / missing→灰横线 |
+| 31 | causality | `causality: 'certain' \| 'probable' \| 'possible' \| 'unlikely' \| 'unrelated' \| 'unassessable'` | 同 | 同 | NMPA WHO-UMC 标准 6 态 |
+| 32 | 风险等级 | `riskLevel: 'low' \| 'medium' \| 'high' \| 'critical'` | 同 | 同 | UI chip：低→灰 / 中→黄 / 高→橙 / 危→红 |
+| 33 | 排序参数 | `sort: 'createdAt,desc'`（camelCase） | `sort: 'createdAt,desc'` | 后端 MyBatis 映射 `created_at` | 不需转 |
+| 34 | 分页 | `page: 1, size: 20` （1-based） | 同 | LIMIT/OFFSET | 注意 1-based vs 0-based 一律 1-based |
+| 35 | trace id | `traceId` | `traceId` | 日志列 | 透传不转 |
+| 36 | 上传文件 size | `sizeBytes` | `sizeBytes` | `size_bytes BIGINT` | 展示 `(sizeBytes/1024/1024).toFixed(2) + 'MB'` |
+| 37 | 文档 mime | `mimeType: 'application/pdf'` | 同 | `mime_type` | 直接用 |
+| 38 | UUID | `id: string`（UUID v7） | `id: String` | `id UUID` | 直接字符串 |
+| 39 | 自增 id | `id: number` | `id: Long` | `id BIGINT` | JS Number 安全范围内，目前最大 ~9e15 远低于 2^53 |
+| 40 | 软删除 | 前端不暴露 | 后端按 `deleted_at IS NULL` 过滤 | `deleted_at TIMESTAMPTZ` | 不接 |
+
+### 25.2 联调期通用转换 helper（建议放在 `src/api/transform.ts`）
+
+```ts
+export const cents2yuan = (c?: number) => c == null ? '-' : (c / 100).toFixed(2);
+export const ratio2pct = (r?: number, digits = 1) => r == null ? '-' : (r * 100).toFixed(digits) + '%';
+export const fmtTime = (iso?: string) => iso ? dayjs(iso).format('YYYY-MM-DD HH:mm:ss') : '-';
+export const fmtRelative = (iso?: string) => iso ? dayjs(iso).fromNow() : '-';
+export const bytes2human = (b?: number) => {
+  if (b == null) return '-';
+  if (b < 1024) return b + ' B';
+  if (b < 1024 * 1024) return (b / 1024).toFixed(1) + ' KB';
+  return (b / 1024 / 1024).toFixed(2) + ' MB';
+};
+```
+
+---
+
+## 26. API 调试入口 + 工具
+
+### 26.1 Swagger UI
+
+- **入口**：`http://localhost:18080/swagger-ui.html`（springdoc-openapi 已在 business-app 集成）
+- **OpenAPI JSON**：`http://localhost:18080/v3/api-docs`（用于 `openapi-typescript` 生成 TS type）
+- **OpenAPI YAML**：`http://localhost:18080/v3/api-docs.yaml`
+- **筛选**：右上 tag 下拉可按 controller 过滤；Try it out 需先点右上"Authorize"贴 `Bearer <token>`
+
+### 26.2 类型生成
+
+```bash
+# 一次性生成 src/api/types.gen.ts
+npx openapi-typescript http://localhost:18080/v3/api-docs -o frontend/src/api/types.gen.ts
+
+# 或者在 package.json 加 script
+"gen:types": "openapi-typescript http://localhost:18080/v3/api-docs -o src/api/types.gen.ts"
+```
+
+### 26.3 admin 登录 + 调 endpoint（curl）
+
+```bash
+# 1. 登录拿 token
+TOKEN=$(curl -s -X POST http://localhost:18080/api/v1/iam/auth/login \
+  -H 'Content-Type: application/json' \
+  -d '{"username":"admin","password":"admin123"}' | jq -r '.data.token')
+
+# 2. 调 /me 验证
+curl -s http://localhost:18080/api/v1/iam/me \
+  -H "Authorization: Bearer $TOKEN" | jq .
+
+# 3. 拉 dashboard summary
+curl -s http://localhost:18080/api/v1/workbench/summary \
+  -H "Authorization: Bearer $TOKEN" | jq .
+
+# 4. 写操作（自动 Idempotency-Key）
+curl -s -X POST http://localhost:18080/api/v1/prescription/{id}/_review \
+  -H "Authorization: Bearer $TOKEN" \
+  -H "Idempotency-Key: $(uuidgen)" \
+  -H 'Content-Type: application/json' \
+  -d '{"decision":"approve","comment":"OK"}' | jq .
+```
+
+### 26.4 Postman collection
+
+- `business-app/postman/` 目录（待建）可放导出的 collection。
+- 或直接在 Postman 用 `Import → Link` 贴 `http://localhost:18080/v3/api-docs` 自动导入全部 endpoint。
+- 环境变量建议：`baseUrl=http://localhost:18080`，`token={{loginResp.data.token}}`（用 pre-request script 自动登录）。
+
+### 26.5 Vite dev proxy 配置
+
+`frontend/vite.config.ts` 应包含：
+
+```ts
+server: {
+  port: 18800,
+  proxy: {
+    '/api': {
+      target: 'http://localhost:18080',
+      changeOrigin: true,
+    },
+    // 如果用了 SSE / WS
+    '/sse': {
+      target: 'http://localhost:18080',
+      changeOrigin: true,
+      ws: false,
+    },
+  },
+},
+```
+
+### 26.6 e2e bash 测试
+
+```bash
+# 跑单批次
+bash business-app/e2e/b1_iam.sh
+bash business-app/e2e/b2_cdr.sh
+...
+bash business-app/e2e/b8_his.sh
+
+# 跑全部
+bash business-app/e2e/run_all.sh
+
+# 当前状态：159/159 PASS（B1-B8 累计）
+```
+
+### 26.7 容器内 PG 调试
+
+```bash
+# 进 psql
+docker exec -it inpatient-postgres psql -U inpatient -d inpatient
+
+# 常用查询
+\dt                              -- 列所有表
+\d iam_user                      -- 描述表结构
+SELECT * FROM iam_user;
+SELECT version_rank, version, description, success
+  FROM flyway_schema_history
+  ORDER BY installed_rank DESC LIMIT 10;
+
+# 查 HIS 业务规则
+SELECT * FROM sys_config WHERE section='his_integration';
+
+# 查最近一次 push log
+SELECT id, resource_type, status, retry_count, last_error
+  FROM his_push_log ORDER BY created_at DESC LIMIT 20;
+```
+
+### 26.8 Redis 调试
+
+```bash
+docker exec -it inpatient-redis redis-cli
+> KEYS session:*
+> GET session:<user-id>
+> TTL session:<user-id>
+> KEYS idempotency:*           # 幂等键缓存
+> KEYS rate-limit:*
+```
+
+### 26.9 日志查看
+
+```bash
+# business-app
+docker logs -f inpatient-business --tail 200
+# ai-engine
+docker logs -f inpatient-ai-engine --tail 200
+# PG
+docker logs -f inpatient-postgres --tail 100
+```
+
+---
+
+## 27. 联调 issue 跟踪 + 回滚预案
+
+### 27.1 Issue 模板
+
+每发现一个联调问题，按下表登记到 `docs/integration-issues.md`（待建）或 GitHub Issues：
+
+```markdown
+## ISSUE-{L 阶段}-{序号}：{简短标题}
+
+- **阶段**：L3 工作台 / B8 HIS 等
+- **page / endpoint**：`src/pages/PrescriptionList.tsx` / `POST /api/v1/prescription/_batch-review`
+- **重现步骤**：
+  1. admin 登录
+  2. 进 `/prescription-review`
+  3. 勾选 3 条 → 点"批量通过"
+- **预期**：toast"3 条通过成功" + 列表刷新
+- **实际**：500 错误 + Sentry 上报 traceId=xxx
+- **影响范围**：L3 阻塞 / 其他模块可继续
+- **优先级**：P0（阻塞）/ P1（重要）/ P2（次要）
+- **关联**：依赖 ISSUE-L1-005（axios 拦截器幂等键未注入）
+- **解决方案**：前端 / 后端 / 配置 / DB 修复
+- **状态**：🔵 待开始 / 🟡 进行中 / 🟢 已修 / 🔴 阻塞
+- **责任人**：@frontend / @backend
+- **预计 / 实际工时**：2h / 4h
+```
+
+### 27.2 回滚策略
+
+| 失败场景 | 影响 | 回滚 / 应急方案 |
+|----|----|----|
+| **L1 公共基础设施失败** | 所有后续 L 阶段阻塞 | 立即 stop，全员先修 L1；保持 `VITE_USE_MOCK=true`，前端继续走 mock 不阻塞 demo |
+| **L2 鉴权登录失败** | 真接口跑不通 | `VITE_USE_MOCK=true` fallback；后端 `/iam/auth/login` 单独排查；e2e b1_iam.sh 必须先过 |
+| **L3-L16 单阶段失败** | 仅该模块阻塞 | 该 page 单独切回 mock：`import { ... } from process.env.VITE_USE_MOCK ? '@/mock/xxx' : '@/api/xxx'`；其他阶段继续 |
+| **后端 Flyway 迁移失败** | 服务起不来 | `flyway info` 看失败 version → `flyway repair`（清 failed 记录）→ 修迁移脚本 → `flyway migrate`；**禁止**手动改库 |
+| **数据库 schema 不匹配** | 写入失败 / 字段缺失 | 写 V47/V48... 增量迁移；不要修历史 Vxx 文件（已部署的医院升级靠 Flyway 自动追加） |
+| **Docker 启动失败** | 服务全挂 | `git revert HEAD` 回上一 commit → `docker compose down && docker compose up -d --build` → 看 `docker logs` 定位 |
+| **e2e 失败** | CI 红 | 不允许 merge；本地复现 → 修代码 → 重跑 `bash business-app/e2e/run_all.sh` 必须 159/159 PASS |
+| **AI engine 失败** | 智能体 / 审方走不通 | business-app 配置 `agent.fallback=mock`，回到 mock 决策；先修 ai-engine 再切回 |
+| **vLLM 离线** | LLM 调用失败 | AiEngineClient 切到 DeepSeek 在线（仅开发期）；prod 必须 vLLM/MindIE |
+| **HIS 接口拒收** | billing/signoff 死循环重试 | 立即 `UPDATE his_push_log SET status='dead-letter' WHERE retry_count >= 5`；运维介入查 HIS 侧 |
+
+### 27.3 联调期日报模板
+
+每天结束在 `docs/integration-daily/YYYY-MM-DD.md`（或群消息）输出：
+
+```markdown
+## 联调日报 YYYY-MM-DD
+
+### 今日完成
+- ✅ L1.1 axios 客户端：拦截器 / 错误码映射 / Idempotency-Key（PR #123）
+- ✅ L2.1 Login：调通 `/iam/auth/login`，token 写 store + 持久化
+
+### 今日接通的 endpoint（与昨日差量）
+- `POST /api/v1/iam/auth/login`（L2）
+- `POST /api/v1/iam/auth/refresh`（L2）
+- `GET /api/v1/iam/me`（L2）
+
+### 阻塞点
+- 🔴 ISSUE-L3-002：批量审方 500，等后端排查（@backend，预计明早修）
+- 🟡 ISSUE-L1-005：traceId 拦截器只在 dev 生效，prod 待验
+
+### 明日计划
+- L3 Dashboard 5 个 endpoint 接通
+- L4 PatientList + PatientDetail 14 个 tab 联调
+
+### 数据
+- 累计接通 endpoint：18 / 340（5.3%）
+- 累计完成 page：3 / 65（4.6%）
+- 累计修复 issue：2 / 共 5
+```
+
+### 27.4 联调期里程碑（建议）
+
+| 周次 | 目标 | 验收 |
+|----|----|----|
+| W1 | L1 + L2 完成 | 任意 page 真登录可达 |
+| W2 | L3 + L4 完成 | 工作台 + 患者档案主流程跑通 |
+| W3 | L5 + L6 + L7 完成 | 群组 + 智能体 + 知识库 |
+| W4 | L8 + L9 + L10 完成 | 报告 + 消息 + 个人设置 |
+| W5 | L11 + L12 完成（依赖 B7） | 驾驶舱 + 数据接入 |
+| W6 | L13 + L14 + L15 完成 | 管理后台全 |
+| W7 | L16 完成（依赖 B8，已就绪） | HIS 集成 6 page |
+| W8 | L17 全局 smoke test + 联调收尾 | 70+ 项 checklist 全过 |
+
