@@ -127,10 +127,10 @@ export function SectionNav({ sections, scrollRef, activeId }: {
   return (
     <div style={{
       position: 'absolute',
-      top: 60, right: 10,
+      top: 120, right: 10,
       width: 78,
       height: 'fit-content',
-      maxHeight: 'calc(100% - 76px)',
+      maxHeight: 'calc(100% - 136px)',
       padding: '6px 0',
       overflowY: 'auto', overflowX: 'hidden',
       background: 'rgba(255,255,255,0.22)',
