@@ -1338,6 +1338,129 @@ export interface CockpitDirectorData {
     adrReports: number;
     criticalValueAvgMin: number;
   };
+
+  // ─── 信息密度大幅提升 · 新增字段 ─────────────────────────
+  /** 今日实时 · 审方 */
+  todayReview?: {
+    total: number;
+    intercepted: number;
+    interceptRate: number;
+    byRisk: { level: '高危' | '中危' | '低危' | '提示'; count: number }[];
+    deltaPct: number;
+  };
+  /** 今日 AI 智能体调用按类型 */
+  todayAgentByType?: {
+    type: string;
+    calls: number;
+    accepted: number;
+    rejected: number;
+    acceptRate: number;
+  }[];
+  /** 今日抗菌药特殊使用级审批 */
+  todaySpecialAbApproval?: {
+    pending: number;
+    approved: number;
+    rejected: number;
+    slaTimeout: number;
+    avgRespMin: number;
+  };
+  /** 今日 TDM 解读 4 大药物 */
+  todayTdm?: {
+    drug: string;
+    samples: number;
+    abnormal: number;
+    avgConc: string;
+  }[];
+  /** 今日危急值 */
+  todayCriticalValue?: {
+    lab: number;
+    pharm: number;
+    avgRespMin: number;
+    timeout: number;
+  };
+  /** 今日 ADR */
+  todayAdr?: {
+    spontaneous: number;
+    aiDetected: number;
+    severe: number;
+    handled: number;
+  };
+  /** 当月处方点评 */
+  monthRxReview?: {
+    total: number;
+    rationalRate: number;
+    irrationalTop3: { type: string; count: number }[];
+  };
+  /** 当月专项点评 */
+  monthSpecialReviews?: {
+    name: string;
+    target: number;
+    done: number;
+    irregularRate: number;
+  }[];
+  /** 当月临床干预细分 */
+  monthInterventionBreakdown?: {
+    category: string;
+    count: number;
+    accepted: number;
+  }[];
+  /** 近 7 天危急值响应耗时 P50/P95 */
+  criticalRespTrend?: {
+    dates: string[];
+    p50: number[];
+    p95: number[];
+    timeouts: number[];
+  };
+  /** 近 30 天严重 ADR 时间线 */
+  severeAdrTimeline?: {
+    date: string;
+    patient: string;
+    drug: string;
+    grade: number;
+    outcome: string;
+  }[];
+  /** 高警示药品监督 */
+  highAlertSupervision?: {
+    drug: string;
+    uses: number;
+    abnormal: number;
+  }[];
+  /** 各智能体本月详情 */
+  agentDetail?: {
+    name: string;
+    calls: number;
+    acceptRate: number;
+    p95Ms: number;
+    errorRate: number;
+    topError: string;
+  }[];
+  /** Prompt 版本灰度 */
+  promptCanary?: {
+    agent: string;
+    version: string;
+    canaryPct: number;
+    canaryAccept: number;
+    mainAccept: number;
+  }[];
+  /** Skill 调用 Top10 */
+  skillTop?: {
+    name: string;
+    calls: number;
+    errorRate: number;
+  }[];
+  /** 在线药师 */
+  onlinePharmacists?: {
+    name: string;
+    dept: string;
+    status: 'online' | 'busy' | 'offline';
+    pending: number;
+    todayDone: number;
+  }[];
+  /** 周排班 5x8 */
+  weekSchedule?: {
+    pharmacist: string;
+    shifts: ('早' | '中' | '晚' | '休' | '夜')[];
+  }[];
 }
 
 export interface CockpitHospitalData {
@@ -1378,6 +1501,99 @@ export interface CockpitHospitalData {
     grade3:    { label: string; value: string; tone: 'ok' | 'warn' | 'danger' };
     rxReview:  { label: string; value: string; tone: 'ok' | 'warn' | 'danger' };
   };
+
+  // ─── 信息密度提升 · 新增字段 ───────────────────────────
+  /** 今日附加运营指标 */
+  todayExtra?: {
+    surgery: number;
+    emergency: number;
+    outpatient: number;
+    drugTurnoverDays: number;
+  };
+  /** 30 天入院/出院/床位率折线 */
+  ops30dTrend?: {
+    dates: string[];
+    admission: number[];
+    discharge: number[];
+    bedRate: number[];
+  };
+  /** 病区床位率热力 */
+  wardBedHeat?: {
+    ward: string;
+    total: number;
+    used: number;
+    rate: number;
+    tone: 'ok' | 'warn' | 'danger';
+  }[];
+  /** 药品安全扩展 */
+  drugSafetyExt?: {
+    rxCompliance: number;
+    abIntensity: number;
+    monthAdrTotal: number;
+    monthAdrSevere: number;
+    monthAdrReported: number;
+    highAlertStockWarn: number;
+    narcoticStockWarn: number;
+  };
+  /** 财务 */
+  finance?: {
+    monthDrugRevenueWan: number;
+    drugRatioPct: number;
+    drugConsRatioPct: number;
+    centralProcRatePct: number;
+    yoyPct: number;
+    stockTurnoverDays: number;
+    expiringStockWan: number;
+  };
+  /** AI 价值扩展 */
+  aiValueExt?: {
+    ytdSavedWan: number;
+    ytdSavedHours: number;
+    overallAcceptRate: number;
+    coverage: { scene: string; pct: number }[];
+  };
+  /** 合规扩展 */
+  complianceExt?: {
+    rxReviewRate: number;
+    abSpecialReviewRate: number;
+    adrTimelyRate: number;
+    drgUploadRate: number;
+    smartAuditHit: number;
+    himss: string;
+    xinchuangProgress: number;
+  };
+  /** 系统健康度 SLA 模块 */
+  moduleSla?: {
+    name: string;
+    sla: number;
+    status: 'ok' | 'warn' | 'danger';
+  }[];
+  /** 安全事件 */
+  securityEvents?: {
+    type: string;
+    count: number;
+    tone: 'ok' | 'warn' | 'danger';
+  }[];
+  /** 外部对标 */
+  benchmark?: {
+    metric: string;
+    ours: string;
+    peer: string;
+    rank: string;
+    tone: 'ok' | 'warn' | 'danger';
+  }[];
+  /** 30d 关键指标 vs 上月 */
+  monthlyTrend?: {
+    metric: string;
+    current: string;
+    last: string;
+    delta: number;
+  }[];
+  /** Connector 延迟 */
+  connectorLag?: {
+    code: string;
+    lagSec: number;
+  }[];
 }
 
 export interface CockpitOperationsData {
@@ -1415,4 +1631,123 @@ export interface CockpitOperationsData {
   connectors: { code: string; name: string; ratePerHour: number; series: number[] }[];
   /** 告警 */
   alerts: { p0: number; p1: number; p2: number };
+
+  // ─── 信息密度提升 · 新增字段 ───────────────────────────
+  /** 全部智能体表 */
+  allAgents?: {
+    name: string;
+    type: string;
+    calls7d: number;
+    acceptRate: number;
+    errorRate: number;
+    p95Ms: number;
+    spark: number[];
+    status: 'ok' | 'warn' | 'danger' | 'pilot';
+  }[];
+  /** 智能体灰度 */
+  canaryAgents?: {
+    agent: string;
+    version: string;
+    canaryPct: number;
+    canaryAccept: number;
+    mainAccept: number;
+    delta: number;
+  }[];
+  /** 异常智能体 Top */
+  anomalyAgents?: {
+    name: string;
+    errorRate: number;
+    msg: string;
+  }[];
+  /** 新上线智能体进度 */
+  newAgents?: {
+    name: string;
+    pilotDept: string;
+    daysLive: number;
+    acceptRate: number;
+  }[];
+  /** Skill Top20 扩展 */
+  skillTop20?: {
+    name: string;
+    type: string;
+    calls: number;
+    errorRate: number;
+    avgMs: number;
+    avgToken: number;
+  }[];
+  /** Skill 异常分级 */
+  skillAnomalies?: {
+    level: 'P0' | 'P1' | 'P2';
+    name: string;
+    msg: string;
+  }[];
+  /** RAG */
+  rag?: {
+    qps: number;
+    avgScore: number;
+    topQueries: { query: string; count: number }[];
+    topKbs: { name: string; refs: number }[];
+  };
+  /** Token 30d 折线 */
+  token30d?: {
+    dates: string[];
+    input: number[];
+    output: number[];
+    monthBudgetWan: number;
+    monthUsedPct: number;
+  };
+  /** GPU 状态 */
+  gpu?: {
+    name: string;
+    util: number;
+    queue: number;
+    latencyMs: number;
+  }[];
+  /** 模型成本 */
+  modelCost?: {
+    monthCostWan: number;
+    selfHostedSaveWan: number;
+    perCallYuan: number;
+  };
+  /** Connector 累计统计 */
+  connectorStats?: {
+    code: string;
+    totalIngested: number;
+    errors: number;
+    completeness: number;
+  }[];
+  /** 字典匹配 */
+  dictMatch?: {
+    matchRate: number;
+    pendingManual: number;
+    topAbnormalFields: { field: string; count: number }[];
+  };
+  /** 告警表 */
+  alertList?: {
+    time: string;
+    level: 'P0' | 'P1' | 'P2' | 'P3';
+    component: string;
+    msg: string;
+    handler: string;
+  }[];
+  /** 系统 SLA 30d 各组件 */
+  sla30d?: {
+    component: string;
+    sla: number;
+  }[];
+  /** 数据导出 Top */
+  exportTop?: {
+    user: string;
+    role: string;
+    exports: number;
+    apiCalls: number;
+  }[];
+  /** 用户活跃 */
+  userActivity?: {
+    online: number;
+    dau7d: number[];
+    wau: number;
+    mau: number;
+    topActive: { user: string; dept: string; workload: number }[];
+  };
 }

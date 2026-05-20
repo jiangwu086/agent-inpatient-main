@@ -584,3 +584,360 @@ export function StatusDot({ status }: { status: 'active' | 'paused' | 'error' })
     }} />
   );
 }
+
+// ─────────────────────────────────────────────────────────────
+// 高信息密度 · 新增组件
+// ─────────────────────────────────────────────────────────────
+
+const TONE_COLOR: Record<string, string> = {
+  ok:      '#34d399',
+  warn:    '#fbbf24',
+  danger:  '#f87171',
+  info:    '#60a5fa',
+  neutral: '#cbd5e1',
+};
+
+/** 紧凑大数字 · 带 sparkline + 同比 + 单位 */
+export function BigNumberDense({
+  label, value, unit, delta, spark, tone, subtitle, sparkColor,
+}: {
+  label: string;
+  value: number | string;
+  unit?: string;
+  delta?: number; // 百分比变化, +/-
+  spark?: number[];
+  tone?: 'ok' | 'warn' | 'danger' | 'info' | 'neutral';
+  subtitle?: string;
+  sparkColor?: string;
+}) {
+  const color = tone ? TONE_COLOR[tone] : '#bfdbfe';
+  const display = typeof value === 'number' ? value.toLocaleString() : value;
+  const deltaColor = delta == null ? '#94a3b8' : delta >= 0 ? '#34d399' : '#f87171';
+  const arrow = delta == null ? '' : delta >= 0 ? '▲' : '▼';
+  return (
+    <div style={{
+      background: blue.card,
+      border: `1px solid ${blue.border}`,
+      borderRadius: 8,
+      padding: '10px 12px 8px',
+      position: 'relative',
+      overflow: 'hidden',
+      minHeight: 88,
+    }}>
+      <span style={{ position: 'absolute', top: 0, left: 0, width: 14, height: 1, background: blue.line }} />
+      <span style={{ position: 'absolute', top: 0, left: 0, width: 1, height: 14, background: blue.line }} />
+      <div style={{
+        fontSize: 10, color: blue.muted, letterSpacing: '0.06em',
+        marginBottom: 4, display: 'flex', justifyContent: 'space-between', alignItems: 'baseline',
+      }}>
+        <span style={{ textTransform: 'uppercase' }}>{label}</span>
+        {delta != null && (
+          <span style={{ fontFamily: mono, color: deltaColor, fontSize: 10 }}>
+            {arrow} {Math.abs(delta).toFixed(1)}%
+          </span>
+        )}
+      </div>
+      <div style={{ display: 'flex', alignItems: 'baseline', gap: 4 }}>
+        <span style={{
+          fontFamily: mono, fontSize: 28, fontWeight: 600,
+          color, letterSpacing: '-0.02em', lineHeight: 1.05,
+          textShadow: `0 0 16px ${blue.glow}`,
+        }}>{display}</span>
+        {unit && <span style={{ fontSize: 10, color: blue.muted }}>{unit}</span>}
+      </div>
+      {subtitle && (
+        <div style={{ fontSize: 10, color: blue.muted, marginTop: 3, letterSpacing: '0.04em' }}>
+          {subtitle}
+        </div>
+      )}
+      {spark && spark.length > 1 && (
+        <div style={{ marginTop: 4, height: 22, opacity: 0.85 }}>
+          <Sparkline values={spark} height={22} color={sparkColor ?? color} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 进度点 · 三色 */
+export function ProgressDot({ tone, pulse }: { tone: 'ok' | 'warn' | 'danger'; pulse?: boolean }) {
+  const color = TONE_COLOR[tone];
+  return (
+    <span style={{
+      display: 'inline-block', width: 7, height: 7, borderRadius: '50%',
+      background: color, boxShadow: `0 0 6px ${color}`,
+      animation: pulse ? 'cockpitPulse 1.6s ease-out infinite' : undefined,
+    }} />
+  );
+}
+
+/** 同比/环比徽章 */
+export function DeltaBadge({ delta, inverse }: { delta: number; inverse?: boolean }) {
+  const positive = delta >= 0;
+  const good = inverse ? !positive : positive;
+  const color = good ? '#34d399' : '#f87171';
+  return (
+    <span style={{
+      fontFamily: mono, fontSize: 10, color,
+      padding: '1px 5px', borderRadius: 3,
+      background: `${color}1c`,
+      letterSpacing: '0.02em',
+    }}>
+      {positive ? '▲' : '▼'} {Math.abs(delta).toFixed(1)}%
+    </span>
+  );
+}
+
+/** 紧凑表格 · 深色 · 数值染色 */
+export type DenseTableCol<T> = {
+  key: string;
+  title: string;
+  width?: number | string;
+  align?: 'left' | 'right' | 'center';
+  render?: (row: T, i: number) => ReactNode;
+};
+export function DenseTable<T>({
+  columns, rows, maxHeight, rowHeight = 26, zebra = true,
+}: {
+  columns: DenseTableCol<T>[];
+  rows: T[];
+  maxHeight?: number;
+  rowHeight?: number;
+  zebra?: boolean;
+}) {
+  const gridTemplate = columns.map((c) => (typeof c.width === 'number' ? `${c.width}px` : c.width || '1fr')).join(' ');
+  return (
+    <div style={{
+      maxHeight, overflow: 'auto',
+      border: `1px solid ${blue.border}`, borderRadius: 6,
+      fontSize: 11, fontFamily: mono,
+    }}>
+      <div style={{
+        display: 'grid', gridTemplateColumns: gridTemplate,
+        padding: '5px 8px', background: 'rgba(15,30,58,0.85)',
+        position: 'sticky', top: 0, zIndex: 1,
+        color: blue.muted, letterSpacing: '0.06em', fontSize: 10,
+        borderBottom: `1px solid ${blue.border}`, textTransform: 'uppercase',
+      }}>
+        {columns.map((c) => (
+          <span key={c.key} style={{ textAlign: c.align ?? 'left' }}>{c.title}</span>
+        ))}
+      </div>
+      {rows.map((r, i) => (
+        <div key={i} style={{
+          display: 'grid', gridTemplateColumns: gridTemplate,
+          padding: '0 8px', alignItems: 'center', height: rowHeight,
+          background: zebra && i % 2 === 1 ? 'rgba(96,165,250,0.04)' : 'transparent',
+          color: '#cbd5e1',
+          borderBottom: '1px solid rgba(96,165,250,0.06)',
+        }}>
+          {columns.map((c) => (
+            <div key={c.key} style={{
+              textAlign: c.align ?? 'left',
+              whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis',
+            }}>
+              {c.render ? c.render(r, i) : (r as Record<string, unknown>)[c.key] as ReactNode}
+            </div>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** 热力矩阵 · 行 × 列单元格染色 */
+export function HeatMatrix({
+  rows, cols, values, cellSize = 28, format,
+}: {
+  rows: string[];
+  cols: string[];
+  values: number[][]; // [row][col]
+  cellSize?: number;
+  format?: (v: number) => string;
+}) {
+  const flat = values.flat();
+  const max = Math.max(...flat, 1);
+  const min = Math.min(...flat, 0);
+  const span = max - min || 1;
+  const tone = (v: number) => {
+    const t = (v - min) / span;
+    if (t > 0.85) return '#f87171';
+    if (t > 0.65) return '#fbbf24';
+    if (t > 0.40) return '#60a5fa';
+    return '#1e3a8a';
+  };
+  return (
+    <div style={{ display: 'inline-block', fontFamily: mono, fontSize: 10 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: `80px repeat(${cols.length}, ${cellSize}px)`, gap: 2, marginBottom: 2 }}>
+        <span />
+        {cols.map((c) => (
+          <span key={c} style={{ color: blue.muted, textAlign: 'center', fontSize: 9 }}>{c}</span>
+        ))}
+      </div>
+      {rows.map((rname, ri) => (
+        <div key={rname} style={{ display: 'grid', gridTemplateColumns: `80px repeat(${cols.length}, ${cellSize}px)`, gap: 2, marginBottom: 2 }}>
+          <span style={{ color: '#cbd5e1', fontSize: 10, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{rname}</span>
+          {cols.map((_c, ci) => {
+            const v = values[ri]?.[ci] ?? 0;
+            const col = tone(v);
+            return (
+              <span
+                key={ci}
+                style={{
+                  height: cellSize, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                  background: col, opacity: 0.85,
+                  color: '#0a1429', fontWeight: 600,
+                  borderRadius: 3, fontSize: 10,
+                }}
+                title={format ? format(v) : String(v)}
+              >
+                {format ? format(v) : v}
+              </span>
+            );
+          })}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** 微柱状 · 横向竖条 */
+export function Sparkbar({ values, height = 28, color }: {
+  values: number[]; height?: number; color?: string;
+}) {
+  const max = Math.max(...values, 1);
+  const col = color ?? blue.line;
+  return (
+    <div style={{ display: 'flex', alignItems: 'flex-end', gap: 2, height, width: '100%' }}>
+      {values.map((v, i) => (
+        <span key={i} style={{
+          flex: 1, height: `${(v / max) * 100}%`,
+          background: `linear-gradient(180deg, ${col} 0%, ${col}66 100%)`,
+          borderRadius: 1, minHeight: 1,
+        }} />
+      ))}
+    </div>
+  );
+}
+
+/** 警示徽章 · 脉冲点 */
+export function PulseBadge({ label, tone }: { label: string; tone: 'ok' | 'warn' | 'danger' }) {
+  const color = TONE_COLOR[tone];
+  return (
+    <span style={{
+      display: 'inline-flex', alignItems: 'center', gap: 4,
+      fontSize: 10, fontFamily: mono, color,
+      padding: '1px 6px', borderRadius: 3,
+      background: `${color}1c`, border: `1px solid ${color}55`,
+      letterSpacing: '0.06em', textTransform: 'uppercase',
+    }}>
+      <ProgressDot tone={tone} pulse />
+      {label}
+    </span>
+  );
+}
+
+/** dense section header · 分隔小标 */
+export function DenseSectionTitle({ children, right }: { children: ReactNode; right?: ReactNode }) {
+  return (
+    <div style={{
+      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+      fontSize: 10, color: blue.muted, letterSpacing: '0.08em',
+      textTransform: 'uppercase', margin: '8px 0 6px',
+    }}>
+      <span>{children}</span>
+      {right}
+    </div>
+  );
+}
+
+/** 卡片更新时间戳 · 右上 */
+export function UpdateStamp({ time }: { time: string }) {
+  return (
+    <span style={{
+      fontFamily: mono, fontSize: 9, color: blue.muted,
+      letterSpacing: '0.06em',
+    }}>
+      ⟳ {time}
+    </span>
+  );
+}
+
+/** 紧凑卡片 · 比 CockpitCard padding 更小 */
+export function DenseCard({
+  title, hint, action, children, style, span,
+}: {
+  title: string;
+  hint?: string;
+  action?: ReactNode;
+  children: ReactNode;
+  style?: CSSProperties;
+  span?: number;
+}) {
+  return (
+    <div style={{
+      background: blue.card,
+      border: `1px solid ${blue.border}`,
+      borderRadius: 8,
+      padding: '10px 12px',
+      position: 'relative',
+      gridColumn: span ? `span ${span}` : undefined,
+      ...style,
+    }}>
+      <div style={{
+        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        marginBottom: 8,
+      }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8 }}>
+          <span style={{ width: 2, height: 11, background: blue.line, borderRadius: 1 }} />
+          <span style={{ fontSize: 12, fontWeight: 600, color: blue.title, letterSpacing: '0.04em' }}>{title}</span>
+          {hint && (
+            <span style={{ fontSize: 9, color: blue.muted, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+              · {hint}
+            </span>
+          )}
+        </div>
+        {action}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** 关键值列表 · key:value 两列紧凑 */
+export function KVList({ items }: {
+  items: { label: string; value: ReactNode; tone?: 'ok' | 'warn' | 'danger' | 'info' | 'neutral' }[];
+}) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+      {items.map((it, i) => (
+        <div key={i} style={{
+          display: 'flex', justifyContent: 'space-between', alignItems: 'baseline',
+          fontSize: 11, paddingBottom: 3,
+          borderBottom: i < items.length - 1 ? '1px dashed rgba(96,165,250,0.1)' : undefined,
+        }}>
+          <span style={{ color: blue.muted, letterSpacing: '0.04em' }}>{it.label}</span>
+          <span style={{
+            fontFamily: mono, fontWeight: 600,
+            color: it.tone ? TONE_COLOR[it.tone] : '#bfdbfe',
+          }}>
+            {it.value}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** 全局 keyframes 注入 */
+export function CockpitKeyframes() {
+  return (
+    <style>{`
+      @keyframes cockpitPulse {
+        0%   { transform: scale(1);   opacity: 1; }
+        70%  { transform: scale(2.4); opacity: 0; }
+        100% { transform: scale(2.4); opacity: 0; }
+      }
+    `}</style>
+  );
+}

@@ -1029,11 +1029,9 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
   return (
     <div ref={scrollRef as any} style={{
       flex: 1, overflowY: 'auto',
-      padding: '10px 14px 60vh 14px',
+      padding: '10px 24px 60vh 14px',
       scrollbarGutter: 'stable',
     }}>
-      {/* SectionNav 浮岛占位 —— 让正文绕过 nav 自动缩进（文字到 nav 前换行） */}
-      <div aria-hidden style={{ float: 'right', width: 96, height: 540, marginLeft: 16, pointerEvents: 'none' }} />
       {/* 住院时间轴 —— 左侧 D# chips（最近 7 天），右侧区间选择器（最长 1 年）*/}
       <DateTimeline
         days={days}

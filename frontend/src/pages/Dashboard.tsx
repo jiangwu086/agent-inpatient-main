@@ -298,17 +298,9 @@ export default function Dashboard() {
             padding: '12px 14px 8px', flexShrink: 0,
             display: 'flex', alignItems: 'center', gap: 6,
           }}>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 14, fontWeight: 600, color: '#09090b' }}>{bucket.label}</div>
-              <div style={{ fontSize: 11, color: '#71717a' }}>
-                {filtered.length} 条 · 按 SLA 排序
-                {!(dateRange[0].isSame(dayjs().startOf('day')) && dateRange[1].isSame(dayjs().endOf('day'))) && (
-                  <span style={{ marginLeft: 6, color: '#2563eb', fontFamily: "'JetBrains Mono'" }}>
-                    · {dateRange[0].format('MM/DD')}{dateRange[0].isSame(dateRange[1], 'day') ? '' : `–${dateRange[1].format('MM/DD')}`}
-                  </span>
-                )}
-              </div>
-            </div>
+            <Input size="small" prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 11 }} />}
+              placeholder="搜索患者 / 床号 / 任务" value={search} onChange={(e) => setSearch(e.target.value)} allowClear
+              style={{ flex: 1, minWidth: 0 }} />
             <Popover
               placement="bottomRight"
               trigger="click"
@@ -332,7 +324,13 @@ export default function Dashboard() {
                 </div>
               }
             >
-              <Tooltip title="日期过滤">
+              <Tooltip title={(() => {
+                const isToday = dateRange[0].isSame(dayjs().startOf('day')) && dateRange[1].isSame(dayjs().endOf('day'));
+                if (isToday) return '日期过滤（当前：今天）';
+                const a = dateRange[0].format('MM/DD');
+                const b = dateRange[1].format('MM/DD');
+                return `日期过滤（${a}${dateRange[0].isSame(dateRange[1], 'day') ? '' : `–${b}`}）`;
+              })()}>
                 <Button size="small" type="text" icon={<CalendarOutlined style={{
                   color: dateRange[0].isSame(dayjs().startOf('day')) && dateRange[1].isSame(dayjs().endOf('day')) ? '#71717a' : '#2563eb',
                 }} />} />
@@ -346,11 +344,6 @@ export default function Dashboard() {
                 { value: 'medium', label: '中危' },
                 { value: 'low', label: '关注' },
               ]} />
-          </div>
-
-          <div style={{ padding: '4px 14px 8px', flexShrink: 0 }}>
-            <Input size="small" prefix={<SearchOutlined style={{ color: '#a1a1aa', fontSize: 11 }} />}
-              placeholder="搜索患者 / 床号 / 任务" value={search} onChange={(e) => setSearch(e.target.value)} allowClear />
           </div>
 
           <div style={{ flex: 1, overflowY: 'auto' }}>
@@ -453,8 +446,7 @@ export default function Dashboard() {
 
               {/* 单据 Body + 右侧 ToC nav —— absolute 浮动不占栏 */}
               <div style={{ flex: 1, position: 'relative', overflow: 'hidden', background: '#f8fafc' }}>
-                <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 14px 10px 14px', scrollbarGutter: 'stable' }}>
-                <div aria-hidden style={{ float: 'right', width: 96, height: 540, marginLeft: 16, pointerEvents: 'none' }} />
+                <div ref={bodyScrollRef} style={{ height: '100%', overflowY: 'auto', padding: '10px 24px 10px 14px', scrollbarGutter: 'stable' }}>
                 {/* ─── 病案首页 ─── */}
                 <HisBox id="sec-basic" source="HIS" title="病案首页 / 入院信息">
                   <HisGrid items={[

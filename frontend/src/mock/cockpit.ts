@@ -1,65 +1,237 @@
 // 领导驾驶舱 mock 数据 · 协和医院 · 药学场景
+// 信息密度大幅提升：每个驾驶舱 20+ 数据块
 import type {
   CockpitDirectorData,
   CockpitHospitalData,
   CockpitOperationsData,
 } from '@/types';
 
+// ─── 工具函数 ────────────────────────────────────────────
+function genDates(n: number, end = '2026-05-20'): string[] {
+  const out: string[] = [];
+  const base = new Date(end);
+  for (let i = n - 1; i >= 0; i--) {
+    const d = new Date(base.getTime() - i * 86400000);
+    out.push(`${d.getMonth() + 1}-${d.getDate()}`);
+  }
+  return out;
+}
+
+function genSeries(seed: number, n: number, base: number, jitter: number, trend = 0): number[] {
+  const out: number[] = [];
+  let s = seed;
+  for (let i = 0; i < n; i++) {
+    s = (s * 9301 + 49297) % 233280;
+    const r = s / 233280;
+    out.push(Math.max(0, Math.round(base + (r - 0.5) * jitter + trend * i)));
+  }
+  return out;
+}
+
+// ─── 药剂科主任驾驶舱 ───────────────────────────────────
 export const cockpitDirector: CockpitDirectorData = {
   hospital: '北京协和医院',
   department: '药剂科',
   asOf: '2026-05-20 09:42',
   workload: {
-    todayReview: 412,  monthReview: 8473,
-    todayRound: 38,    monthRound: 712,
-    todayConsult: 17,  monthConsult: 286,
-    todayEducation: 24, monthEducation: 421,
+    todayReview: 1847,  monthReview: 38274,
+    todayRound: 142,    monthRound: 2876,
+    todayConsult: 47,   monthConsult: 943,
+    todayEducation: 86, monthEducation: 1742,
   },
   intervention: {
-    monthCount: 1248,
+    monthCount: 3284,
     acceptRate: 0.892,
-    highRiskBlocked: 73,
-    savedCostYuan: 184600,
+    highRiskBlocked: 217,
+    savedCostYuan: 486200,
   },
   antibiotics: {
-    monthDddTotal: 28453,
+    monthDddTotal: 58472,
     intensity: 38.6,
     restrictedRatio: 0.247,
     trend7d: [37.8, 38.1, 39.4, 38.7, 38.9, 37.5, 38.6],
   },
   agents: {
-    monthCalls: 24376,
+    monthCalls: 78436,
     overallAcceptRate: 0.874,
     top5: [
-      { name: '抗菌药审方智能体',     calls: 5842, acceptRate: 0.91 },
-      { name: '万古霉素 TDM 解读',    calls: 3217, acceptRate: 0.88 },
-      { name: '华法林 INR 监测',      calls: 2184, acceptRate: 0.93 },
-      { name: 'eGFR 剂量调整',        calls: 1976, acceptRate: 0.85 },
-      { name: '高警示药品复核',        calls: 1648, acceptRate: 0.90 },
+      { name: '抗菌药审方智能体', calls: 14872, acceptRate: 0.91 },
+      { name: '万古霉素 TDM 解读', calls: 8473, acceptRate: 0.92 },
+      { name: '华法林 INR 监测', calls: 6218, acceptRate: 0.94 },
+      { name: 'eGFR 剂量调整', calls: 5947, acceptRate: 0.85 },
+      { name: '高警示药品复核', calls: 4862, acceptRate: 0.90 },
     ],
   },
   pharmacists: [
-    { name: '张明华', dept: '心内', monthWorkload: 1284, acceptRate: 0.91 },
-    { name: '李婉清', dept: 'ICU',  monthWorkload: 1156, acceptRate: 0.94 },
+    { name: '张明华', dept: '心内 CCU', monthWorkload: 1284, acceptRate: 0.91 },
+    { name: '李婉清', dept: 'RICU', monthWorkload: 1196, acceptRate: 0.94 },
     { name: '王志刚', dept: '感染', monthWorkload: 1098, acceptRate: 0.89 },
-    { name: '陈思源', dept: '消化', monthWorkload: 984,  acceptRate: 0.88 },
-    { name: '林雨桐', dept: '呼吸', monthWorkload: 872,  acceptRate: 0.90 },
-    { name: '赵宇轩', dept: '肿瘤', monthWorkload: 756,  acceptRate: 0.87 },
-    { name: '刘雪琴', dept: '门诊', monthWorkload: 614,  acceptRate: 0.92 },
-    { name: '吴佳蕊', dept: '儿科', monthWorkload: 487,  acceptRate: 0.93 },
+    { name: '陈思源', dept: '消化', monthWorkload: 984, acceptRate: 0.88 },
+    { name: '林雨桐', dept: '呼吸', monthWorkload: 872, acceptRate: 0.90 },
+    { name: '赵宇轩', dept: '肿瘤', monthWorkload: 826, acceptRate: 0.87 },
+    { name: '刘雪琴', dept: '神外', monthWorkload: 784, acceptRate: 0.92 },
+    { name: '吴佳蕊', dept: '儿科', monthWorkload: 687, acceptRate: 0.93 },
+    { name: '孙立伟', dept: '血液', monthWorkload: 642, acceptRate: 0.88 },
+    { name: '周雯婷', dept: '妇产', monthWorkload: 528, acceptRate: 0.90 },
+    { name: '黄子豪', dept: '急诊', monthWorkload: 487, acceptRate: 0.85 },
+    { name: '杨梓萱', dept: '门诊', monthWorkload: 412, acceptRate: 0.92 },
   ],
   quality: {
-    irrationalRx: 47,
-    adrReports: 19,
+    irrationalRx: 247,
+    adrReports: 84,
     criticalValueAvgMin: 8.4,
   },
+
+  // ─── 新增：今日实时 ──────────────────────────────────
+  todayReview: {
+    total: 1847,
+    intercepted: 184,
+    interceptRate: 0.0996,
+    byRisk: [
+      { level: '高危', count: 18 },
+      { level: '中危', count: 47 },
+      { level: '低危', count: 86 },
+      { level: '提示', count: 33 },
+    ],
+    deltaPct: 4.2,
+  },
+  todayAgentByType: [
+    { type: '审方监护', calls: 1284, accepted: 1147, rejected: 137, acceptRate: 0.893 },
+    { type: 'TDM 解读', calls: 86, accepted: 81, rejected: 5, acceptRate: 0.942 },
+    { type: '会诊摘要', calls: 47, accepted: 42, rejected: 5, acceptRate: 0.894 },
+    { type: '用药重整', calls: 142, accepted: 121, rejected: 21, acceptRate: 0.852 },
+    { type: '出院教育', calls: 86, accepted: 84, rejected: 2, acceptRate: 0.977 },
+    { type: 'DDI 检测', calls: 412, accepted: 376, rejected: 36, acceptRate: 0.913 },
+    { type: 'ADR 识别', calls: 187, accepted: 162, rejected: 25, acceptRate: 0.866 },
+    { type: '抗菌点评', calls: 247, accepted: 224, rejected: 23, acceptRate: 0.907 },
+  ],
+  todaySpecialAbApproval: {
+    pending: 7,
+    approved: 23,
+    rejected: 4,
+    slaTimeout: 2,
+    avgRespMin: 18.4,
+  },
+  todayTdm: [
+    { drug: '万古霉素',   samples: 28, abnormal: 6, avgConc: '14.2 mg/L' },
+    { drug: '伏立康唑',   samples: 14, abnormal: 3, avgConc: '2.8 mg/L'  },
+    { drug: '他克莫司',   samples: 22, abnormal: 5, avgConc: '8.4 ng/mL' },
+    { drug: '环孢素',     samples:  9, abnormal: 2, avgConc: '142 ng/mL' },
+  ],
+  todayCriticalValue: {
+    lab: 18,
+    pharm: 7,
+    avgRespMin: 8.4,
+    timeout: 1,
+  },
+  todayAdr: {
+    spontaneous: 4,
+    aiDetected: 11,
+    severe: 1,
+    handled: 13,
+  },
+  monthRxReview: {
+    total: 4286,
+    rationalRate: 0.942,
+    irrationalTop3: [
+      { type: '剂量错误',     count: 87 },
+      { type: '药物相互作用',  count: 62 },
+      { type: '适应症外用药',  count: 48 },
+    ],
+  },
+  monthSpecialReviews: [
+    { name: '抗菌药专项',     target: 800, done: 742, irregularRate: 0.082 },
+    { name: 'PPI 专项',       target: 400, done: 386, irregularRate: 0.124 },
+    { name: '中药注射剂',     target: 300, done: 287, irregularRate: 0.067 },
+    { name: '麻精药品',       target: 250, done: 248, irregularRate: 0.012 },
+    { name: '抗肿瘤药',       target: 350, done: 318, irregularRate: 0.094 },
+  ],
+  monthInterventionBreakdown: [
+    { category: '医嘱会诊',   count: 943,  accepted: 847 },
+    { category: '用药重整',   count: 786,  accepted: 712 },
+    { category: '患者教育',   count: 1142, accepted: 1098 },
+    { category: '营养支持',   count: 287,  accepted: 254 },
+    { category: '高危拦截',   count: 217,  accepted: 217 },
+    { category: '剂量优化',   count: 482,  accepted: 428 },
+  ],
+  criticalRespTrend: {
+    dates: genDates(7),
+    p50: [6.8, 7.2, 7.8, 6.4, 8.1, 7.9, 8.4],
+    p95: [18.2, 19.4, 22.6, 17.8, 21.2, 23.4, 20.8],
+    timeouts: [0, 1, 2, 0, 1, 2, 1],
+  },
+  severeAdrTimeline: [
+    { date: '05-19', patient: 'P-238471', drug: '万古霉素',    grade: 3, outcome: '已处置' },
+    { date: '05-17', patient: 'P-238294', drug: '美罗培南',    grade: 3, outcome: '已处置' },
+    { date: '05-14', patient: 'P-237842', drug: '利奈唑胺',    grade: 4, outcome: '住院延长' },
+    { date: '05-12', patient: 'P-237618', drug: '伊立替康',    grade: 3, outcome: '已处置' },
+    { date: '05-08', patient: 'P-237142', drug: '两性霉素 B',  grade: 4, outcome: '转 ICU' },
+    { date: '05-04', patient: 'P-236847', drug: '万古霉素',    grade: 3, outcome: '已处置' },
+    { date: '04-28', patient: 'P-236284', drug: '伏立康唑',    grade: 3, outcome: '已处置' },
+  ],
+  highAlertSupervision: [
+    { drug: '10% 氯化钾',      uses: 142, abnormal: 3 },
+    { drug: '25% 硫酸镁',      uses:  86, abnormal: 1 },
+    { drug: '胰岛素',          uses: 247, abnormal: 8 },
+    { drug: '肝素钠',          uses: 184, abnormal: 4 },
+    { drug: '化疗药 (顺铂)',   uses:  47, abnormal: 2 },
+    { drug: '化疗药 (紫杉醇)', uses:  38, abnormal: 1 },
+  ],
+  agentDetail: [
+    { name: '抗菌药审方',    calls: 14872, acceptRate: 0.91, p95Ms: 1840, errorRate: 0.003, topError: '字典未匹配' },
+    { name: '万古 TDM',      calls:  8473, acceptRate: 0.92, p95Ms: 2240, errorRate: 0.008, topError: 'eGFR 缺失' },
+    { name: '华法林 INR',    calls:  6218, acceptRate: 0.94, p95Ms: 1420, errorRate: 0.002, topError: '-' },
+    { name: 'eGFR 调整',     calls:  5947, acceptRate: 0.85, p95Ms: 1180, errorRate: 0.005, topError: '体重缺失' },
+    { name: '高警示复核',    calls:  4862, acceptRate: 0.90, p95Ms:  980, errorRate: 0.001, topError: '-' },
+    { name: 'DDI 检测',      calls:  4218, acceptRate: 0.88, p95Ms: 1340, errorRate: 0.004, topError: '药物未识别' },
+    { name: '抗菌点评',      calls:  3742, acceptRate: 0.86, p95Ms: 2680, errorRate: 0.012, topError: '指南版本' },
+    { name: 'ADR 识别',      calls:  3284, acceptRate: 0.83, p95Ms: 1840, errorRate: 0.009, topError: '关联度低' },
+    { name: '出院教育',      calls:  2186, acceptRate: 0.92, p95Ms: 3240, errorRate: 0.006, topError: '生成超时' },
+    { name: '罕见病用药',    calls:    284, acceptRate: 0.42, p95Ms: 4860, errorRate: 0.058, topError: '知识库缺失' },
+  ],
+  promptCanary: [
+    { agent: '抗菌药审方', version: 'v3.2-canary', canaryPct: 10, canaryAccept: 0.93, mainAccept: 0.91 },
+    { agent: '万古 TDM',   version: 'v2.7-canary', canaryPct: 20, canaryAccept: 0.94, mainAccept: 0.92 },
+    { agent: 'DDI 检测',   version: 'v4.1-canary', canaryPct:  5, canaryAccept: 0.87, mainAccept: 0.88 },
+    { agent: '出院教育',   version: 'v1.8-canary', canaryPct: 15, canaryAccept: 0.94, mainAccept: 0.92 },
+  ],
+  skillTop: [
+    { name: 'drug_interaction_check',  calls: 8472, errorRate: 0.004 },
+    { name: 'egfr_calculator',         calls: 6218, errorRate: 0.002 },
+    { name: 'tdm_pharmacokinetics',    calls: 4173, errorRate: 0.008 },
+    { name: 'allergy_match',           calls: 3842, errorRate: 0.001 },
+    { name: 'antibiotic_ddd_calc',     calls: 3247, errorRate: 0.003 },
+    { name: 'fhir_patient_fetch',      calls: 2986, errorRate: 0.012 },
+    { name: 'inr_dose_advisor',        calls: 2184, errorRate: 0.005 },
+    { name: 'lab_critical_value',      calls: 1972, errorRate: 0.002 },
+    { name: 'prescription_validator',  calls: 1648, errorRate: 0.007 },
+    { name: 'cyp450_substrate_check',  calls: 1284, errorRate: 0.018 },
+  ],
+  onlinePharmacists: [
+    { name: '张明华', dept: '心内 CCU', status: 'online', pending: 4, todayDone: 47 },
+    { name: '李婉清', dept: 'RICU',     status: 'busy',   pending: 8, todayDone: 52 },
+    { name: '王志刚', dept: '感染',     status: 'online', pending: 2, todayDone: 41 },
+    { name: '陈思源', dept: '消化',     status: 'online', pending: 3, todayDone: 38 },
+    { name: '林雨桐', dept: '呼吸',     status: 'busy',   pending: 6, todayDone: 36 },
+    { name: '赵宇轩', dept: '肿瘤',     status: 'online', pending: 1, todayDone: 32 },
+    { name: '刘雪琴', dept: '神外',     status: 'online', pending: 2, todayDone: 28 },
+    { name: '吴佳蕊', dept: '儿科',     status: 'offline', pending: 0, todayDone: 0 },
+  ],
+  weekSchedule: [
+    { pharmacist: '张明华', shifts: ['早', '早', '中', '中', '休', '休', '夜'] },
+    { pharmacist: '李婉清', shifts: ['夜', '休', '早', '早', '中', '中', '休'] },
+    { pharmacist: '王志刚', shifts: ['中', '中', '夜', '休', '早', '早', '中'] },
+    { pharmacist: '陈思源', shifts: ['休', '夜', '休', '早', '早', '中', '中'] },
+    { pharmacist: '林雨桐', shifts: ['早', '中', '中', '夜', '休', '早', '早'] },
+  ],
 };
 
+// ─── 院领导驾驶舱 ──────────────────────────────────────
 export const cockpitHospital: CockpitHospitalData = {
   hospital: '北京协和医院',
   asOf: '2026-05-20 09:42',
   ops: {
-    inHouse: 2148,
+    inHouse: 1487,
     todayDischarge: 137,
     todayAdmission: 142,
     bedUseRate: 0.934,
@@ -67,33 +239,35 @@ export const cockpitHospital: CockpitHospitalData = {
     criticalCount: 86,
   },
   drugSafety: {
-    todayCriticalValue: 13,
-    todayAdr: 4,
-    highAlertUses: 218,
-    antibioticsDdd: 947,
+    todayCriticalValue: 25,
+    todayAdr: 15,
+    highAlertUses: 487,
+    antibioticsDdd: 1842,
   },
   aiValue: {
-    monthSavedYuan: 1284600,
-    monthSavedHours: 1842,
-    monthAgentCalls: 24376,
+    monthSavedYuan: 4286000,
+    monthSavedHours: 4842,
+    monthAgentCalls: 78436,
     systemSla: 0.9987,
   },
   departments: [
-    { name: '内科',   value: 28 },
-    { name: '外科',   value: 22 },
-    { name: 'ICU',    value: 18 },
-    { name: '急诊',   value: 14 },
-    { name: '儿科',   value: 10 },
-    { name: '肿瘤',   value: 8 },
+    { name: '内科',   value: 38 },
+    { name: '外科',   value: 28 },
+    { name: 'ICU',    value: 22 },
+    { name: '急诊',   value: 18 },
+    { name: '儿科',   value: 14 },
+    { name: '妇产',   value: 12 },
+    { name: '肿瘤',   value: 16 },
+    { name: '血液',   value: 8  },
   ],
   health: {
     connectors: [
-      { code: 'HIS-HZB',  name: 'HIS · 惠众博',     status: 'active', rate: 4820 },
-      { code: 'LIS-HW',   name: 'LIS · 海泰',        status: 'active', rate: 1276 },
-      { code: 'PACS-DR',  name: 'PACS · 东软',       status: 'active', rate: 384 },
-      { code: 'EMR-DH',   name: 'EMR · 东华',        status: 'active', rate: 2148 },
-      { code: 'PIV-WS',   name: 'PIVAS · 卫生信息',   status: 'paused', rate: 0 },
-      { code: 'CIS-LM',   name: 'CIS · 蓝怡',        status: 'active', rate: 612 },
+      { code: 'HIS-HZB',  name: 'HIS · 惠众博',   status: 'active', rate: 4820 },
+      { code: 'LIS-HW',   name: 'LIS · 海泰',     status: 'active', rate: 1276 },
+      { code: 'PACS-DR',  name: 'PACS · 东软',    status: 'active', rate: 384 },
+      { code: 'EMR-DH',   name: 'EMR · 东华',     status: 'active', rate: 2148 },
+      { code: 'PIV-WS',   name: 'PIVAS · 卫信',   status: 'paused', rate: 0 },
+      { code: 'CIS-LM',   name: 'CIS · 蓝怡',     status: 'active', rate: 612 },
     ],
     ingestRatePerHour: 9240,
     sla7d: [0.999, 0.998, 0.999, 0.997, 0.999, 0.999, 0.9987],
@@ -104,28 +278,158 @@ export const cockpitHospital: CockpitHospitalData = {
     grade3:    { label: '等保三级',     value: '已通过', tone: 'ok' },
     rxReview:  { label: '处方点评覆盖', value: '87.4%', tone: 'warn' },
   },
+
+  // ─── 新增字段 ──────────────────────────────────────
+  todayExtra: {
+    surgery: 187,
+    emergency: 642,
+    outpatient: 4827,
+    drugTurnoverDays: 28.4,
+  },
+  ops30dTrend: {
+    dates: genDates(30),
+    admission: genSeries(11, 30, 145, 35),
+    discharge: genSeries(13, 30, 140, 32),
+    bedRate:   genSeries(17, 30, 92, 6).map((v) => v / 100),
+  },
+  wardBedHeat: [
+    { ward: '内科 7 楼',   total: 80, used: 78, rate: 0.975, tone: 'danger' },
+    { ward: '内科 8 楼',   total: 80, used: 74, rate: 0.925, tone: 'warn'   },
+    { ward: '外科 9 楼',   total: 72, used: 65, rate: 0.903, tone: 'warn'   },
+    { ward: '外科 10 楼',  total: 72, used: 58, rate: 0.806, tone: 'ok'     },
+    { ward: '心内 CCU',    total: 24, used: 23, rate: 0.958, tone: 'danger' },
+    { ward: '综合 ICU',    total: 32, used: 30, rate: 0.938, tone: 'warn'   },
+    { ward: 'RICU',        total: 16, used: 15, rate: 0.938, tone: 'warn'   },
+    { ward: '急诊留观',    total: 48, used: 36, rate: 0.750, tone: 'ok'     },
+    { ward: '儿科病房',    total: 40, used: 32, rate: 0.800, tone: 'ok'     },
+    { ward: '妇产病房',    total: 56, used: 48, rate: 0.857, tone: 'ok'     },
+    { ward: '肿瘤病房',    total: 64, used: 58, rate: 0.906, tone: 'warn'   },
+    { ward: '血液病房',    total: 24, used: 22, rate: 0.917, tone: 'warn'   },
+  ],
+  drugSafetyExt: {
+    rxCompliance: 0.942,
+    abIntensity: 38.6,
+    monthAdrTotal: 84,
+    monthAdrSevere: 12,
+    monthAdrReported: 78,
+    highAlertStockWarn: 4,
+    narcoticStockWarn: 2,
+  },
+  finance: {
+    monthDrugRevenueWan: 8642,
+    drugRatioPct: 26.4,
+    drugConsRatioPct: 38.7,
+    centralProcRatePct: 84.2,
+    yoyPct: -3.4,
+    stockTurnoverDays: 28.4,
+    expiringStockWan: 142,
+  },
+  aiValueExt: {
+    ytdSavedWan: 1846,
+    ytdSavedHours: 21478,
+    overallAcceptRate: 0.874,
+    coverage: [
+      { scene: '处方审核', pct: 0.96 },
+      { scene: '医嘱审核', pct: 0.88 },
+      { scene: '患者监护', pct: 0.62 },
+      { scene: '药学会诊', pct: 0.74 },
+      { scene: '用药教育', pct: 0.41 },
+    ],
+  },
+  complianceExt: {
+    rxReviewRate: 0.874,
+    abSpecialReviewRate: 0.928,
+    adrTimelyRate: 0.964,
+    drgUploadRate: 0.998,
+    smartAuditHit: 247,
+    himss: '7 级在评',
+    xinchuangProgress: 0.62,
+  },
+  moduleSla: [
+    { name: '业务后端 API',  sla: 0.9994, status: 'ok'   },
+    { name: 'AI Engine',     sla: 0.9982, status: 'ok'   },
+    { name: 'PostgreSQL',    sla: 0.9998, status: 'ok'   },
+    { name: 'Redis',         sla: 0.9999, status: 'ok'   },
+    { name: 'vLLM 集群',     sla: 0.9947, status: 'warn' },
+    { name: 'Connector 总',  sla: 0.9842, status: 'warn' },
+  ],
+  securityEvents: [
+    { type: '登录异常',      count: 14, tone: 'warn'   },
+    { type: '越权访问',      count: 2,  tone: 'danger' },
+    { type: '数据导出',      count: 87, tone: 'ok'     },
+    { type: '审计告警',      count: 6,  tone: 'warn'   },
+    { type: '密码策略违规',  count: 3,  tone: 'warn'   },
+    { type: '可疑 IP',       count: 1,  tone: 'danger' },
+  ],
+  benchmark: [
+    { metric: 'DDD/100 床日',   ours: '38.6', peer: '42.4', rank: '11/68 三甲', tone: 'ok'   },
+    { metric: '抗菌药使用率',    ours: '32.4%', peer: '38.6%', rank: '14/68',    tone: 'ok'   },
+    { metric: '药占比',         ours: '26.4%', peer: '28.2%', rank: '22/68',    tone: 'ok'   },
+    { metric: 'ADR 上报率',     ours: '92.8%', peer: '78.4%', rank: '4/68',     tone: 'ok'   },
+    { metric: '平均住院日',     ours: '7.8',   peer: '8.4',   rank: '9/68',     tone: 'ok'   },
+    { metric: '处方合理率',     ours: '94.2%', peer: '93.1%', rank: '18/68',    tone: 'warn' },
+  ],
+  monthlyTrend: [
+    { metric: '在院患者',     current: '1,487', last: '1,452', delta:  2.4 },
+    { metric: '日均入院',     current: '142',   last: '138',   delta:  2.9 },
+    { metric: '床位使用率',   current: '93.4%', last: '91.8%', delta:  1.6 },
+    { metric: '抗菌药 DDD',   current: '38.6',  last: '39.4',  delta: -2.0 },
+    { metric: 'AI 调用',      current: '78.4k', last: '71.2k', delta: 10.1 },
+    { metric: '药占比',       current: '26.4%', last: '27.1%', delta: -2.6 },
+  ],
+  connectorLag: [
+    { code: 'HIS-HZB', lagSec: 2 },
+    { code: 'LIS-HW',  lagSec: 4 },
+    { code: 'PACS-DR', lagSec: 12 },
+    { code: 'EMR-DH',  lagSec: 3 },
+    { code: 'PIV-WS',  lagSec: 0 },
+    { code: 'CIS-LM',  lagSec: 5 },
+  ],
 };
 
-// 30 天日期
-function genDates(n: number): string[] {
-  const out: string[] = [];
-  const base = new Date('2026-05-20');
-  for (let i = n - 1; i >= 0; i--) {
-    const d = new Date(base.getTime() - i * 86400000);
-    out.push(`${d.getMonth() + 1}-${d.getDate()}`);
-  }
-  return out;
-}
+// ─── 业务运营驾驶舱 ─────────────────────────────────────
+const ALL_AGENTS_NAMES = [
+  '抗菌药审方',     '万古霉素 TDM',  '伏立康唑 TDM',  '他克莫司 TDM',
+  '环孢素 TDM',     '华法林 INR',    'eGFR 调整',     '高警示药品复核',
+  'DDI 检测',       '过敏史复核',     '出院用药教育',  '住院重整',
+  '抗菌专项点评',   'ADR 识别',      '会诊摘要生成',   '查房提醒',
+  '药学知识问答',   '相互作用检测',   '医嘱合规审核',   '镇痛阶梯建议',
+  '草本药相互作用', '中药煎服指导',   '罕见病用药',     '化疗方案审核',
+  '营养支持建议',   '麻精药品复核',
+];
 
-function genSeries(seed: number, n: number, base: number, jitter: number): number[] {
-  const out: number[] = [];
-  let s = seed;
-  for (let i = 0; i < n; i++) {
-    s = (s * 9301 + 49297) % 233280;
-    const r = s / 233280;
-    out.push(Math.max(0, Math.round(base + (r - 0.5) * jitter)));
-  }
-  return out;
+function buildAllAgents() {
+  const types = ['审方', 'TDM', '审方', 'TDM', 'TDM', '监护', '审方', '审方',
+    '审方', '审方', '教育', '重整', '点评', 'ADR', '会诊', '提醒',
+    'QA', '审方', '审方', '建议', '审方', 'QA', 'QA', '点评',
+    '建议', '审方'];
+  const baseCalls = [5842, 3217, 1842, 1648, 982, 2184, 1976, 1648,
+    1942, 1428, 1276, 1098, 942, 826, 762, 1184,
+    348, 1543, 1247, 217, 124, 86, 38, 412,
+    284, 487];
+  const acceptRates = [0.91, 0.92, 0.91, 0.89, 0.87, 0.94, 0.85, 0.90,
+    0.88, 0.87, 0.89, 0.86, 0.84, 0.83, 0.84, 0.82,
+    0.62, 0.88, 0.86, 0.58, 0.54, 0.49, 0.42, 0.81,
+    0.78, 0.93];
+  const errorRates = [0.003, 0.008, 0.006, 0.007, 0.009, 0.002, 0.005, 0.001,
+    0.004, 0.003, 0.006, 0.008, 0.012, 0.009, 0.014, 0.011,
+    0.024, 0.005, 0.007, 0.038, 0.062, 0.084, 0.124, 0.018,
+    0.026, 0.002];
+  return ALL_AGENTS_NAMES.map((name, i) => {
+    const status =
+      errorRates[i] > 0.05 ? 'danger' :
+      errorRates[i] > 0.02 ? 'warn' :
+      baseCalls[i] < 300 ? 'pilot' : 'ok';
+    return {
+      name, type: types[i],
+      calls7d: baseCalls[i] * 7 / 30,
+      acceptRate: acceptRates[i],
+      errorRate: errorRates[i],
+      p95Ms: 800 + Math.round(Math.random() * 2400),
+      spark: genSeries(100 + i, 7, baseCalls[i] / 30, baseCalls[i] / 60),
+      status: status as 'ok' | 'warn' | 'danger' | 'pilot',
+    };
+  });
 }
 
 export const cockpitOperations: CockpitOperationsData = {
@@ -134,30 +438,30 @@ export const cockpitOperations: CockpitOperationsData = {
   callTrend30d: {
     dates: genDates(30),
     series: [
-      { agent: '抗菌药审方',    values: genSeries(11, 30, 180, 80) },
-      { agent: '万古 TDM',      values: genSeries(23, 30, 110, 50) },
-      { agent: '华法林 INR',    values: genSeries(37, 30,  72, 30) },
-      { agent: 'eGFR 调整',     values: genSeries(53, 30,  64, 28) },
-      { agent: '高警示复核',    values: genSeries(71, 30,  58, 24) },
-      { agent: '出院教育',      values: genSeries(89, 30,  42, 20) },
+      { agent: '抗菌药审方', values: genSeries(11, 30, 180, 80) },
+      { agent: '万古 TDM',   values: genSeries(23, 30, 110, 50) },
+      { agent: '华法林 INR', values: genSeries(37, 30,  72, 30) },
+      { agent: 'eGFR 调整',  values: genSeries(53, 30,  64, 28) },
+      { agent: '高警示复核', values: genSeries(71, 30,  58, 24) },
+      { agent: '出院教育',   values: genSeries(89, 30,  42, 20) },
     ],
   },
   agentAccept: [
-    { name: '华法林 INR 监测',     acceptRate: 0.94, calls: 2184 },
-    { name: '万古霉素 TDM',        acceptRate: 0.92, calls: 3217 },
-    { name: '抗菌药审方',          acceptRate: 0.91, calls: 5842 },
-    { name: '高警示药品复核',       acceptRate: 0.90, calls: 1648 },
-    { name: '出院用药教育',         acceptRate: 0.89, calls: 1276 },
-    { name: '相互作用检测',         acceptRate: 0.88, calls: 1942 },
-    { name: '过敏史复核',          acceptRate: 0.87, calls: 1428 },
-    { name: 'eGFR 剂量调整',       acceptRate: 0.85, calls: 1976 },
+    { name: '华法林 INR 监测',     acceptRate: 0.94, calls: 6218 },
+    { name: '万古霉素 TDM',        acceptRate: 0.92, calls: 8473 },
+    { name: '抗菌药审方',          acceptRate: 0.91, calls: 14872 },
+    { name: '高警示药品复核',       acceptRate: 0.90, calls: 4862 },
+    { name: '出院用药教育',         acceptRate: 0.89, calls: 2186 },
+    { name: '相互作用检测',         acceptRate: 0.88, calls: 4218 },
+    { name: '过敏史复核',           acceptRate: 0.87, calls: 1428 },
+    { name: 'eGFR 剂量调整',       acceptRate: 0.85, calls: 5947 },
     { name: '会诊摘要生成',         acceptRate: 0.84, calls: 762 },
-    { name: '查房提醒',            acceptRate: 0.82, calls: 1184 },
+    { name: '查房提醒',             acceptRate: 0.82, calls: 1184 },
     { name: '药学知识问答',         acceptRate: 0.62, calls: 348 },
     { name: '镇痛阶梯建议',         acceptRate: 0.58, calls: 217 },
     { name: '草本药相互作用',       acceptRate: 0.54, calls: 124 },
     { name: '中药煎服指导',         acceptRate: 0.49, calls: 86 },
-    { name: '罕见病用药',          acceptRate: 0.42, calls: 38 },
+    { name: '罕见病用药',           acceptRate: 0.42, calls: 38 },
   ],
   skillTop: [
     { name: 'drug_interaction_check',     calls: 8472, errorRate: 0.004 },
@@ -178,19 +482,197 @@ export const cockpitOperations: CockpitOperationsData = {
     trend7d: [7_120_000, 7_480_000, 7_840_000, 8_120_000, 7_640_000, 7_320_000, 7_736_000],
   },
   modelDist: [
-    { model: 'Qwen2.5-72B (vLLM)',  pct: 0.62, calls: 15113 },
-    { model: 'Qwen2.5-32B (vLLM)',  pct: 0.21, calls: 5119 },
-    { model: 'DeepSeek-V3',         pct: 0.11, calls: 2681 },
-    { model: 'Claude Sonnet 4.5',   pct: 0.04, calls: 975 },
-    { model: 'Other',               pct: 0.02, calls: 488 },
+    { model: 'Qwen2.5-72B (vLLM)',  pct: 0.62, calls: 48630 },
+    { model: 'Qwen2.5-32B (vLLM)',  pct: 0.21, calls: 16472 },
+    { model: 'DeepSeek-V3',         pct: 0.11, calls: 8628 },
+    { model: 'Claude Sonnet 4.5',   pct: 0.04, calls: 3137 },
+    { model: 'Other',               pct: 0.02, calls: 1569 },
   ],
   connectors: [
     { code: 'HIS-HZB', name: 'HIS · 惠众博',     ratePerHour: 4820, series: genSeries(101, 7, 4800, 600) },
-    { code: 'LIS-HW',  name: 'LIS · 海泰',        ratePerHour: 1276, series: genSeries(102, 7, 1280, 300) },
-    { code: 'PACS-DR', name: 'PACS · 东软',       ratePerHour:  384, series: genSeries(103, 7,  380, 80)  },
-    { code: 'EMR-DH',  name: 'EMR · 东华',        ratePerHour: 2148, series: genSeries(104, 7, 2150, 400) },
-    { code: 'PIV-WS',  name: 'PIVAS · 卫生信息',   ratePerHour:    0, series: genSeries(105, 7,   60, 30)  },
-    { code: 'CIS-LM',  name: 'CIS · 蓝怡',        ratePerHour:  612, series: genSeries(106, 7,  610, 140) },
+    { code: 'LIS-HW',  name: 'LIS · 海泰',       ratePerHour: 1276, series: genSeries(102, 7, 1280, 300) },
+    { code: 'PACS-DR', name: 'PACS · 东软',      ratePerHour:  384, series: genSeries(103, 7,  380, 80)  },
+    { code: 'EMR-DH',  name: 'EMR · 东华',       ratePerHour: 2148, series: genSeries(104, 7, 2150, 400) },
+    { code: 'PIV-WS',  name: 'PIVAS · 卫信',     ratePerHour:    0, series: genSeries(105, 7,   60, 30)  },
+    { code: 'CIS-LM',  name: 'CIS · 蓝怡',       ratePerHour:  612, series: genSeries(106, 7,  610, 140) },
   ],
   alerts: { p0: 1, p1: 7, p2: 24 },
+
+  // ─── 新增字段 ──────────────────────────────────────
+  allAgents: buildAllAgents(),
+  canaryAgents: [
+    { agent: '抗菌药审方', version: 'v3.2-canary', canaryPct: 10, canaryAccept: 0.93, mainAccept: 0.91, delta:  2.2 },
+    { agent: '万古 TDM',   version: 'v2.7-canary', canaryPct: 20, canaryAccept: 0.94, mainAccept: 0.92, delta:  2.2 },
+    { agent: 'DDI 检测',   version: 'v4.1-canary', canaryPct:  5, canaryAccept: 0.87, mainAccept: 0.88, delta: -1.1 },
+    { agent: '出院教育',   version: 'v1.8-canary', canaryPct: 15, canaryAccept: 0.94, mainAccept: 0.92, delta:  2.2 },
+    { agent: 'ADR 识别',   version: 'v2.3-canary', canaryPct:  8, canaryAccept: 0.86, mainAccept: 0.83, delta:  3.6 },
+    { agent: 'eGFR 调整',  version: 'v3.0-canary', canaryPct: 25, canaryAccept: 0.88, mainAccept: 0.85, delta:  3.5 },
+  ],
+  anomalyAgents: [
+    { name: '罕见病用药',     errorRate: 0.124, msg: '知识库未覆盖' },
+    { name: '中药煎服指导',   errorRate: 0.084, msg: '生成超时'     },
+    { name: '草本药相互作用', errorRate: 0.062, msg: '术语未识别'   },
+    { name: '镇痛阶梯建议',   errorRate: 0.038, msg: '上下文不足'   },
+    { name: '化疗方案审核',   errorRate: 0.026, msg: 'token 超限'   },
+    { name: '营养支持建议',   errorRate: 0.026, msg: '解析失败'     },
+    { name: '查房提醒',       errorRate: 0.011, msg: '调度延迟'     },
+  ],
+  newAgents: [
+    { name: '化疗方案审核',   pilotDept: '肿瘤科', daysLive: 14, acceptRate: 0.81 },
+    { name: '营养支持建议',   pilotDept: 'ICU',    daysLive: 21, acceptRate: 0.78 },
+    { name: '罕见病用药',     pilotDept: '儿科',   daysLive:  8, acceptRate: 0.42 },
+    { name: '麻精药品复核',   pilotDept: '麻醉',   daysLive: 28, acceptRate: 0.93 },
+  ],
+  skillTop20: [
+    { name: 'drug_interaction_check',    type: 'rule',   calls: 28472, errorRate: 0.004, avgMs:  82, avgToken:  240 },
+    { name: 'egfr_calculator',           type: 'func',   calls: 18218, errorRate: 0.002, avgMs:  12, avgToken:   60 },
+    { name: 'tdm_pharmacokinetics',      type: 'llm',    calls: 14173, errorRate: 0.008, avgMs: 1820, avgToken: 1840 },
+    { name: 'allergy_match',             type: 'rag',    calls: 13842, errorRate: 0.001, avgMs: 140, avgToken:  420 },
+    { name: 'antibiotic_ddd_calc',       type: 'func',   calls: 13247, errorRate: 0.003, avgMs:  18, avgToken:   80 },
+    { name: 'fhir_patient_fetch',        type: 'http',   calls: 12986, errorRate: 0.012, avgMs: 280, avgToken:    0 },
+    { name: 'inr_dose_advisor',          type: 'llm',    calls: 12184, errorRate: 0.005, avgMs: 1240, avgToken: 1240 },
+    { name: 'lab_critical_value_match',  type: 'rule',   calls:  9972, errorRate: 0.002, avgMs:  64, avgToken:  180 },
+    { name: 'prescription_validator',    type: 'llm',    calls:  8648, errorRate: 0.007, avgMs:  980, avgToken:  860 },
+    { name: 'cyp450_substrate_check',    type: 'rag',    calls:  6284, errorRate: 0.018, avgMs: 320, avgToken:  640 },
+    { name: 'rx_intake_extraction',      type: 'llm',    calls:  5847, errorRate: 0.014, avgMs: 2240, avgToken: 2840 },
+    { name: 'patient_summary_gen',       type: 'llm',    calls:  4218, errorRate: 0.006, avgMs: 3240, avgToken: 3640 },
+    { name: 'kb_guideline_query',        type: 'rag',    calls:  3984, errorRate: 0.003, avgMs: 280, avgToken:  840 },
+    { name: 'adverse_event_classify',    type: 'llm',    calls:  3742, errorRate: 0.009, avgMs: 1640, avgToken: 1240 },
+    { name: 'lab_unit_conversion',       type: 'func',   calls:  3284, errorRate: 0.001, avgMs:   8, avgToken:   40 },
+    { name: 'icd10_match',               type: 'rag',    calls:  2942, errorRate: 0.005, avgMs:  82, avgToken:  220 },
+    { name: 'consult_note_gen',          type: 'llm',    calls:  2186, errorRate: 0.012, avgMs: 4240, avgToken: 4820 },
+    { name: 'narcotic_log_audit',        type: 'rule',   calls:  1428, errorRate: 0.002, avgMs:  48, avgToken:  120 },
+    { name: 'tcm_herb_lookup',           type: 'rag',    calls:   847, errorRate: 0.024, avgMs: 420, avgToken:  580 },
+    { name: 'rare_drug_lookup',          type: 'rag',    calls:   284, errorRate: 0.084, avgMs: 1240, avgToken: 1840 },
+  ],
+  skillAnomalies: [
+    { level: 'P0', name: 'rare_drug_lookup',         msg: '知识库 503，建议立即扩库' },
+    { level: 'P1', name: 'cyp450_substrate_check',   msg: '错误率 1.8% 持续 6h'        },
+    { level: 'P1', name: 'fhir_patient_fetch',       msg: 'HIS Connector 偶发超时'     },
+    { level: 'P2', name: 'tcm_herb_lookup',          msg: '术语未识别比例升高'         },
+    { level: 'P2', name: 'consult_note_gen',         msg: 'P95 4.2s 超过 SLA'          },
+  ],
+  rag: {
+    qps: 184.6,
+    avgScore: 0.842,
+    topQueries: [
+      { query: '万古霉素肾损伤剂量调整',     count: 1284 },
+      { query: '老年人 PPI 长期使用风险',     count:  942 },
+      { query: '华法林与抗菌药相互作用',     count:  847 },
+      { query: '伏立康唑血药浓度目标',       count:  638 },
+      { query: '哌拉西林他唑巴坦肾调整',     count:  524 },
+      { query: '他克莫司 CYP3A4 抑制',       count:  482 },
+      { query: '抗凝药术前停药时间',         count:  428 },
+      { query: '美罗培南耐药性预测',         count:  386 },
+      { query: '万古最低浓度目标',           count:  342 },
+      { query: '利奈唑胺血小板减少',         count:  287 },
+    ],
+    topKbs: [
+      { name: '抗菌药物指南 2024',     refs: 8472 },
+      { name: '药品说明书库',          refs: 6218 },
+      { name: 'CFDA 不良反应',         refs: 3842 },
+      { name: 'UpToDate 中文版',       refs: 2986 },
+      { name: '院内合理用药 SOP',      refs: 2184 },
+      { name: '协和处方集 2026',       refs: 1972 },
+      { name: 'TDM 共识',              refs: 1648 },
+      { name: '老年用药指南',           refs: 1284 },
+      { name: '儿童用药剂量',           refs:  984 },
+      { name: '罕见病专家共识',         refs:  284 },
+    ],
+  },
+  token30d: {
+    dates: genDates(30),
+    input:  genSeries(201, 30, 7_400_000, 1_800_000),
+    output: genSeries(213, 30, 1_900_000,   600_000),
+    monthBudgetWan: 28,
+    monthUsedPct: 0.62,
+  },
+  gpu: [
+    { name: 'GPU 0 · A100',  util: 0.84, queue: 12, latencyMs: 142 },
+    { name: 'GPU 1 · A100',  util: 0.78, queue:  8, latencyMs: 138 },
+    { name: 'GPU 2 · A100',  util: 0.92, queue: 18, latencyMs: 184 },
+    { name: 'GPU 3 · A100',  util: 0.62, queue:  4, latencyMs: 118 },
+  ],
+  modelCost: {
+    monthCostWan: 17.4,
+    selfHostedSaveWan: 84.6,
+    perCallYuan: 0.0024,
+  },
+  connectorStats: [
+    { code: 'HIS-HZB', totalIngested: 2_847_200, errors:  142, completeness: 0.998 },
+    { code: 'LIS-HW',  totalIngested:   847_600, errors:   28, completeness: 0.997 },
+    { code: 'PACS-DR', totalIngested:   286_400, errors:   18, completeness: 0.984 },
+    { code: 'EMR-DH',  totalIngested: 1_842_400, errors:   84, completeness: 0.996 },
+    { code: 'PIV-WS',  totalIngested:    42_800, errors:  248, completeness: 0.842 },
+    { code: 'CIS-LM',  totalIngested:   386_200, errors:   12, completeness: 0.992 },
+  ],
+  dictMatch: {
+    matchRate: 0.962,
+    pendingManual: 287,
+    topAbnormalFields: [
+      { field: 'drug_name',         count: 124 },
+      { field: 'lab_item',          count:  84 },
+      { field: 'icd10_code',        count:  47 },
+      { field: 'dept_code',         count:  28 },
+      { field: 'allergy_subject',   count:  18 },
+    ],
+  },
+  alertList: [
+    { time: '09:38', level: 'P0', component: 'rag.kb',    msg: '罕见病知识库返回 503',     handler: '-' },
+    { time: '09:24', level: 'P1', component: 'connector', msg: 'PIVAS 数据延迟 > 60s',     handler: '李婉清' },
+    { time: '09:18', level: 'P2', component: 'agent',     msg: 'tcm_herb_lookup 错误率升', handler: '-' },
+    { time: '08:42', level: 'P1', component: 'llm',       msg: 'GPU2 推理延迟 > 200ms',    handler: '运维' },
+    { time: '08:36', level: 'P2', component: 'dict',      msg: '药品字典待人工 287 条',    handler: '-' },
+    { time: '08:24', level: 'P3', component: 'audit',     msg: '可疑批量导出',             handler: '-' },
+    { time: '08:18', level: 'P2', component: 'agent',     msg: 'consult_note_gen 超 SLA',  handler: '王志刚' },
+    { time: '07:54', level: 'P1', component: 'connector', msg: 'PACS 偶发超时 12s',        handler: '运维' },
+    { time: '07:42', level: 'P3', component: 'auth',      msg: '登录尝试 5 次失败',         handler: '安全' },
+    { time: '07:24', level: 'P2', component: 'storage',   msg: 'Redis 内存 78%',           handler: '运维' },
+    { time: '06:48', level: 'P3', component: 'job',       msg: '日报生成超 10 分钟',        handler: '-' },
+    { time: '06:24', level: 'P2', component: 'agent',     msg: 'eGFR 字段缺失 4.2%',       handler: '陈思源' },
+    { time: '05:42', level: 'P3', component: 'audit',     msg: 'API 429 限流',             handler: '-' },
+    { time: '05:18', level: 'P2', component: 'connector', msg: 'HIS 时钟偏差 2.4s',        handler: '运维' },
+    { time: '04:54', level: 'P3', component: 'job',       msg: '夜间索引重建延迟',         handler: '-' },
+    { time: '04:24', level: 'P3', component: 'cache',     msg: 'Redis 命中率 < 90%',       handler: '-' },
+    { time: '03:42', level: 'P2', component: 'llm',       msg: 'Token 当日预算 60%',       handler: '-' },
+    { time: '03:18', level: 'P3', component: 'log',       msg: '日志卷扩容触发',           handler: '运维' },
+    { time: '02:48', level: 'P2', component: 'kb',        msg: '向量索引重建',             handler: '-' },
+    { time: '02:24', level: 'P3', component: 'queue',     msg: '消息积压 142 条',           handler: '-' },
+  ],
+  sla30d: [
+    { component: '业务后端 API',   sla: 0.9994 },
+    { component: 'AI Engine',      sla: 0.9982 },
+    { component: 'PostgreSQL',     sla: 0.9998 },
+    { component: 'Redis',          sla: 0.9999 },
+    { component: 'vLLM 集群',      sla: 0.9947 },
+    { component: 'Connector 总',   sla: 0.9842 },
+    { component: '整体',           sla: 0.9987 },
+  ],
+  exportTop: [
+    { user: '张明华', role: '药剂科主任',  exports: 28, apiCalls: 1284 },
+    { user: '李婉清', role: '高级药师',    exports: 22, apiCalls: 942 },
+    { user: '王志刚', role: '高级药师',    exports: 18, apiCalls: 847 },
+    { user: '陈思源', role: '药师',        exports: 14, apiCalls: 624 },
+    { user: '林雨桐', role: '药师',        exports: 12, apiCalls: 582 },
+    { user: '赵宇轩', role: '药师',        exports: 10, apiCalls: 487 },
+    { user: '系统服务', role: 'API',       exports:  0, apiCalls: 38240 },
+  ],
+  userActivity: {
+    online: 47,
+    dau7d: [142, 138, 124, 146, 152, 87, 148],
+    wau: 286,
+    mau: 642,
+    topActive: [
+      { user: '李婉清', dept: 'RICU',     workload: 187 },
+      { user: '张明华', dept: '心内 CCU', workload: 174 },
+      { user: '王志刚', dept: '感染',     workload: 162 },
+      { user: '陈思源', dept: '消化',     workload: 148 },
+      { user: '林雨桐', dept: '呼吸',     workload: 142 },
+      { user: '赵宇轩', dept: '肿瘤',     workload: 128 },
+      { user: '刘雪琴', dept: '神外',     workload: 118 },
+      { user: '吴佳蕊', dept: '儿科',     workload: 104 },
+      { user: '孙立伟', dept: '血液',     workload:  98 },
+      { user: '周雯婷', dept: '妇产',     workload:  84 },
+    ],
+  },
 };

@@ -108,56 +108,72 @@ export function HisGrid({ items, cols = 2 }: {
   );
 }
 
-/* 右栏 ToC 浮岛导航 */
+/* 右栏 ToC 浮岛导航 —— 默认折叠为竖列圆点（仅 14px 宽），hover 展开为完整列表 */
 export function SectionNav({ sections, scrollRef, activeId }: {
   sections: { id: string; label: string; accent?: boolean }[];
   scrollRef: React.RefObject<HTMLDivElement | null>;
   activeId: string;
 }) {
+  const [expanded, setExpanded] = React.useState(false);
+
+  const scrollTo = (id: string) => {
+    const root = scrollRef.current;
+    const el = root?.querySelector('#' + id) as HTMLElement | null;
+    if (!root || !el) return;
+    const elTop = el.getBoundingClientRect().top - root.getBoundingClientRect().top;
+    root.scrollTo({ top: root.scrollTop + elTop - 8, behavior: 'smooth' });
+  };
+
   return (
-    <div style={{
-      position: 'absolute',
-      top: 60, right: 10,
-      width: 78,
-      maxHeight: 'calc(100% - 76px)',
-      padding: '6px 0', overflowY: 'auto',
-      background: 'rgba(255,255,255,0.22)',
-      backdropFilter: 'saturate(180%) blur(16px)',
-      WebkitBackdropFilter: 'saturate(180%) blur(16px)',
-      borderRadius: 12,
-      border: '1px solid rgba(255,255,255,0.4)',
-      boxShadow: '0 1px 2px rgba(15,23,42,0.03), 0 6px 20px -12px rgba(15,23,42,0.08)',
-      pointerEvents: 'auto',
-      zIndex: 5,
-    }}>
+    <div
+      onMouseEnter={() => setExpanded(true)}
+      onMouseLeave={() => setExpanded(false)}
+      style={{
+        position: 'absolute',
+        top: 60, right: 8,
+        width: expanded ? 132 : 14,
+        maxHeight: 'calc(100% - 76px)',
+        padding: expanded ? '6px 0' : '4px 0', overflowY: 'auto',
+        background: expanded ? 'rgba(255,255,255,0.88)' : 'transparent',
+        backdropFilter: expanded ? 'saturate(180%) blur(16px)' : undefined,
+        WebkitBackdropFilter: expanded ? 'saturate(180%) blur(16px)' : undefined,
+        borderRadius: 10,
+        border: expanded ? '1px solid rgba(15,23,42,0.06)' : '1px solid transparent',
+        boxShadow: expanded ? '0 6px 20px -12px rgba(15,23,42,0.18)' : 'none',
+        pointerEvents: 'auto',
+        zIndex: 5,
+        transition: 'width 160ms cubic-bezier(0.2,0.8,0.2,1), background 160ms, border-color 160ms, box-shadow 160ms',
+      }}
+    >
       {sections.map((s) => {
         const active = s.id === activeId;
+        const dotColor = active ? '#2563eb' : (s.accent ? '#d97706' : '#cbd5e1');
         return (
           <button
             key={s.id}
-            onClick={() => {
-              const root = scrollRef.current;
-              const el = root?.querySelector('#' + s.id) as HTMLElement | null;
-              if (!root || !el) return;
-              // 用 getBoundingClientRect 算相对 root 的偏移，避免 offsetParent 不准
-              const elTop = el.getBoundingClientRect().top - root.getBoundingClientRect().top;
-              root.scrollTo({ top: root.scrollTop + elTop - 8, behavior: 'smooth' });
-            }}
+            onClick={() => scrollTo(s.id)}
+            title={!expanded ? s.label : undefined}
             style={{
-              width: '100%', padding: '5px 8px 5px 10px',
-              display: 'flex', alignItems: 'center', gap: 6,
+              width: '100%',
+              padding: expanded ? '4px 10px 4px 10px' : '3px 0',
+              display: 'flex', alignItems: 'center',
+              justifyContent: expanded ? 'flex-start' : 'center',
+              gap: expanded ? 8 : 0,
               border: 'none', background: 'transparent', cursor: 'pointer',
-              borderLeft: active ? '2px solid #2563eb' : '2px solid transparent',
+              borderLeft: expanded && active ? '2px solid #2563eb' : '2px solid transparent',
               color: active ? '#2563eb' : (s.accent ? '#3f3f46' : '#71717a'),
               fontSize: 11, fontWeight: active ? 600 : 400, textAlign: 'left',
-              transition: 'all 120ms',
+              whiteSpace: 'nowrap', overflow: 'hidden',
+              transition: 'color 120ms',
             }}
           >
             <span style={{
-              width: 4, height: 4, borderRadius: 2, flexShrink: 0,
-              background: active ? '#2563eb' : (s.accent ? '#d97706' : '#cbd5e1'),
+              width: active ? 6 : 4, height: active ? 6 : 4, borderRadius: '50%', flexShrink: 0,
+              background: dotColor,
+              boxShadow: active && !expanded ? '0 0 0 2px rgba(37,99,235,0.18)' : undefined,
+              transition: 'all 120ms',
             }} />
-            {s.label}
+            {expanded && <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{s.label}</span>}
           </button>
         );
       })}
