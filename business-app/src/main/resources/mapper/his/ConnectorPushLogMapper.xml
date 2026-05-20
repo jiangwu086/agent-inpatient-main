@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.his.mapper.ConnectorPushLogMapper">
+
+    <resultMap id="rmPushLog" type="cn.chocwell.inpatient.his.entity.ConnectorPushLog">
+        <id property="id" column="id"/>
+        <result property="connectorId" column="connector_id"/>
+        <result property="resourceType" column="resource_type"/>
+        <result property="resourceId" column="resource_id"/>
+        <result property="endpointPath" column="endpoint_path"/>
+        <result property="requestMethod" column="request_method"/>
+        <result property="requestPayload" column="request_payload"/>
+        <result property="requestHeaders" column="request_headers"/>
+        <result property="requestSentAt" column="request_sent_at"/>
+        <result property="responseStatus" column="response_status"/>
+        <result property="responseBody" column="response_body"/>
+        <result property="responseReceivedAt" column="response_received_at"/>
+        <result property="durationMs" column="duration_ms"/>
+        <result property="status" column="status"/>
+        <result property="retryCount" column="retry_count"/>
+        <result property="nextRetryAt" column="next_retry_at"/>
+        <result property="lastError" column="last_error"/>
+        <result property="createdAt" column="created_at"/>
+        <result property="orgId" column="org_id"/>
+    </resultMap>
+
+    <insert id="insertWithJson" useGeneratedKeys="true" keyProperty="e.id" parameterType="cn.chocwell.inpatient.his.entity.ConnectorPushLog">
+        INSERT INTO connector_push_log(
+            connector_id, resource_type, resource_id,
+            endpoint_path, request_method, request_payload, request_headers, request_sent_at,
+            response_status, response_body, response_received_at, duration_ms,
+            status, retry_count, next_retry_at, last_error, created_at, org_id
+        ) VALUES (
+            #{e.connectorId}, #{e.resourceType}, #{e.resourceId},
+            #{e.endpointPath}, COALESCE(#{e.requestMethod}, 'POST'),
+            CAST(#{e.requestPayload} AS JSONB), CAST(#{e.requestHeaders} AS JSONB),
+            #{e.requestSentAt},
+            #{e.responseStatus}, #{e.responseBody}, #{e.responseReceivedAt}, #{e.durationMs},
+            COALESCE(#{e.status}, 'queued'), COALESCE(#{e.retryCount}, 0),
+            #{e.nextRetryAt}, #{e.lastError},
+            COALESCE(#{e.createdAt}, NOW()), COALESCE(#{e.orgId}, 1)
+        )
+    </insert>
+
+    <update id="updatePayload">
+        UPDATE connector_push_log
+           SET request_payload = CAST(#{payload} AS JSONB),
+               request_headers = CAST(#{headers} AS JSONB)
+         WHERE id = #{id}
+    </update>
+
+    <select id="selectRetryBatch" resultMap="rmPushLog">
+        SELECT id, connector_id, resource_type, resource_id,
+               endpoint_path, request_method,
+               request_payload::text AS request_payload,
+               request_headers::text AS request_headers,
+               request_sent_at,
+               response_status, response_body, response_received_at, duration_ms,
+               status, retry_count, next_retry_at, last_error, created_at, org_id
+          FROM connector_push_log
+         WHERE status IN ('failed','retrying')
+           AND retry_count &lt; #{maxRetries}
+           AND (next_retry_at IS NULL OR next_retry_at &lt;= #{now})
+         ORDER BY id
+         LIMIT #{limit}
+    </select>
+
+    <select id="selectFailTop" resultType="java.util.LinkedHashMap">
+        SELECT COALESCE(last_error, 'unknown') AS reason,
+               COUNT(*) AS cnt
+          FROM connector_push_log
+         WHERE status IN ('failed','dead')
+         GROUP BY COALESCE(last_error, 'unknown')
+         ORDER BY cnt DESC
+         LIMIT #{limit}
+    </select>
+</mapper>

@@ -3,7 +3,7 @@
 > 每个批次实施完后跑一遍端到端测试，结果落本档。
 
 
-## B1 · IAM + 通用基础设施 · 2026-05-20T11:32:57Z
+## B1 · IAM + 通用基础设施 · 2026-05-20T14:01:21Z
 
 **PASS** · 19/19 通过
 
@@ -30,7 +30,7 @@
 | 旧 token 失效 | ✓ PASS | `10002` |
 
 
-## B2 · CDR + 工作台 · 2026-05-20T11:32:58Z
+## B2 · CDR + 工作台 · 2026-05-20T14:01:22Z
 
 **PASS** · 28/28 通过
 
@@ -66,7 +66,7 @@
 | 工作台 3 张新表 | ✓ PASS | `3` |
 
 
-## B4 · 数据接入 + 知识库 + V23-V25 补丁 · 2026-05-20T11:32:59Z
+## B4 · 数据接入 + 知识库 + V23-V25 补丁 · 2026-05-20T14:01:24Z
 
 **PASS** · 28/28 通过
 
@@ -102,7 +102,7 @@
 | 抗菌药审批 status CHECK 存在 | ✓ PASS | `contains 1` |
 
 
-## B3 · 智能体 + Prompt + Skill · 2026-05-20T11:33:00Z
+## B3 · 智能体 + Prompt + Skill · 2026-05-20T14:01:25Z
 
 **PASS** · 18/18 通过
 
@@ -128,7 +128,7 @@
 | 未登录访问 agents 401 | ✓ PASS | `401` |
 
 
-## B5 · Cohort + Report · 2026-05-20T11:33:00Z
+## B5 · Cohort + Report · 2026-05-20T14:01:25Z
 
 **PASS** · 14/14 通过
 
@@ -150,7 +150,7 @@
 | rpt_report CHECK 约束 | ✓ PASS | `contains 2` |
 
 
-## B6 · Settings + Message + Monitoring · 2026-05-20T11:33:01Z
+## B6 · Settings + Message + Monitoring · 2026-05-20T14:01:30Z
 
 **PASS** · 21/21 通过
 
@@ -174,7 +174,54 @@
 | monitoring snapshot code=0 | ✓ PASS | `0` |
 | monitoring connector-rates code=0 | ✓ PASS | `0` |
 | B6 10 张新表 | ✓ PASS | `10` |
-| sys_config seed >=12 | ✓ PASS | `contains 17` |
+| sys_config seed >=12 | ✓ PASS | `25` |
 | 15 元/床日 seed | ✓ PASS | `15` |
 | 默认 LLM qwen-72b | ✓ PASS | `qwen-72b` |
+
+
+## B7 · 驾驶舱 + 外部镜像 · 2026-05-20T14:01:31Z
+
+**PASS** · 15/15 通过
+
+| 用例 | 结果 | 实际 |
+|---|---|---|
+| cockpit/director code=0 | ✓ PASS | `0` |
+| cockpit/director data | ✓ PASS | `<non-empty>` |
+| cockpit/hospital code=0 | ✓ PASS | `0` |
+| cockpit/hospital data | ✓ PASS | `<non-empty>` |
+| cockpit/operations code=0 | ✓ PASS | `0` |
+| cockpit/operations data | ✓ PASS | `<non-empty>` |
+| cockpit refresh code=0 | ✓ PASS | `0` |
+| monitoring snapshot code=0 | ✓ PASS | `0` |
+| dict/units code=0 | ✓ PASS | `0` |
+| dict/observation-codes code=0 | ✓ PASS | `0` |
+| dict/atc code=0 | ✓ PASS | `0` |
+| 3 个物化视图 | ✓ PASS | `3` |
+| 外部镜像 8 张表 | ✓ PASS | `8` |
+| 单位字典 >=15 | ✓ PASS | `contains 18` |
+| ward-status 内部 endpoint 业务码 | ✓ PASS | `contains 0` |
+
+
+## B8 · HIS 集成（商业核心） · 2026-05-20T14:01:31Z
+
+**PASS** · 16/16 通过
+
+| 用例 | 结果 | 实际 |
+|---|---|---|
+| signoffs list code=0 | ✓ PASS | `0` |
+| pending pharmacist 业务码 | ✓ PASS | `contains 0` |
+| billing-charges list code=0 | ✓ PASS | `0` |
+| billing stats code=0 | ✓ PASS | `0` |
+| push-logs list code=0 | ✓ PASS | `0` |
+| push-logs fail-top code=0 | ✓ PASS | `0` |
+| progress-notes list code=0 | ✓ PASS | `0` |
+| adr-submissions list code=0 | ✓ PASS | `0` |
+| B8 6 张核心表 | ✓ PASS | `6` |
+| signoff CHECK 约束 | ✓ PASS | `contains 3` |
+| billing 一床一日 UNIQUE | ✓ PASS | `1` |
+| 15 元/床日 业务规则 | ✓ PASS | `15` |
+| 30 天封顶 90 元 | ✓ PASS | `90` |
+| HIS 权限点 6 个 | ✓ PASS | `6` |
+| super_admin 绑定 HIS 权限 6 个 | ✓ PASS | `6` |
+| 未登录访问 billing 401 | ✓ PASS | `401` |
 

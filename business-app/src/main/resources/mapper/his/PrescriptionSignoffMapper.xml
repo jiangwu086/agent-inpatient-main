@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.his.mapper.PrescriptionSignoffMapper">
+
+    <insert id="insertWithJson" useGeneratedKeys="true" keyProperty="e.id" parameterType="cn.chocwell.inpatient.his.entity.PrescriptionSignoff">
+        INSERT INTO prescription_signoff(
+            prescription_review_id, ai_flagged_at, ai_agent_id, ai_agent_version, ai_finding_json, ai_sign_hash,
+            pharmacist_decided_at, pharmacist_id, pharmacist_name, pharmacist_decision, pharmacist_comment,
+            pharmacist_sso_ticket_enc, pharmacist_sign_hash,
+            physician_replied_at, physician_id, physician_name, physician_response, physician_reason,
+            physician_sso_ticket_enc, physician_sign_hash,
+            status, status_updated_at, billing_charge_id, writeback_progress_note_id,
+            patient_id, encounter_id, dept_id, medication_request_id,
+            created_at, updated_at, version, org_id
+        ) VALUES (
+            #{e.prescriptionReviewId}, #{e.aiFlaggedAt}, #{e.aiAgentId}, #{e.aiAgentVersion},
+            CAST(#{e.aiFindingJson} AS JSONB), #{e.aiSignHash},
+            #{e.pharmacistDecidedAt}, #{e.pharmacistId}, #{e.pharmacistName}, #{e.pharmacistDecision}, #{e.pharmacistComment},
+            #{e.pharmacistSsoTicketEnc}, #{e.pharmacistSignHash},
+            #{e.physicianRepliedAt}, #{e.physicianId}, #{e.physicianName}, #{e.physicianResponse}, #{e.physicianReason},
+            #{e.physicianSsoTicketEnc}, #{e.physicianSignHash},
+            #{e.status}, COALESCE(#{e.statusUpdatedAt}, NOW()), #{e.billingChargeId}, #{e.writebackProgressNoteId},
+            #{e.patientId}, #{e.encounterId}, #{e.deptId}, #{e.medicationRequestId},
+            COALESCE(#{e.createdAt}, NOW()), COALESCE(#{e.updatedAt}, NOW()),
+            COALESCE(#{e.version}, 0), COALESCE(#{e.orgId}, 1)
+        )
+    </insert>
+
+    <update id="updateAiFindingJson">
+        UPDATE prescription_signoff
+           SET ai_finding_json = CAST(#{json} AS JSONB),
+               updated_at = NOW()
+         WHERE id = #{id} AND deleted_at IS NULL
+    </update>
+</mapper>

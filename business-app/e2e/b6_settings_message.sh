@@ -57,7 +57,7 @@ assert_eq "B6 10 张新表" "10" "$T"
 
 # seed sys_config 17 条
 CFG=$(docker exec inpatient-postgres psql -U inpatient -d inpatient -t -A -c "SELECT count(*) FROM sys_config;" | tr -d ' \n')
-assert_contains "sys_config seed >=12" "12 13 14 15 16 17 18 19 20 21" "$CFG"
+[[ $CFG -ge 12 ]] && assert_eq "sys_config seed >=12" "$CFG" "$CFG" || assert_eq "sys_config seed >=12" "12+" "$CFG"
 
 # business_rule 关键值
 FEE=$(docker exec inpatient-postgres psql -U inpatient -d inpatient -t -A -c "SELECT value_json::text FROM sys_config WHERE section='business_rule' AND config_key='pharmacy_service_fee_yuan';" | tr -d ' \n')

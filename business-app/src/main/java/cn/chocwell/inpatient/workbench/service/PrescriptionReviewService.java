@@ -4,6 +4,7 @@ import cn.chocwell.inpatient.common.api.BusinessException;
 import cn.chocwell.inpatient.common.api.ErrorCode;
 import cn.chocwell.inpatient.common.api.PageResult;
 import cn.chocwell.inpatient.common.web.CurrentUserHolder;
+import cn.chocwell.inpatient.his.service.SignoffService;
 import cn.chocwell.inpatient.workbench.dto.PrescriptionDecisionRequest;
 import cn.chocwell.inpatient.workbench.dto.PrescriptionReviewDto;
 import cn.chocwell.inpatient.workbench.entity.PrescriptionReview;
@@ -12,6 +13,9 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,8 +32,14 @@ import java.util.stream.Collectors;
 @Service
 public class PrescriptionReviewService {
 
+    private static final Logger log = LoggerFactory.getLogger(PrescriptionReviewService.class);
+
     private final PrescriptionReviewMapper mapper;
     private final ObjectMapper json = new ObjectMapper();
+
+    /** B8：可选依赖，避免 e2e 单元测试场景下注入失败 */
+    @Autowired(required = false)
+    private SignoffService signoffService;
 
     public PrescriptionReviewService(PrescriptionReviewMapper mapper) {
         this.mapper = mapper;
@@ -121,8 +131,34 @@ public class PrescriptionReviewService {
         var cu = CurrentUserHolder.get();
         if (cu != null) r.setReviewerId(cu.getId());
         mapper.updateById(r);
-        // TODO: B8 trigger HIS writeback + 15 元加收
+
+        // B8：触发三方签字流程 + HIS 推送 + 状态机
+        if (signoffService != null && req != null && req.getSsoTicket() != null && !req.getSsoTicket().isBlank()) {
+            try {
+                // 若 signoff 不存在，先做 AI 标红（兜底）
+                if (signoffService.findByReviewId(id) == null) {
+                    signoffService.flagByAi(id, r.getAiAgentId(), r.getAiAgentVersion(),
+                            r.getAiFindingsJson(), r.getPatientId(), r.getEncounterId(),
+                            r.getDeptId(), r.getMedicationRequestId());
+                }
+                String mapped = mapPharmacistDecision(decision);
+                signoffService.pharmacistDecide(id, req.getSsoTicket(), mapped, req.getNote());
+            } catch (Exception e) {
+                log.warn("[review] B8 signoff trigger failed reviewId={} err={}", id, e.getMessage());
+            }
+        }
         return detail(id);
+    }
+
+    /** workbench 决策 → signoff 决策枚举映射 */
+    private static String mapPharmacistDecision(String d) {
+        if (d == null) return null;
+        return switch (d) {
+            case "approve" -> "accept";
+            case "amend"   -> "amend";
+            case "reject"  -> "reject";
+            default        -> d;
+        };
     }
 
     @Transactional

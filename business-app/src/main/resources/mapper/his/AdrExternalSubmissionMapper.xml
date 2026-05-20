@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="cn.chocwell.inpatient.his.mapper.AdrExternalSubmissionMapper">
+
+    <insert id="insertWithJson" useGeneratedKeys="true" keyProperty="e.id" parameterType="cn.chocwell.inpatient.his.entity.AdrExternalSubmission">
+        INSERT INTO adr_external_submission(
+            adr_report_id, target_system, submission_payload, submission_at,
+            external_ref_no, ack_status, ack_at, ack_message, ack_payload,
+            retry_count, withdrawn_at, withdrawn_reason,
+            created_at, updated_at, org_id
+        ) VALUES (
+            #{e.adrReportId}, #{e.targetSystem}, CAST(#{e.submissionPayload} AS JSONB), #{e.submissionAt},
+            #{e.externalRefNo}, #{e.ackStatus}, #{e.ackAt}, #{e.ackMessage}, CAST(#{e.ackPayload} AS JSONB),
+            COALESCE(#{e.retryCount}, 0), #{e.withdrawnAt}, #{e.withdrawnReason},
+            COALESCE(#{e.createdAt}, NOW()), COALESCE(#{e.updatedAt}, NOW()), COALESCE(#{e.orgId}, 1)
+        )
+    </insert>
+
+    <update id="updateAckPayload">
+        UPDATE adr_external_submission
+           SET ack_payload = CAST(#{payload} AS JSONB),
+               updated_at = NOW()
+         WHERE id = #{id}
+    </update>
+</mapper>
