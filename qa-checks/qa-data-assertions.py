@@ -470,6 +470,18 @@ def main():
                 any(_kb_confirmed(d) for d in details),
                 actual="无任一报告含知识库命中（确认 V96 seed + AgentGroupRunner 查库接入）")
 
+    # 防批量分发回归：住院诊查 agent 的执行必须产出报告(reportId)，
+    # 不能因 business_category 为空被 AgentRunner 当成通用 chat 跑（曾出过此 bug）
+    ir_execs = G("/api/v1/agent/executions?agentId=319100000000000001&page=1&size=20", token).get("data", {})
+    ir_done = [e for e in (ir_execs.get("items", []) if isinstance(ir_execs, dict) else []) if e.get("status") == "completed"]
+    if ir_done:
+        bad = []
+        for e in ir_done[:5]:
+            det = G(f"/api/v1/agent/executions/{e.get('id')}", token).get("data", {}) or {}
+            if "reportId" not in (det.get("outputJson") or ""):
+                bad.append(e.get("id"))
+        s.check("住院诊查执行都产出报告（未被当通用 chat 跑）", not bad, actual=f"异常执行(无reportId): {bad}")
+
     # ─── 4. 汇总 ─────────────────────────────────────────
     print("\n" + "="*60)
     print(f"  {s.passed} 通过，{len(s.failed)} 失败")

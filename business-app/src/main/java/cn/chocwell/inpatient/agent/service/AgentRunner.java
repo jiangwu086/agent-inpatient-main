@@ -85,7 +85,9 @@ public class AgentRunner {
         }
         Map<String, Object> agent = jdbc.queryForMap(
             "SELECT id, code, name, category, business_category, applicable_depts FROM agent WHERE id = ?", agentId);
-        String category = String.valueOf(agent.getOrDefault("business_category", agent.get("category")));
+        // business_category 可能为 NULL（键存在但值为 null，getOrDefault 不回退）→ 显式 coalesce 到 category
+        Object bizCat = agent.get("business_category");
+        String category = String.valueOf(bizCat != null ? bizCat : agent.get("category"));
         String agentName = String.valueOf(agent.get("name"));
         boolean isRxReview = "rx_review".equals(category) || (category != null && category.contains("审方"));
 
