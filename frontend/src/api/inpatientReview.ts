@@ -56,10 +56,17 @@ export const inpatientReviewApi = {
       { method: 'GET' },
     );
   },
-  review(id: string, body: { decision: 'approved' | 'dismissed'; note?: string }): Promise<{ id: string; status: string }> {
-    return call<{ id: string; status: string }>(
+  review(id: string, body: { decision: 'approved' | 'dismissed'; note?: string }): Promise<{ id: string; status: string; doctorNotified?: boolean }> {
+    return call<{ id: string; status: string; doctorNotified?: boolean }>(
       `/api/v1/inpatient-review/reports/${id}/review`,
       { method: 'POST', data: body },
+    );
+  },
+  /** 对某患者启动六步诊查（同步，约 30-60s，故单独放长超时）。返回执行结果。 */
+  start(patientId: string): Promise<{ executionId?: string; status?: string; errorMessage?: string }> {
+    return call<{ executionId?: string; status?: string; errorMessage?: string }>(
+      `/api/v1/agent/agents/319100000000000001/_run`,
+      { method: 'POST', data: { patientId }, timeout: 120000 },
     );
   },
 };

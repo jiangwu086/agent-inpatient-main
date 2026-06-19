@@ -26,10 +26,12 @@ import java.util.Map;
 public class InpatientReviewController {
 
     private final JdbcTemplate jdbc;
+    private final cn.chocwell.inpatient.common.util.IdGenerator idGen;
     private final ObjectMapper om = new ObjectMapper();
 
-    public InpatientReviewController(JdbcTemplate jdbc) {
+    public InpatientReviewController(JdbcTemplate jdbc, cn.chocwell.inpatient.common.util.IdGenerator idGen) {
         this.jdbc = jdbc;
+        this.idGen = idGen;
     }
 
     /** jsonb 列经 JdbcTemplate 取回是 PGobject/String，解析成真 JSON 再返回，避免前端拿到 {type,value} 一坨。 */
@@ -85,7 +87,7 @@ public class InpatientReviewController {
     @AuditLog(action = "inpatient_review_review", resourceType = "inpatient_review_report", module = "agent", category = "operation", risk = "high")
     public Result<Map<String, Object>> review(@PathVariable Long id, @RequestBody ReviewRequest req) {
         Map<String, Object> r = jdbc.queryForList(
-            "SELECT status FROM inpatient_review_report WHERE id = ? AND deleted_at IS NULL", id)
+            "SELECT status, patient_id, advice_doctor_json FROM inpatient_review_report WHERE id = ? AND deleted_at IS NULL", id)
             .stream().findFirst().orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND));
         String cur = String.valueOf(r.get("status"));
         if (!"pending_review".equals(cur))
@@ -100,7 +102,24 @@ public class InpatientReviewController {
             "reviewed_at=now(), updated_at=now() WHERE id=?",
             decision, u == null ? null : u.getId(), u == null ? null : u.getDisplayName(),
             req == null ? null : req.note(), id);
-        return Result.ok(Map.of("id", id, "status", decision));
+
+        // 通过 → 提醒医生：建一条 monitoring_task（task_type=consultation）携带给医生的建议
+        boolean doctorNotified = false;
+        if ("approved".equals(decision)) {
+            Long patientId = r.get("patient_id") == null ? null : ((Number) r.get("patient_id")).longValue();
+            String adviceJson = r.get("advice_doctor_json") == null ? "[]" : r.get("advice_doctor_json").toString();
+            int adviceCount = 0;
+            try { adviceCount = om.readTree(adviceJson).size(); } catch (Exception ignore) {}
+            jdbc.update(
+                "INSERT INTO monitoring_task (id, patient_id, review_report_id, task_type, status, risk_level, " +
+                "title, description, findings_json, created_at) " +
+                "VALUES (?, ?, ?, 'consultation', 'pending', 'medium', ?, ?, CAST(? AS JSONB), now())",
+                idGen.nextId(), patientId, id,
+                "住院诊查·药师建议待医生采纳（" + adviceCount + " 条）",
+                "药师已复核通过，请医生查看用药调整建议", adviceJson);
+            doctorNotified = true;
+        }
+        return Result.ok(Map.of("id", id, "status", decision, "doctorNotified", doctorNotified));
     }
 
     public record ReviewRequest(String decision, String note) {}
