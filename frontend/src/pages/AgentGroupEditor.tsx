@@ -1,8 +1,8 @@
 // 智能体组编辑器（/agent-groups/new 和 /agent-groups/:id/edit）
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Button, Input, Select, Space, Modal, message, Tooltip, Checkbox,
+  Button, Input, Select, Space, Modal, Tooltip, Checkbox, Drawer, Alert, message,
 } from 'antd';
 import {
   ArrowLeftOutlined, RocketOutlined, SaveOutlined,
@@ -10,7 +10,6 @@ import {
   ApartmentOutlined, MenuOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { agentGroups as mockAgentGroups, agents as mockAgents } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
 import { useApiQuery, useApiMutation } from '@/hooks/useApi';
 import { agentGroupApi, agentApi } from '@/api/agent';
@@ -43,6 +42,36 @@ const emptyDraft: DraftGroup = {
 };
 
 const categoryOptions = ['审方', '出院', '入院', '安全', '院外', '会诊'];
+const triggerOptions: Array<{ value: AgentTriggerRule['type']; label: string; detailLabel: string; placeholder: string; help: string }> = [
+  {
+    value: 'cron',
+    label: '定时',
+    detailLabel: 'Cron 表达式',
+    placeholder: '例如 0 0 6 * * ?',
+    help: '按固定时间自动运行，适合每日巡查、每周汇总、月度报告。',
+  },
+  {
+    value: 'event',
+    label: '事件',
+    detailLabel: '事件名',
+    placeholder: '例如 medication_order_created',
+    help: 'HIS/CDR 产生指定业务事件时触发，适合新医嘱、新检验、出院带药等场景。',
+  },
+  {
+    value: 'cohort',
+    label: '群组',
+    detailLabel: '群组 code',
+    placeholder: '例如 cohort:icu 或 cohort:antibiotic',
+    help: '指定群组刷新或命中患者后运行，适合动态人群监测。',
+  },
+  {
+    value: 'manual',
+    label: '人工',
+    detailLabel: '无需配置',
+    placeholder: '无需填写，用户手动点击运行',
+    help: '不会自动调度，只能由药师或管理员手动触发。',
+  },
+];
 
 function groupToDraft(g: AgentGroupItem): DraftGroup {
   return {
@@ -59,8 +88,12 @@ function groupToDraft(g: AgentGroupItem): DraftGroup {
   };
 }
 
-function triggerDesc(t: 'manual' | 'cron' | 'event') {
-  return ({ event: '事件触发', cron: '定时触发', manual: '人工触发' } as Record<string, string>)[t] ?? '触发';
+function triggerDesc(t: AgentTriggerRule['type']) {
+  return triggerOptions.find((o) => o.value === t)?.label + '触发';
+}
+
+function triggerMeta(t: AgentTriggerRule['type']) {
+  return triggerOptions.find((o) => o.value === t) ?? triggerOptions[3];
 }
 
 let _seq = 100;
@@ -74,20 +107,18 @@ export default function AgentGroupEditor() {
   const { id } = useParams<{ id?: string }>();
   const isEdit = !!id && id !== 'new';
 
-  const numericId = isEdit ? Number(id) : NaN;
+  // snowflake id 超过 JS 安全整数，禁 Number()，保留 string（见 memory: snowflake_id_precision）
+  const numericId = isEdit ? id : undefined;
   const { data: groupData } = useApiQuery(
     ['agent-group', numericId],
-    () => agentGroupApi.get(numericId),
-    { enabled: isEdit && !Number.isNaN(numericId) },
+    () => agentGroupApi.get(numericId!),
+    { enabled: isEdit && !!numericId },
   );
-  const baseGroup = useMemo(
-    () => groupData ?? (isEdit ? mockAgentGroups.find((g) => String(g.id) === id) : undefined),
-    [groupData, id, isEdit],
-  );
+  const baseGroup = groupData;
   const { data: agentsData } = useApiQuery(['agent', 'list'], () => agentApi.list());
-  const agents: AgentItem[] = agentsData ?? mockAgents;
+  const agents: AgentItem[] = agentsData ?? [];
 
-  const saveMut = useApiMutation((vars: { id?: number; data: Parameters<typeof agentGroupApi.create>[0] }) =>
+  const saveMut = useApiMutation((vars: { id?: number | string; data: Parameters<typeof agentGroupApi.create>[0] }) =>
     vars.id ? agentGroupApi.update(vars.id, vars.data) : agentGroupApi.create(vars.data),
   );
 
@@ -98,6 +129,10 @@ export default function AgentGroupEditor() {
 
   const update = <K extends keyof DraftGroup>(k: K, v: DraftGroup[K]) =>
     setDraft((d) => ({ ...d, [k]: v }));
+
+  useEffect(() => {
+    if (baseGroup && isEdit) setDraft(groupToDraft(baseGroup));
+  }, [baseGroup, isEdit]);
 
   // ─── 节点操作 ──────────────────────────────────────
   const moveNode = (idx: number, dir: -1 | 1) => {
@@ -133,11 +168,29 @@ export default function AgentGroupEditor() {
     setPickerKeyword('');
   };
 
+  const updateEdgeCondition = (from: string, to: string, condition: string) => {
+    setDraft((d) => ({
+      ...d,
+      edges: d.edges.map((e) => (e.from === from && e.to === to ? { ...e, condition } : e)),
+    }));
+  };
+
+  const ensureEdgeCondition = (from: string, to: string) => {
+    setDraft((d) => ({
+      ...d,
+      edges: d.edges.map((e) => (
+        e.from === from && e.to === to
+          ? { ...e, condition: e.condition || 'success' }
+          : e
+      )),
+    }));
+  };
+
   // ─── 触发规则 ──────────────────────────────────────
   const addTrigger = () => {
     setDraft((d) => ({
       ...d,
-      triggers: [...d.triggers, { id: newTriggerId(), type: 'manual', description: '人工触发', enabled: true }],
+      triggers: [...d.triggers, { id: newTriggerId(), type: 'manual', description: triggerDesc('manual'), enabled: true }],
     }));
   };
   const removeTrigger = (tid: string) =>
@@ -151,10 +204,13 @@ export default function AgentGroupEditor() {
 
   // ─── 保存 / 发布 ────────────────────────────────────
   const buildPayload = (status: AgentGroupItem['status']) => ({
+    code: `group_${draft.name.trim().toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]+/g, '_') || Date.now()}`,
     name: draft.name,
     description: draft.description,
     category: draft.category,
     status,
+    triggerType: draft.triggers.find((t) => t.enabled)?.type ?? 'manual',
+    triggerDetail: draft.triggers.find((t) => t.enabled)?.detail ?? '',
     nodes: draft.nodes.map((n, i) => ({
       id: n.id,
       agentId: n.agentId,
@@ -162,13 +218,14 @@ export default function AgentGroupEditor() {
       position: { x: 60 + i * 220, y: 80 },
     })),
     edges: draft.edges,
-  });
+    triggers: draft.triggers,
+  } as any);
 
   const handleSaveDraft = () => {
     if (!draft.name.trim()) { message.warning('请填写编排名称'); return; }
     if (draft.nodes.length === 0) { message.warning('请至少添加一个节点'); return; }
     saveMut.mutate(
-      { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload('draft') },
+      { id: isEdit && !!numericId ? numericId : undefined, data: buildPayload('draft') },
       {
         onSuccess: () => message.success(isEdit ? '已保存为新草稿' : '草稿已保存'),
         onError: () => message.error('保存失败'),
@@ -184,7 +241,7 @@ export default function AgentGroupEditor() {
       okText: '发布', cancelText: '取消',
       onOk: () => {
         saveMut.mutate(
-          { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload('active') },
+          { id: isEdit && !!numericId ? numericId : undefined, data: buildPayload('active') },
           {
             onSuccess: (saved) => {
               message.success(isEdit ? '已发布新版本' : '编排已创建并发布');
@@ -321,7 +378,7 @@ export default function AgentGroupEditor() {
                       padding: '10px 12px', background: '#ffffff',
                       border: '1px solid rgba(9,9,11,0.08)', borderRadius: 6,
                     }}>
-                      <Tooltip title="拖动调整顺序（mock）"><MenuOutlined style={{ color: '#cbd5e1', cursor: 'grab' }} /></Tooltip>
+                      <Tooltip title="拖动调整顺序"><MenuOutlined style={{ color: '#cbd5e1', cursor: 'grab' }} /></Tooltip>
                       <div style={{
                         width: 28, height: 28, borderRadius: '50%',
                         background: i === 0 ? '#dbeafe' : isLast ? '#dcfce7' : '#f1f5f9',
@@ -353,10 +410,21 @@ export default function AgentGroupEditor() {
                         <div style={{ width: 28, display: 'flex', justifyContent: 'center' }}>
                           <div style={{ width: 1, height: 14, background: '#cbd5e1' }} />
                         </div>
-                        <Button size="small" type="link" style={{ fontSize: 11, padding: 0 }}
-                          onClick={() => message.info('添加分支条件（mock）')}>
-                          + 添加分支条件
-                        </Button>
+                        {draft.edges.find((e) => e.from === n.id && e.to === draft.nodes[i + 1]?.id)?.condition ? (
+                          <Input
+                            size="small"
+                            value={draft.edges.find((e) => e.from === n.id && e.to === draft.nodes[i + 1]?.id)?.condition ?? ''}
+                            onChange={(e) => updateEdgeCondition(n.id, draft.nodes[i + 1].id, e.target.value)}
+                            placeholder="分支条件，如 success / risk=high"
+                            style={{ width: 280, fontSize: 11, fontFamily: "'JetBrains Mono'" }}
+                            allowClear
+                          />
+                        ) : (
+                          <Button size="small" type="link" style={{ fontSize: 11, padding: 0 }}
+                            onClick={() => ensureEdgeCondition(n.id, draft.nodes[i + 1].id)}>
+                            + 添加分支条件
+                          </Button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -388,29 +456,32 @@ export default function AgentGroupEditor() {
                   padding: '8px 10px', background: '#ffffff',
                   border: '1px solid rgba(9,9,11,0.08)', borderRadius: 6,
                 }}>
+                  {(() => {
+                    const meta = triggerMeta(t.type);
+                    return (
+                      <>
                   <Select
                     size="small" value={t.type}
-                    onChange={(v) => updateTrigger(t.id, { type: v })}
+                    onChange={(v) => updateTrigger(t.id, {
+                      type: v,
+                      description: triggerDesc(v),
+                      detail: v === 'manual' ? '' : t.detail,
+                    })}
                     style={{ width: 110 }}
-                    options={[
-                      { value: 'event',  label: '事件' },
-                      { value: 'cron',   label: '定时' },
-                      { value: 'cohort', label: '群组' },
-                      { value: 'manual', label: '人工' },
-                    ]}
+                    options={triggerOptions.map((o) => ({ value: o.value, label: o.label }))}
                   />
                   <Input size="small" value={t.description}
                     onChange={(e) => updateTrigger(t.id, { description: e.target.value })}
-                    placeholder="描述" style={{ flex: 1 }} />
+                    placeholder="规则名称" style={{ flex: 1 }} />
                   <Input size="small" value={t.detail ?? ''}
                     onChange={(e) => updateTrigger(t.id, { detail: e.target.value })}
-                    placeholder={
-                      t.type === 'cron' ? 'cron 表达式 0 0 6 * * ?' :
-                      t.type === 'event' ? '事件名 medication_order_created' :
-                      t.type === 'cohort' ? '群组 code cohort:icu' : ''
-                    }
+                    placeholder={`${meta.detailLabel}：${meta.placeholder}`}
+                    disabled={t.type === 'manual'}
                     style={{ width: 220, fontFamily: "'JetBrains Mono'", fontSize: 11 }}
                   />
+                      </>
+                    );
+                  })()}
                   <Checkbox checked={t.enabled}
                     onChange={(e) => updateTrigger(t.id, { enabled: e.target.checked })}>
                     <span style={{ fontSize: 12 }}>启用</span>
@@ -421,6 +492,7 @@ export default function AgentGroupEditor() {
                 </div>
               ))}
             </div>
+            <TriggerHelp triggers={draft.triggers} />
           </SectionBox>
 
           <div style={{ height: 40 }} />
@@ -464,23 +536,33 @@ export default function AgentGroupEditor() {
         </div>
       </div>
 
-      {/* ─── Agent 选择 Modal ─── */}
-      <Modal
-        title="选择智能体加入编排"
+      {/* ─── Agent 选择 Drawer ─── */}
+      <Drawer
+        title="添加节点"
         open={pickerOpen}
-        width={720}
-        onCancel={() => { setPickerOpen(false); setPickerSelected([]); setPickerKeyword(''); }}
-        footer={[
-          <Button key="cancel" onClick={() => { setPickerOpen(false); setPickerSelected([]); setPickerKeyword(''); }}>取消</Button>,
-          <Button key="ok" type="primary" disabled={pickerSelected.length === 0} onClick={addNodesFromPicker}>
-            添加 {pickerSelected.length || ''} 个节点
-          </Button>,
-        ]}
+        width={560}
+        placement="right"
+        onClose={() => { setPickerOpen(false); setPickerSelected([]); setPickerKeyword(''); }}
+        extra={
+          <Space>
+            <Button onClick={() => { setPickerOpen(false); setPickerSelected([]); setPickerKeyword(''); }}>取消</Button>
+            <Button type="primary" disabled={pickerSelected.length === 0} onClick={addNodesFromPicker}>
+              添加 {pickerSelected.length || ''} 个节点
+            </Button>
+          </Space>
+        }
       >
+        <Alert
+          type="info"
+          showIcon
+          style={{ marginBottom: 12 }}
+          message="选择要加入 DAG 的智能体"
+          description="节点会按添加顺序串联；加入后可在主编辑区上下移动、删除或为相邻节点添加分支条件。"
+        />
         <Input placeholder="按名称 / 类别搜索"
           value={pickerKeyword} onChange={(e) => setPickerKeyword(e.target.value)}
           style={{ marginBottom: 12 }} allowClear />
-        <div style={{ maxHeight: 420, overflow: 'auto', display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 6 }}>
+        <div style={{ overflow: 'auto', display: 'grid', gridTemplateColumns: '1fr', gap: 8 }}>
           {pickerList.map((a) => {
             const checked = pickerSelected.includes(a.id);
             return (
@@ -513,7 +595,7 @@ export default function AgentGroupEditor() {
             </div>
           )}
         </div>
-      </Modal>
+      </Drawer>
     </div>
   );
 }
@@ -565,6 +647,38 @@ function MiniDagPreview({ nodes }: { nodes: DraftNode[] }) {
         );
       })}
     </svg>
+  );
+}
+
+function TriggerHelp({ triggers }: { triggers: AgentTriggerRule[] }) {
+  const activeTypes = new Set(triggers.map((t) => t.type));
+  const visible = triggerOptions.filter((o) => activeTypes.has(o.value));
+  const rows = visible.length > 0 ? visible : triggerOptions;
+  return (
+    <div style={{
+      marginTop: 10,
+      display: 'grid',
+      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+      gap: 8,
+    }}>
+      {rows.map((o) => (
+        <div key={o.value} style={{
+          padding: '8px 10px',
+          background: '#f8fafc',
+          border: '1px solid rgba(15,23,42,0.06)',
+          borderRadius: 6,
+          fontSize: 11,
+          lineHeight: 1.55,
+          color: '#64748b',
+        }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: '#0f172a', marginBottom: 2 }}>{o.label}怎么用</div>
+          <div>{o.help}</div>
+          {o.value !== 'manual' && (
+            <div style={{ marginTop: 4, fontFamily: "'JetBrains Mono'", color: '#2563eb' }}>{o.placeholder}</div>
+          )}
+        </div>
+      ))}
+    </div>
   );
 }
 

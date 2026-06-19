@@ -199,9 +199,12 @@ def main():
                 actual=fake_exec_ids, expected="不出现 exec-* / V63 seed 执行记录")
 
     s.section("智能体 / 编排 / Prompt · 不允许展示 seed 占位")
-    allowed_agent_codes = {"ppi-single-review"}
+    # PPI 审方主线 + 住院诊查六步（1 父 + 6 子，真实功能 agent，非占位）
+    allowed_agent_codes = {"ppi-single-review", "inpatient_review",
+                           "ir_timeline", "ir_drug_rationality", "ir_interaction",
+                           "ir_effectiveness", "ir_adverse", "ir_advice"}
     visible_agent_codes = {a.get("code") for a in items}
-    s.check("智能体列表只保留 PPI 主线智能体",
+    s.check("智能体列表只保留真实主线（PPI 审方 + 住院诊查六步），无 seed 占位",
             visible_agent_codes == allowed_agent_codes,
             actual=sorted(visible_agent_codes), expected=sorted(allowed_agent_codes))
 

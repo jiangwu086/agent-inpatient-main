@@ -1,6 +1,6 @@
-import { call } from './client';
+import { call, callList } from './client';
 import type {
-  AgentItem, AgentGroupItem, AgentGroupNode, AgentGroupEdge,
+  AgentItem, AgentGroupItem, AgentGroupNode, AgentGroupEdge, AgentVersion,
   AgentExecutionItem, AgentExecutionDetail,
 } from '@/types';
 import { agents as mockAgents } from '@/mock/agents';
@@ -29,6 +29,18 @@ export interface AgentSaveDto extends Partial<AgentItem> {
   category: string;
 }
 
+export interface AgentVersionSaveDto {
+  model?: string;
+  temperature?: number;
+  maxTokens?: number;
+  promptTemplateId?: string | number;
+  promptInline?: string;
+  inputSchemaJson?: string;
+  outputSchemaJson?: string;
+  toolsJson?: string;
+  changeNote?: string;
+}
+
 export interface AgentGroupSaveDto extends Partial<AgentGroupItem> {
   name: string;
   nodes: AgentGroupNode[];
@@ -43,12 +55,13 @@ export interface AgentExecutionQuery {
   to?: string;
   page?: number;
   size?: number;
+  patientId?: number | string;
 }
 
 // ─── Agents ────────────────────────────────────────────
 export const agentApi = {
   list(query?: AgentListQuery): Promise<AgentItem[]> {
-    return call<AgentItem[]>(
+    return callList<AgentItem>(
       '/api/v1/agent/agents',
       { method: 'GET', params: query },
       () => mockAgents,
@@ -102,6 +115,28 @@ export const agentApi = {
     );
   },
 
+  createVersion(id: number, data: AgentVersionSaveDto): Promise<AgentVersion> {
+    return call<AgentVersion>(
+      `/api/v1/agent/agents/${id}/versions`,
+      { method: 'POST', data },
+      () => ({
+        version: Date.now(),
+        status: 'draft',
+        createdAt: new Date().toISOString(),
+        createdBy: '当前用户',
+        changelog: data.changeNote ?? '编辑器保存版本',
+      } as AgentVersion),
+    );
+  },
+
+  publishVersion(id: number, version: number): Promise<void> {
+    return call<void>(
+      `/api/v1/agent/agents/${id}/versions/${version}/_publish`,
+      { method: 'POST' },
+      () => undefined as unknown as void,
+    );
+  },
+
   /** 启用 / 暂停 / 灰度 状态切换 */
   setStatus(id: number, status: AgentItem['status'], canaryPct?: number): Promise<AgentItem> {
     return call<AgentItem>(
@@ -114,12 +149,29 @@ export const agentApi = {
     );
   },
 
-  /** 手动触发一次执行 */
-  run(id: number, data: { input?: unknown; patientId?: number; cohortId?: number }): Promise<{ executionId: string }> {
-    return call<{ executionId: string }>(
+  /** 版本回滚：把某个旧版本设为 active */
+  rollback(id: number, version: number): Promise<void> {
+    return call<void>(
+      `/api/v1/agent/agents/${id}/versions/${version}/_rollback`,
+      { method: 'POST' },
+    );
+  },
+
+  /** 手动触发一次执行 — 真实调 ai-engine，返回执行摘要 + LLM 完整文本输出（chat 类 agent）*/
+  run(id: number | string, data: { input?: unknown; patientId?: number | string; cohortId?: number | string }): Promise<{
+    executionId: string;
+    agentName?: string;
+    patientId?: string | number;
+    status: 'completed' | 'failed' | 'queued';
+    createdReviewCount?: number;
+    durationMs?: number;
+    modelCalled?: boolean;
+    llmContent?: string;
+    errorMessage?: string;
+  }> {
+    return call(
       `/api/v1/agent/agents/${id}/_run`,
       { method: 'POST', data },
-      () => ({ executionId: `exec-mock-${Date.now()}` }),
     );
   },
 };
@@ -127,14 +179,13 @@ export const agentApi = {
 // ─── Agent Groups ───────────────────────────────────────
 export const agentGroupApi = {
   list(query?: { keyword?: string; status?: string; page?: number; size?: number }): Promise<AgentGroupItem[]> {
-    return call<AgentGroupItem[]>(
+    return callList<AgentGroupItem>(
       '/api/v1/agent/groups',
       { method: 'GET', params: query },
       () => mockGroups,
     );
   },
-
-  get(id: number): Promise<AgentGroupItem> {
+  get(id: number | string): Promise<AgentGroupItem> {
     return call<AgentGroupItem>(
       `/api/v1/agent/groups/${id}`,
       { method: 'GET' },
@@ -159,7 +210,7 @@ export const agentGroupApi = {
   },
 
   /** 整体 PUT 替换 DAG（含 nodes / edges 全量）*/
-  update(id: number, data: AgentGroupSaveDto): Promise<AgentGroupItem> {
+  update(id: number | string, data: AgentGroupSaveDto): Promise<AgentGroupItem> {
     return call<AgentGroupItem>(
       `/api/v1/agent/groups/${id}`,
       { method: 'PUT', data },
@@ -172,7 +223,7 @@ export const agentGroupApi = {
     );
   },
 
-  remove(id: number): Promise<void> {
+  remove(id: number | string): Promise<void> {
     return call<void>(
       `/api/v1/agent/groups/${id}`,
       { method: 'DELETE' },
@@ -180,7 +231,7 @@ export const agentGroupApi = {
     );
   },
 
-  setStatus(id: number, status: AgentGroupItem['status']): Promise<AgentGroupItem> {
+  setStatus(id: number | string, status: AgentGroupItem['status']): Promise<AgentGroupItem> {
     return call<AgentGroupItem>(
       `/api/v1/agent/groups/${id}/_status`,
       { method: 'POST', data: { status } },
@@ -191,7 +242,7 @@ export const agentGroupApi = {
     );
   },
 
-  run(id: number, data?: { patientId?: number; cohortId?: number }): Promise<{ batchId: number }> {
+  run(id: number | string, data?: { patientId?: number | string; cohortId?: number | string }): Promise<{ batchId: number }> {
     return call<{ batchId: number }>(
       `/api/v1/agent/groups/${id}/_run`,
       { method: 'POST', data },
@@ -200,11 +251,11 @@ export const agentGroupApi = {
   },
 
   /** 智能体组执行历史 */
-  runs(id: number): Promise<unknown[]> {
+  runs(id: number | string): Promise<unknown[]> {
     return call<unknown[]>(
       `/api/v1/agent/groups/${id}/runs`,
       { method: 'GET' },
-      () => mockGroupRuns[id] ?? [],
+      () => mockGroupRuns[Number(id)] ?? [],
     );
   },
 };
@@ -212,7 +263,7 @@ export const agentGroupApi = {
 // ─── Agent Executions ───────────────────────────────────
 export const agentExecutionApi = {
   list(query?: AgentExecutionQuery): Promise<AgentExecutionItem[]> {
-    return call<AgentExecutionItem[]>(
+    return callList<AgentExecutionItem>(
       '/api/v1/agent/executions',
       { method: 'GET', params: query },
       () => [],
@@ -227,12 +278,29 @@ export const agentExecutionApi = {
     );
   },
 
+  /** 软删除一条执行记录（"AI 报告"列表项）*/
+  remove(id: string | number): Promise<void> {
+    return call<void>(
+      `/api/v1/agent/executions/${id}`,
+      { method: 'DELETE' },
+      () => undefined as unknown as void,
+    );
+  },
+
+  /** 药师决策（approve / revise / reject）— 落库使刷新后报告归类到对应区 */
+  decide(id: string | number, decision: 'approve' | 'revise' | 'reject', reason?: string): Promise<void> {
+    return call<void>(
+      `/api/v1/agent/executions/${id}/_decision`,
+      { method: 'POST', data: { decision, reason } },
+      () => undefined as unknown as void,
+    );
+  },
+
   /** 取消 / 重试 */
   cancel(id: string): Promise<void> {
     return call<void>(
       `/api/v1/agent/executions/${id}/_cancel`,
       { method: 'POST' },
-      () => undefined as unknown as void,
     );
   },
 
@@ -240,7 +308,6 @@ export const agentExecutionApi = {
     return call<{ executionId: string }>(
       `/api/v1/agent/executions/${id}/_retry`,
       { method: 'POST' },
-      () => ({ executionId: `exec-retry-${Date.now()}` }),
     );
   },
 };
