@@ -29,6 +29,15 @@ const VERDICT_META: Record<string, { label: string; color: string }> = {
 
 const SEV_COLOR: Record<string, string> = { high: 'error', medium: 'warning', low: 'blue' };
 
+const KIND_LABEL: Record<string, string> = { incompatibility: '配伍禁忌', sequence: '给药顺序', interaction: '相互作用' };
+
+// 来源徽标：知识库/规则引擎=确定性(绿)，LLM=疑似(蓝)
+function SourceTag({ src }: { src?: string }) {
+  if (!src) return <>—</>;
+  const kb = src !== 'LLM推断';
+  return <Tag color={kb ? 'green' : 'blue'}>{kb ? `${src}·确定` : 'LLM疑似'}</Tag>;
+}
+
 function StepCard({ index, title, children }: { index: number; title: string; children: React.ReactNode }) {
   return (
     <Surface style={{ marginBottom: 12 }}>
@@ -96,8 +105,10 @@ export default function InpatientReviewDetail() {
   const signals = r.adverse_signals_json?.signals ?? [];
   const doctorAdvice = r.advice_doctor_json ?? [];
   const patientAdvice = r.advice_patient_json ?? [];
+  const duplicates = r.interactions_json?.duplicates ?? [];
   const drugPeriods = r.timeline_json?.drug_periods ?? [];
   const diagnoses = r.timeline_json?.diagnoses ?? [];
+  const isKb = (src?: string) => !!src && src !== 'LLM推断';
 
   return (
     <div>
@@ -138,24 +149,38 @@ export default function InpatientReviewDetail() {
             { title: '问题', dataIndex: 'issue', render: (v: string) => v || '—' },
             { title: '级别', dataIndex: 'severity', render: (v: string) => v ? <Tag color={SEV_COLOR[v] || 'default'}>{v}</Tag> : '—' },
             { title: '证据', dataIndex: 'evidence', render: (v: string) => v || '—' },
-            { title: '来源', dataIndex: 'source', render: (v: string) => v || '—' },
+            { title: '来源', dataIndex: 'source', render: (v: string) => <SourceTag src={v} /> },
           ]}
         />
       </StepCard>
 
       {/* step3 联合用药 */}
-      <StepCard index={3} title="联合用药（相互作用 / 重复 / 重整）">
+      <StepCard index={3} title="联合用药（相互作用 / 配伍 / 重复 / 重整）">
         <MiniTable
           rows={interactions}
           empty="未发现相互作用"
           columns={[
+            { title: '类型', dataIndex: 'kind', render: (v: string) => <Tag>{KIND_LABEL[v] || '相互作用'}</Tag> },
             { title: '药 A', dataIndex: 'drugA' },
             { title: '药 B', dataIndex: 'drugB' },
             { title: '机制', dataIndex: 'mechanism', render: (v: string) => v || '—' },
             { title: '级别', dataIndex: 'severity', render: (v: string) => v ? <Tag color={SEV_COLOR[v] || 'default'}>{v}</Tag> : '—' },
-            { title: '需查库', dataIndex: 'needs_kb_check', render: (v: boolean) => v ? <Tag color="orange">待知识库核验</Tag> : '—' },
+            { title: '来源', dataIndex: 'source', render: (v: string, row: any) => row?.needs_kb_check ? <Tag color="orange">待查库</Tag> : <SourceTag src={v} /> },
           ]}
         />
+        {duplicates.length > 0 && (
+          <div style={{ marginTop: 10 }}>
+            <div style={{ fontSize: 12, color: '#71717a', marginBottom: 4 }}>重复用药</div>
+            <MiniTable
+              rows={duplicates}
+              columns={[
+                { title: '药物', dataIndex: 'drugs', render: (v: string[]) => (v || []).join('、') },
+                { title: '说明', dataIndex: 'reason', render: (v: string) => v || '—' },
+                { title: '来源', dataIndex: 'source', render: (v: string) => <SourceTag src={v} /> },
+              ]}
+            />
+          </div>
+        )}
         {reconciliation.length > 0 && (
           <div style={{ marginTop: 10 }}>
             <div style={{ fontSize: 12, color: '#71717a', marginBottom: 4 }}>药物重整建议</div>

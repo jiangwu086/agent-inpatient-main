@@ -458,6 +458,18 @@ def main():
                 (all(a.get("source") for a in doc) if isinstance(doc, list) and doc else False),
                 actual=doc)
 
+    # 知识库确定性结果必须真进了报告（step2 禁忌 / step3 相互作用或重复 命中 source≠LLM推断）
+    def _kb_confirmed(d):
+        f = (d.get("drug_findings_json") or {}).get("findings", []) or []
+        it = (d.get("interactions_json") or {})
+        pool = list(f) + (it.get("interactions") or []) + (it.get("duplicates") or [])
+        return any(x.get("source") and x.get("source") != "LLM推断" for x in pool)
+    if pend:
+        details = [G(f"/api/v1/inpatient-review/reports/{r.get('id')}", token).get("data", {}) or {} for r in pend[:5]]
+        s.check("住院诊查存在知识库确定性命中（step2/step3 source≠LLM推断）",
+                any(_kb_confirmed(d) for d in details),
+                actual="无任一报告含知识库命中（确认 V96 seed + AgentGroupRunner 查库接入）")
+
     # ─── 4. 汇总 ─────────────────────────────────────────
     print("\n" + "="*60)
     print(f"  {s.passed} 通过，{len(s.failed)} 失败")

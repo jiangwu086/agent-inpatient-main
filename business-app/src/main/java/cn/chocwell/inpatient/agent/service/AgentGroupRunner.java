@@ -38,12 +38,14 @@ public class AgentGroupRunner {
     private final JdbcTemplate jdbc;
     private final AiEngineClient aiEngine;
     private final IdGenerator idGen;
+    private final MedicationKbService kb;
     private final ObjectMapper om = new ObjectMapper();
 
-    public AgentGroupRunner(JdbcTemplate jdbc, AiEngineClient aiEngine, IdGenerator idGen) {
+    public AgentGroupRunner(JdbcTemplate jdbc, AiEngineClient aiEngine, IdGenerator idGen, MedicationKbService kb) {
         this.jdbc = jdbc;
         this.aiEngine = aiEngine;
         this.idGen = idGen;
+        this.kb = kb;
     }
 
     /** 解析 code='inpatient_review' 的 group id（父 agent.category 与 group.code 同名约定）。 */
@@ -94,6 +96,7 @@ public class AgentGroupRunner {
 
         List<String[]> order = loadOrderedNodes(groupId);   // [node_key, agent_id, step_name]
         Map<String, JsonNode> ctx = new LinkedHashMap<>();
+        KbInputs kbIn = gatherKbInputs(patientId);          // 知识库匹配原料（药名/过敏/诊断）
 
         int idx = 0;
         for (String[] node : order) {
@@ -114,9 +117,15 @@ public class AgentGroupRunner {
                     inputDesc = buildStepInput(stepKey, patientId, ctx);
                     out = callStepAgent(stepKey, agentId, inputDesc);
                     if ("ir_effectiveness".equals(stepKey)) normalizeEffectiveness(out);
+                    // 查库结果叠加：库命中=确定性(source=知识库)，置于 LLM 推断之前
+                    if ("ir_drug_rationality".equals(stepKey)) mergeKbContraindications(out, kbIn);
+                    if ("ir_interaction".equals(stepKey)) mergeKbInteractions(out, kbIn);
                 }
                 writeProduct(reportId, stepKey, out);
                 ctx.put(stepKey, out);
+                // 产物回流到已有工作台表
+                if ("ir_adverse".equals(stepKey)) reflowAdverseToMonitoring(reportId, patientId, execId, encounterId, out);
+                if ("ir_advice".equals(stepKey)) reflowPatientAdviceToDischarge(reportId, patientId, execId, encounterId, out);
                 closeStep(stepId, st, inputDesc, out);
                 jdbc.update("UPDATE inpatient_review_report SET current_step=?, updated_at=now() WHERE id=?", idx, reportId);
             } catch (Exception e) {
@@ -300,6 +309,82 @@ public class AgentGroupRunner {
                 if (!EFFECTIVENESS_VERDICTS.contains(v)) o.put("verdict", "uncertain");
             }
         }
+    }
+
+    // ───────────────── 知识库叠加 + 产物回流 ─────────────────
+
+    private record KbInputs(List<String> distinctDrugs, List<String> allDrugs,
+                            List<String> allergies, List<String> conditions) {}
+
+    private KbInputs gatherKbInputs(Long patientId) {
+        List<String> allDrugs = jdbc.queryForList(
+            "SELECT drug_name FROM cdr_medication_request WHERE patient_id=? AND deleted_at IS NULL", String.class, patientId);
+        List<String> distinct = new ArrayList<>(new LinkedHashSet<>(allDrugs));
+        List<String> allergies = jdbc.queryForList(
+            "SELECT substance_label FROM cdr_allergy_intolerance WHERE patient_id=? AND deleted_at IS NULL", String.class, patientId);
+        List<String> conditions = jdbc.queryForList(
+            "SELECT source_label FROM cdr_condition WHERE patient_id=? AND deleted_at IS NULL", String.class, patientId);
+        return new KbInputs(distinct, allDrugs, allergies, conditions);
+    }
+
+    /** 库命中的禁忌置于 LLM 推断之前（确定性优先）。 */
+    private void mergeKbContraindications(JsonNode out, KbInputs kbIn) {
+        if (!(out instanceof ObjectNode o)) return;
+        var hits = kb.checkContraindications(kbIn.distinctDrugs(), kbIn.allergies(), kbIn.conditions());
+        if (hits.isEmpty()) return;
+        ArrayNode merged = om.createArrayNode();
+        for (var h : hits) merged.add(om.valueToTree(h));
+        JsonNode existing = o.get("findings");
+        if (existing != null && existing.isArray()) merged.addAll((ArrayNode) existing);
+        o.set("findings", merged);
+    }
+
+    private void mergeKbInteractions(JsonNode out, KbInputs kbIn) {
+        if (!(out instanceof ObjectNode o)) return;
+        var inter = kb.checkInteractions(kbIn.distinctDrugs());
+        if (!inter.isEmpty()) {
+            ArrayNode merged = om.createArrayNode();
+            for (var h : inter) merged.add(om.valueToTree(h));
+            JsonNode existing = o.get("interactions");
+            if (existing != null && existing.isArray()) merged.addAll((ArrayNode) existing);
+            o.set("interactions", merged);
+        }
+        var dups = kb.checkDuplicates(kbIn.allDrugs());
+        if (!dups.isEmpty()) {
+            ArrayNode merged = om.createArrayNode();
+            for (var h : dups) merged.add(om.valueToTree(h));
+            JsonNode existing = o.get("duplicates");
+            if (existing != null && existing.isArray()) merged.addAll((ArrayNode) existing);
+            o.set("duplicates", merged);
+        }
+    }
+
+    /** step5 疑似药源性问题 → 生成 monitoring_task（adr_followup）。 */
+    private void reflowAdverseToMonitoring(long reportId, Long patientId, long execId, Long encounterId, JsonNode out) {
+        JsonNode signals = out == null ? null : out.get("signals");
+        if (signals == null || !signals.isArray() || signals.isEmpty()) return;
+        long id = idGen.nextId();
+        jdbc.update(
+            "INSERT INTO monitoring_task (id, patient_id, agent_execution_id, review_report_id, task_type, status, " +
+            "risk_level, title, description, findings_json, created_at) " +
+            "VALUES (?, ?, ?, ?, 'adr_followup', 'pending', 'medium', ?, ?, CAST(? AS JSONB), now())",
+            id, patientId, execId, reportId,
+            "住院诊查·疑似药源性问题 " + signals.size() + " 条",
+            "由住院诊查 step5 生成，待药师判断", signals.toString());
+    }
+
+    /** step6 给患者建议 → 落 discharge_education（用药教育）。 */
+    private void reflowPatientAdviceToDischarge(long reportId, Long patientId, long execId, Long encounterId, JsonNode out) {
+        JsonNode adv = out == null ? null : out.get("for_patient");
+        if (adv == null || !adv.isArray() || adv.isEmpty()) return;
+        long id = idGen.nextId();
+        ObjectNode content = om.createObjectNode();
+        content.set("items", adv);
+        content.put("source", "住院诊查 step6");
+        jdbc.update(
+            "INSERT INTO discharge_education (id, patient_id, encounter_id, agent_execution_id, review_report_id, " +
+            "content_json, created_at) VALUES (?, ?, ?, ?, ?, CAST(? AS JSONB), now())",
+            id, patientId, encounterId, execId, reportId, content.toString());
     }
 
     private void writeProduct(long reportId, String stepKey, JsonNode out) {
