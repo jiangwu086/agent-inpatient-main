@@ -27,7 +27,14 @@ public class MedicationKbService {
         if (drugNames == null || drugNames.isEmpty()) return out;
         List<String> names = new ArrayList<>(new LinkedHashSet<>(drugNames));
         Set<String> seen = new HashSet<>();
-        for (Map<String, Object> rule : jdbc.queryForList("SELECT * FROM kb_drug_interaction")) {
+        // 子串过滤下推到 SQL：只取「双方关键词都能匹配到患者在用药」的规则（库已上万条，禁止全表载入）
+        String joined = String.join("|", names);
+        List<Map<String, Object>> rules = jdbc.queryForList(
+            "SELECT * FROM kb_drug_interaction WHERE " +
+            "EXISTS (SELECT 1 FROM unnest(string_to_array(?, '|')) d WHERE d LIKE '%'||drug_a_kw||'%') AND " +
+            "EXISTS (SELECT 1 FROM unnest(string_to_array(?, '|')) d WHERE d LIKE '%'||drug_b_kw||'%')",
+            joined, joined);
+        for (Map<String, Object> rule : rules) {
             String a = str(rule.get("drug_a_kw")), b = str(rule.get("drug_b_kw"));
             for (String da : names) {
                 if (!da.contains(a)) continue;
