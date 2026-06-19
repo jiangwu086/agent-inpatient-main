@@ -106,6 +106,7 @@ export default function InpatientReviewDetail() {
   const doctorAdvice = r.advice_doctor_json ?? [];
   const patientAdvice = r.advice_patient_json ?? [];
   const duplicates = r.interactions_json?.duplicates ?? [];
+  const solventNotes = r.interactions_json?.solvent_notes ?? [];
   const drugPeriods = r.timeline_json?.drug_periods ?? [];
   const diagnoses = r.timeline_json?.diagnoses ?? [];
   const isKb = (src?: string) => !!src && src !== 'LLM推断';
@@ -176,6 +177,19 @@ export default function InpatientReviewDetail() {
               columns={[
                 { title: '药物', dataIndex: 'drugs', render: (v: string[]) => (v || []).join('、') },
                 { title: '说明', dataIndex: 'reason', render: (v: string) => v || '—' },
+                { title: '来源', dataIndex: 'source', render: (v: string) => <SourceTag src={v} /> },
+              ]}
+            />
+          </div>
+        )}
+        {solventNotes.length > 0 && (
+          <div style={{ marginTop: 10 }}>
+            <div style={{ fontSize: 12, color: '#71717a', marginBottom: 4 }}>注射剂溶媒适宜性</div>
+            <MiniTable
+              rows={solventNotes}
+              columns={[
+                { title: '药物', dataIndex: 'drug' },
+                { title: '溶媒提示', dataIndex: 'note', render: (v: string) => v || '—' },
                 { title: '来源', dataIndex: 'source', render: (v: string) => <SourceTag src={v} /> },
               ]}
             />

@@ -8,6 +8,7 @@ export interface Duplicate { drugs?: string[]; reason?: string }
 export interface Reconciliation { action?: string; drug?: string; reason?: string }
 export interface Effectiveness { drug?: string; indication?: string; verdict?: string; evidence?: string; confidence?: string }
 export interface AdverseSignal { drug?: string; suspected_reaction?: string; abnormal_finding?: string; likelihood?: string; source?: string }
+export interface SolventNote { drug?: string; note?: string; source?: string }
 export interface DoctorAdvice { action?: string; drug?: string; reason?: string; source?: string }
 export interface PatientAdvice { drug?: string; note?: string }
 
@@ -33,7 +34,7 @@ export interface InpatientReviewListItem {
 export interface InpatientReviewDetail extends InpatientReviewListItem {
   timeline_json?: { diagnoses?: any[]; drug_periods?: any[]; lab_series?: any[]; progress_notes?: any[] };
   drug_findings_json?: { findings?: DrugFinding[] };
-  interactions_json?: { interactions?: Interaction[]; duplicates?: Duplicate[]; reconciliation?: Reconciliation[] };
+  interactions_json?: { interactions?: Interaction[]; duplicates?: Duplicate[]; reconciliation?: Reconciliation[]; solvent_notes?: SolventNote[] };
   effectiveness_json?: { assessments?: Effectiveness[] };
   adverse_signals_json?: { signals?: AdverseSignal[] };
   advice_doctor_json?: DoctorAdvice[];

@@ -357,6 +357,12 @@ public class AgentGroupRunner {
             if (existing != null && existing.isArray()) merged.addAll((ArrayNode) existing);
             o.set("duplicates", merged);
         }
+        var solvents = kb.checkSolventNotes(kbIn.distinctDrugs());
+        if (!solvents.isEmpty()) {
+            ArrayNode arr = om.createArrayNode();
+            for (var h : solvents) arr.add(om.valueToTree(h));
+            o.set("solvent_notes", arr);
+        }
     }
 
     /** step5 疑似药源性问题 → 生成 monitoring_task（adr_followup）。 */

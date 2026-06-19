@@ -462,7 +462,7 @@ def main():
     def _kb_confirmed(d):
         f = (d.get("drug_findings_json") or {}).get("findings", []) or []
         it = (d.get("interactions_json") or {})
-        pool = list(f) + (it.get("interactions") or []) + (it.get("duplicates") or [])
+        pool = list(f) + (it.get("interactions") or []) + (it.get("duplicates") or []) + (it.get("solvent_notes") or [])
         return any(x.get("source") and x.get("source") != "LLM推断" for x in pool)
     if pend:
         details = [G(f"/api/v1/inpatient-review/reports/{r.get('id')}", token).get("data", {}) or {} for r in pend[:5]]

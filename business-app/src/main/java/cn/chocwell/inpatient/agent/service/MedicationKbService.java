@@ -106,6 +106,47 @@ public class MedicationKbService {
             dup.put("source", "规则引擎");
             out.add(dup);
         }
+        // 同类重复（不同药品同一治疗类别）—— 查库 kb_duplicate_pair
+        List<String> names = new ArrayList<>(new LinkedHashSet<>(activeDrugNames));
+        if (!names.isEmpty()) {
+            String joined = String.join("|", names);
+            for (Map<String, Object> rule : jdbc.queryForList(
+                "SELECT drug_a_kw, drug_b_kw, reason, source FROM kb_duplicate_pair WHERE " +
+                "EXISTS (SELECT 1 FROM unnest(string_to_array(?, '|')) d WHERE d LIKE '%'||drug_a_kw||'%') AND " +
+                "EXISTS (SELECT 1 FROM unnest(string_to_array(?, '|')) d WHERE d LIKE '%'||drug_b_kw||'%')",
+                joined, joined)) {
+                String a = str(rule.get("drug_a_kw")), b = str(rule.get("drug_b_kw"));
+                String da = names.stream().filter(n -> n.contains(a)).findFirst().orElse(null);
+                String db = names.stream().filter(n -> n.contains(b) && !n.equals(da)).findFirst().orElse(null);
+                if (da == null || db == null) continue;
+                Map<String, Object> dup = new LinkedHashMap<>();
+                dup.put("drugs", List.of(da, db));
+                dup.put("reason", str(rule.get("reason")) + "（同类重复）");
+                dup.put("source", str(rule.get("source")));
+                out.add(dup);
+            }
+        }
+        return out;
+    }
+
+    /** 注射剂溶媒适宜性提示 —— 查库 kb_solvent_rule */
+    public List<Map<String, Object>> checkSolventNotes(Collection<String> drugNames) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (drugNames == null || drugNames.isEmpty()) return out;
+        List<String> names = new ArrayList<>(new LinkedHashSet<>(drugNames));
+        String joined = String.join("|", names);
+        for (Map<String, Object> rule : jdbc.queryForList(
+            "SELECT drug_kw, note, source FROM kb_solvent_rule WHERE " +
+            "EXISTS (SELECT 1 FROM unnest(string_to_array(?, '|')) d WHERE d LIKE '%'||drug_kw||'%')", joined)) {
+            String kw = str(rule.get("drug_kw"));
+            String d = names.stream().filter(n -> n.contains(kw)).findFirst().orElse(null);
+            if (d == null) continue;
+            Map<String, Object> note = new LinkedHashMap<>();
+            note.put("drug", d);
+            note.put("note", str(rule.get("note")));
+            note.put("source", str(rule.get("source")));
+            out.add(note);
+        }
         return out;
     }
 
