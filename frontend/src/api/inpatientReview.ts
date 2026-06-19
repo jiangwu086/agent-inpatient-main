@@ -1,0 +1,64 @@
+// 住院诊查报告 API —— 对接 business-app InpatientReviewController
+// 列表返回裸数组（非分页），用 callList 兼容；详情的 *_json 已由后端解析成对象。
+import { call, callList } from './client';
+
+export interface DrugFinding { drug?: string; issue?: string; severity?: string; verdict?: string; evidence?: string; source?: string }
+export interface Interaction { drugA?: string; drugB?: string; mechanism?: string; severity?: string; needs_kb_check?: boolean; source?: string }
+export interface Duplicate { drugs?: string[]; reason?: string }
+export interface Reconciliation { action?: string; drug?: string; reason?: string }
+export interface Effectiveness { drug?: string; indication?: string; verdict?: string; evidence?: string; confidence?: string }
+export interface AdverseSignal { drug?: string; suspected_reaction?: string; abnormal_finding?: string; likelihood?: string; source?: string }
+export interface DoctorAdvice { action?: string; drug?: string; reason?: string; source?: string }
+export interface PatientAdvice { drug?: string; note?: string }
+
+export interface ReviewStep {
+  step_key: string; step_name?: string; step_index?: number;
+  status?: string; duration_ms?: number; error_message?: string;
+}
+
+export interface InpatientReviewListItem {
+  id: string;
+  patient_id: string;
+  patient_name?: string;
+  encounter_id?: string;
+  status: string;            // running / pending_review / approved / dismissed / failed
+  current_step?: number;
+  execution_id?: string;
+  reviewer_name?: string;
+  reviewed_at?: string;
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface InpatientReviewDetail extends InpatientReviewListItem {
+  timeline_json?: { diagnoses?: any[]; drug_periods?: any[]; lab_series?: any[]; progress_notes?: any[] };
+  drug_findings_json?: { findings?: DrugFinding[] };
+  interactions_json?: { interactions?: Interaction[]; duplicates?: Duplicate[]; reconciliation?: Reconciliation[] };
+  effectiveness_json?: { assessments?: Effectiveness[] };
+  adverse_signals_json?: { signals?: AdverseSignal[] };
+  advice_doctor_json?: DoctorAdvice[];
+  advice_patient_json?: PatientAdvice[];
+  reviewer_note?: string;
+  steps?: ReviewStep[];
+}
+
+export const inpatientReviewApi = {
+  list(params?: { patientId?: string; status?: string }): Promise<InpatientReviewListItem[]> {
+    return callList<InpatientReviewListItem>(
+      '/api/v1/inpatient-review/reports',
+      { method: 'GET', params },
+    );
+  },
+  detail(id: string): Promise<InpatientReviewDetail> {
+    return call<InpatientReviewDetail>(
+      `/api/v1/inpatient-review/reports/${id}`,
+      { method: 'GET' },
+    );
+  },
+  review(id: string, body: { decision: 'approved' | 'dismissed'; note?: string }): Promise<{ id: string; status: string }> {
+    return call<{ id: string; status: string }>(
+      `/api/v1/inpatient-review/reports/${id}/review`,
+      { method: 'POST', data: body },
+    );
+  },
+};

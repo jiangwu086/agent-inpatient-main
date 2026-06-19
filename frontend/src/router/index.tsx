@@ -1,7 +1,29 @@
-import { createBrowserRouter, Navigate, RouterProvider } from 'react-router-dom';
+import { createBrowserRouter, Navigate, RouterProvider, useRouteError } from 'react-router-dom';
+import { Result, Button } from 'antd';
 import { AppLayout } from '@/layout/AppLayout';
 import { PlaceholderPage } from '@/components/Placeholder';
 import { RequireAuth } from '@/router/guards';
+
+/**
+ * 路由级错误隔离：单页 render 崩溃只显示这块，不蔓延到整个 App。
+ * 比起 React 全局 ErrorBoundary，这里能让用户继续切换菜单到别的页面。
+ */
+function RouteError() {
+  const err = useRouteError() as Error | undefined;
+  return (
+    <div style={{ minHeight: '70vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <Result
+        status="warning"
+        title="此页面渲染失败"
+        subTitle={err?.message || '后端可能返回了页面不识别的数据结构。可点击左侧菜单切换到其他页面继续操作。'}
+        extra={[
+          <Button key="reload" type="primary" onClick={() => window.location.reload()}>刷新本页</Button>,
+          <Button key="home" onClick={() => { window.location.href = '/'; }}>返回首页</Button>,
+        ]}
+      />
+    </div>
+  );
+}
 
 import Login from '@/pages/Login';
 import Dashboard from '@/pages/Dashboard';
@@ -10,6 +32,8 @@ import HospitalCockpit from '@/pages/cockpit/HospitalCockpit';
 import OperationsCockpit from '@/pages/cockpit/OperationsCockpit';
 import PatientList from '@/pages/PatientList';
 import PatientDetail from '@/pages/PatientDetail';
+import PharmRecommendations from '@/pages/PharmRecommendations';
+import PharmServiceFee from '@/pages/PharmServiceFee';
 import PrescriptionList from '@/pages/PrescriptionList';
 import PrescriptionDetail from '@/pages/PrescriptionDetail';
 import MonitoringList from '@/pages/MonitoringList';
@@ -18,11 +42,14 @@ import DischargeEducation from '@/pages/DischargeEducation';
 import CohortList from '@/pages/CohortList';
 import CohortEditor from '@/pages/CohortEditor';
 import CohortDetail from '@/pages/CohortDetail';
+import CohortRunReport from '@/pages/CohortRunReport';
 import AgentList from '@/pages/AgentList';
 import AgentEditor from '@/pages/AgentEditor';
 import AgentDetail from '@/pages/AgentDetail';
 import AgentGroups from '@/pages/AgentGroups';
 import AgentGroupDetail from '@/pages/AgentGroupDetail';
+import InpatientReviewList from '@/pages/InpatientReviewList';
+import InpatientReviewDetail from '@/pages/InpatientReviewDetail';
 import AgentGroupEditor from '@/pages/AgentGroupEditor';
 import AgentExecutionHistory from '@/pages/AgentExecutionHistory';
 import Knowledge from '@/pages/Knowledge';
@@ -38,7 +65,7 @@ import ReportList from '@/pages/ReportList';
 import ReportDetail from '@/pages/ReportDetail';
 import RunNew from '@/pages/RunNew';
 import Messages from '@/pages/Messages';
-import Profile from '@/pages/Profile';
+import ProfileRedirect from '@/pages/ProfileRedirect';
 import Preferences from '@/pages/Preferences';
 
 import ConnectorList from '@/pages/admin/ConnectorList';
@@ -50,6 +77,7 @@ import MappingEditor from '@/pages/admin/MappingEditor';
 import DictionaryList from '@/pages/admin/DictionaryList';
 import DataQuality from '@/pages/admin/DataQuality';
 import DataImport from '@/pages/admin/DataImport';
+import ConnectorOperations from '@/pages/admin/ConnectorOperations';
 import AuditLog from '@/pages/admin/AuditLog';
 import AgentExecutions from '@/pages/admin/AgentExecutions';
 import AgentExecutionDetail from '@/pages/admin/AgentExecutionDetail';
@@ -75,6 +103,7 @@ const router = createBrowserRouter([
     element: <RequireAuth />,
     children: [{
     element: <AppLayout />,
+    errorElement: <RouteError />,
     children: [
       { path: '/', element: <Navigate to="/dashboard" replace /> },
 
@@ -88,11 +117,15 @@ const router = createBrowserRouter([
 
       // 全局
       { path: '/messages',      element: <Messages /> },
-      { path: '/profile',       element: <Profile /> },
+      { path: '/profile',       element: <ProfileRedirect /> },
       { path: '/preferences',   element: <Preferences /> },
 
       { path: '/patients',      element: <PatientList /> },
       { path: '/patients/:id',  element: <PatientDetail /> },
+
+      // 药师工作台 + 服务费证据链
+      { path: '/pharm/recommendations', element: <PharmRecommendations /> },
+      { path: '/pharm/service-fee',     element: <PharmServiceFee /> },
 
       { path: '/runs/new',      element: <RunNew /> },
 
@@ -118,6 +151,7 @@ const router = createBrowserRouter([
       { path: '/cohorts/new',           element: <CohortEditor /> },
       { path: '/cohorts/:id',           element: <CohortDetail /> },
       { path: '/cohorts/:id/edit',      element: <CohortEditor /> },
+      { path: '/cohorts/:cohortId/runs/:runId', element: <CohortRunReport /> },
 
       { path: '/knowledge',          element: <Knowledge /> },
       { path: '/knowledge/new',      element: <KnowledgeEditor /> },
@@ -131,6 +165,8 @@ const router = createBrowserRouter([
       // 兼容旧 URL（功能仍可用，但不在菜单上）- 这些是任务类型的 deeplink
       { path: '/prescription-review',     element: <PrescriptionList /> },
       { path: '/prescription-review/:id', element: <PrescriptionDetail /> },
+      { path: '/inpatient-reviews',       element: <InpatientReviewList /> },
+      { path: '/inpatient-reviews/:id',   element: <InpatientReviewDetail /> },
       { path: '/monitoring',              element: <MonitoringList /> },
       { path: '/adverse-events',          element: <AdverseEvents /> },
       { path: '/discharge-education',     element: <DischargeEducation /> },
@@ -145,6 +181,7 @@ const router = createBrowserRouter([
       { path: '/admin/mappings/:id',        element: <MappingDetail /> },
       { path: '/admin/mappings/:id/edit',   element: <MappingEditor /> },
       { path: '/admin/dictionaries',        element: <DictionaryList /> },
+      { path: '/admin/operations',          element: <ConnectorOperations /> },
       { path: '/admin/data-quality',     element: <DataQuality /> },
       { path: '/admin/data-import',      element: <DataImport /> },
       { path: '/admin/users',            element: <Users /> },
