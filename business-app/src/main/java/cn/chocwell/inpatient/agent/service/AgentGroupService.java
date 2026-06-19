@@ -26,14 +26,17 @@ public class AgentGroupService {
     private final AgentGroupNodeMapper nodeMapper;
     private final AgentGroupEdgeMapper edgeMapper;
     private final IdGenerator idGen;
+    private final AgentGroupRunner agentGroupRunner;
     private final ObjectMapper om = new ObjectMapper();
 
     public AgentGroupService(AgentGroupMapper groupMapper, AgentGroupNodeMapper nodeMapper,
-                             AgentGroupEdgeMapper edgeMapper, IdGenerator idGen) {
+                             AgentGroupEdgeMapper edgeMapper, IdGenerator idGen,
+                             AgentGroupRunner agentGroupRunner) {
         this.groupMapper = groupMapper;
         this.nodeMapper = nodeMapper;
         this.edgeMapper = edgeMapper;
         this.idGen = idGen;
+        this.agentGroupRunner = agentGroupRunner;
     }
 
     public PageResult<AgentGroupDto> page(long page, long size, String q, String status) {
@@ -66,9 +69,9 @@ public class AgentGroupService {
         g.setCode(req.getCode());
         g.setName(req.getName());
         g.setDescription(req.getDescription());
-        g.setStatus("draft");
+        g.setStatus(req.getStatus() == null ? "draft" : req.getStatus());
         g.setVersion(0);
-        g.setDagJson("{}");
+        g.setDagJson(buildDagJson(req.getCategory(), req.getTriggerType(), req.getTriggerDetail(), req.getNodes(), req.getEdges()));
         groupMapper.insertGroup(g);
         if (req.getNodes() != null || req.getEdges() != null) {
             replaceNodesAndEdges(g.getId(), req.getNodes(), req.getEdges());
@@ -86,15 +89,7 @@ public class AgentGroupService {
         // DAG 整体替换
         if (req.getNodes() != null || req.getEdges() != null) {
             replaceNodesAndEdges(id, req.getNodes(), req.getEdges());
-            try {
-                Map<String, Object> dag = Map.of(
-                        "nodes", req.getNodes() == null ? List.of() : req.getNodes(),
-                        "edges", req.getEdges() == null ? List.of() : req.getEdges()
-                );
-                g.setDagJson(om.writeValueAsString(dag));
-            } catch (Exception e) {
-                g.setDagJson("{}");
-            }
+            g.setDagJson(buildDagJson(req.getCategory(), req.getTriggerType(), req.getTriggerDetail(), req.getNodes(), req.getEdges()));
         }
         groupMapper.updateGroup(g);
         return detail(id);
@@ -106,11 +101,15 @@ public class AgentGroupService {
         groupMapper.deleteById(id);
     }
 
-    @Transactional
-    public Map<String, Object> run(Long id) {
-        // 占位：真实运行由 WorkflowEngine（B5）调度
+    /**
+     * 手动触发智能体组（单患者，调试/录视频用）。批量正式路径走 Cohort → AgentRunner。
+     * 不开事务：DAG 执行器内部分步落库（每步独立提交），失败要保留已完成步骤。
+     */
+    public Map<String, Object> run(Long id, Long patientId) {
         if (groupMapper.selectById(id) == null) throw new BusinessException(ErrorCode.NOT_FOUND);
-        return Map.of("groupId", id, "scheduled", true, "ts", OffsetDateTime.now());
+        if (patientId == null) throw new BusinessException(ErrorCode.BUSINESS, "请提供 patientId");
+        long reportId = agentGroupRunner.runDagStandalone(id, patientId);
+        return Map.of("reportId", reportId, "status", "pending_review");
     }
 
     // ---------- helpers ----------
@@ -199,6 +198,18 @@ public class AgentGroupService {
         d.setName((String) row.get("name"));
         d.setDescription((String) row.get("description"));
         d.setStatus((String) row.get("status"));
+        String dagJson = (String) row.get("dagJson");
+        if (dagJson != null && !dagJson.isBlank()) {
+            try {
+                Map<String, Object> dag = om.readValue(dagJson, Map.class);
+                Object category = dag.get("category");
+                if (category != null) d.setCategory(String.valueOf(category));
+                Object triggerType = dag.get("triggerType");
+                if (triggerType != null) d.setTriggerType(String.valueOf(triggerType));
+                Object triggerDetail = dag.get("triggerDetail");
+                if (triggerDetail != null) d.setTriggerDetail(String.valueOf(triggerDetail));
+            } catch (Exception ignored) {}
+        }
         Object ca = row.get("createdAt");
         if (ca instanceof OffsetDateTime o) d.setCreatedAt(o);
         Object ua = row.get("lastModifiedAt");
@@ -214,5 +225,20 @@ public class AgentGroupService {
         dst.setTriggerType(src.getTriggerType()); dst.setTriggerDetail(src.getTriggerDetail());
         dst.setInvocations7d(src.getInvocations7d()); dst.setAcceptanceRate(src.getAcceptanceRate());
         dst.setAvgDurationMs(src.getAvgDurationMs()); dst.setLastRunAt(src.getLastRunAt());
+    }
+
+    private String buildDagJson(String category, String triggerType, String triggerDetail,
+                                List<AgentGroupNodeDto> nodes, List<AgentGroupEdgeDto> edges) {
+        try {
+            Map<String, Object> dag = new java.util.LinkedHashMap<>();
+            dag.put("category", category);
+            dag.put("triggerType", triggerType);
+            dag.put("triggerDetail", triggerDetail);
+            dag.put("nodes", nodes == null ? List.of() : nodes);
+            dag.put("edges", edges == null ? List.of() : edges);
+            return om.writeValueAsString(dag);
+        } catch (Exception e) {
+            return "{}";
+        }
     }
 }

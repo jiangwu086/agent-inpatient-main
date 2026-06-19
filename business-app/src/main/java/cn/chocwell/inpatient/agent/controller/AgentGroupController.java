@@ -40,6 +40,13 @@ public class AgentGroupController {
         return Result.ok(groupService.detail(id));
     }
 
+    @GetMapping("/{id}/runs")
+    @Operation(summary = "智能体组的执行历史（M2 阶段灌入数据，当前返回空列表）")
+    @RequiresPermission("agent:manage")
+    public Result<java.util.List<Object>> runs(@PathVariable Long id) {
+        return Result.ok(java.util.Collections.emptyList());
+    }
+
     @PostMapping
     @Operation(summary = "创建智能体组")
     @RequiresPermission("agent:manage")
@@ -69,7 +76,8 @@ public class AgentGroupController {
     @Operation(summary = "手动触发执行")
     @RequiresPermission("agent:manage")
     @AuditLog(action = "agent_group_run", resourceType = "agent_group", module = "agent", category = "operation", risk = "medium")
-    public Result<Map<String, Object>> run(@PathVariable Long id) {
-        return Result.ok(groupService.run(id));
+    public Result<Map<String, Object>> run(@PathVariable Long id,
+                                           @RequestParam(required = false) Long patientId) {
+        return Result.ok(groupService.run(id, patientId));
     }
 }
