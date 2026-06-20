@@ -1,14 +1,14 @@
 // 住院诊查报告详情 · 六步整体用药分析 + 药师复核 → 提醒医生
 // 视觉：对标院内合理用药/审方系统（美康 PASS 风格）—— 密集、有边框、警示级别红黄蓝、知识库依据
-import { Button, Tag, Table, Input, message, Empty, Dropdown } from 'antd';
-import { ArrowLeftOutlined, CheckCircleFilled, CloseCircleFilled, BellFilled, SyncOutlined, PrinterOutlined, FileWordOutlined, DownOutlined } from '@ant-design/icons';
+import { Button, Tag, Table, Input, message, Empty } from 'antd';
+import { ArrowLeftOutlined, CheckCircleFilled, CloseCircleFilled, BellFilled, SyncOutlined, FileTextOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { EmptyState } from '@/components/EmptyState';
 import { useApiQuery, useApiMutation } from '@/hooks/useApi';
 import { inpatientReviewApi, type InpatientReviewDetail } from '@/api/inpatientReview';
-import { printReviewReport, downloadReviewReportWord } from '@/components/inpatient/reportExport';
+import { ReportPreviewModal } from '@/components/inpatient/ReportPreviewModal';
 
 const { TextArea } = Input;
 const BORDER = '1px solid #dbe3ec';
@@ -83,6 +83,7 @@ export default function InpatientReviewDetail() {
   const reportId = String(id ?? '');
   const [note, setNote] = useState('');
   const [active, setActive] = useState(1);
+  const [previewOpen, setPreviewOpen] = useState(false);
 
   const { data, isLoading } = useApiQuery(
     ['inpatient-review', reportId],
@@ -138,9 +139,6 @@ export default function InpatientReviewDetail() {
   const jumpTo = (idx: number) => { setActive(idx); document.getElementById(`step-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const genderAge = `${r.patient_gender === 'male' ? '男' : r.patient_gender === 'female' ? '女' : ''}${r.patient_age ? ` ${r.patient_age}岁` : ''}`.trim();
 
-  // ── 导出报告（打印 / Word）·共用 reportExport ──
-  const doPrint = () => { if (!printReviewReport(r)) message.warning('浏览器拦截了弹窗，请允许后重试'); };
-  const doWord = () => { downloadReviewReportWord(r); message.success('已导出 Word 报告'); };
 
   const InfoCell = ({ label, value }: { label: string; value?: React.ReactNode }) => (
     <span style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
@@ -167,12 +165,7 @@ export default function InpatientReviewDetail() {
             <span style={{ fontSize: 12, padding: '2px 10px', borderRadius: 3, background: sm.bg, color: sm.fg, fontWeight: 600 }}>{sm.label}</span>
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <Dropdown menu={{ items: [
-              { key: 'print', icon: <PrinterOutlined />, label: '打印 / 另存为 PDF', onClick: doPrint },
-              { key: 'word', icon: <FileWordOutlined />, label: '导出 Word(.doc)', onClick: doWord },
-            ] }} disabled={running}>
-              <Button icon={<PrinterOutlined />}>导出报告 <DownOutlined style={{ fontSize: 10 }} /></Button>
-            </Dropdown>
+            <Button icon={<FileTextOutlined />} disabled={running} onClick={() => setPreviewOpen(true)}>预览 / 导出报告</Button>
             {r.status === 'pending_review' && (
               <>
                 <Button type="primary" icon={<BellFilled />} loading={reviewMut.isPending} onClick={() => reviewMut.mutate({ decision: 'approved' })}>通过并提醒医生</Button>
@@ -377,6 +370,8 @@ export default function InpatientReviewDetail() {
           {r.reviewer_note && <span style={{ color: '#64748b' }}>· {r.reviewer_note}</span>}
         </div>
       )}
+
+      <ReportPreviewModal open={previewOpen} detail={r} onClose={() => setPreviewOpen(false)} />
     </div>
   );
 }
