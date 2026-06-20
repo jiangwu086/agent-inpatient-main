@@ -59,8 +59,8 @@ function Panel({ idx, title, count, children }: { idx: number; title: string; co
   return (
     <div id={`step-${idx}`} style={{ border: BORDER, borderRadius: 4, marginBottom: 12, background: '#fff', overflow: 'hidden', scrollMarginTop: 56 }}>
       <div style={{
-        display: 'flex', alignItems: 'center', gap: 8, padding: '8px 14px',
-        background: hot ? '#eef5ff' : '#f2f5f9', borderBottom: BORDER, borderLeft: `4px solid ${hot ? '#2563eb' : '#5b7a9d'}`,
+        display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px',
+        background: hot ? '#eef5ff' : '#f4f6f9', borderLeft: `4px solid ${hot ? '#2563eb' : '#5b7a9d'}`,
       }}>
         <span style={{ width: 20, height: 20, borderRadius: 4, flexShrink: 0, background: hot ? '#2563eb' : '#5b7a9d', color: '#fff', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{idx}</span>
         <span style={{ fontSize: 14, fontWeight: 600, color: '#1f3a5f' }}>{title}</span>
@@ -72,7 +72,7 @@ function Panel({ idx, title, count, children }: { idx: number; title: string; co
   );
 }
 
-const tblProps = { size: 'small' as const, bordered: true, pagination: false as const, rowKey: (_: any, i?: number) => String(i) };
+const tblProps = { size: 'small' as const, bordered: false, pagination: false as const, rowKey: (_: any, i?: number) => String(i) };
 function emptyHint(text: string) { return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={text} style={{ margin: '4px 0' }} />; }
 
 export default function InpatientReviewDetail() {
@@ -147,15 +147,14 @@ export default function InpatientReviewDetail() {
   return (
     <div className="ir-rpt" style={{ margin: '-8px 0' }}>
       <style>{`
-        .ir-rpt .ant-table-thead>tr>th{background:#f2f5f9;color:#475569;font-weight:600;padding:7px 10px;border-color:#dbe3ec}
-        .ir-rpt .ant-table-tbody>tr>td{padding:7px 10px;border-color:#eef1f5}
-        .ir-rpt .ant-table-tbody>tr:nth-child(even)>td{background:#fafbfd}
-        .ir-rpt .ant-table.ant-table-bordered>.ant-table-container{border-color:#dbe3ec}
+        .ir-rpt .ant-table-thead>tr>th{background:#f4f6f9;color:#475569;font-weight:600;padding:8px 12px;border:0}
+        .ir-rpt .ant-table-tbody>tr>td{padding:9px 12px;border-bottom:1px solid #f0f2f5}
+        .ir-rpt .ant-table-tbody>tr:last-child>td{border-bottom:0}
       `}</style>
 
-      {/* 患者信息条 */}
-      <div style={{ border: BORDER, borderRadius: 4, background: '#fff', marginBottom: 12 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, padding: '12px 16px' }}>
+      {/* 患者信息条（一个卡片，仅靠间距分区，不堆分割线）*/}
+      <div style={{ border: BORDER, borderRadius: 6, background: '#fff', marginBottom: 12, padding: '14px 18px' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
             <Button size="small" icon={<ArrowLeftOutlined />} onClick={() => navigate('/inpatient-reviews')} />
             <span style={{ fontSize: 18, fontWeight: 700, color: '#0f172a' }}>{r.patient_name || '患者'}</span>
@@ -169,36 +168,35 @@ export default function InpatientReviewDetail() {
             </div>
           )}
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px 28px', padding: '9px 16px', background: '#f7f9fc', borderTop: BORDER }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 28px', marginTop: 12 }}>
           <InfoCell label="床号" value={r.bed_no} />
           <InfoCell label="科室" value={r.dept_name} />
           <InfoCell label="主治医师" value={r.attending} />
           <InfoCell label="入院日期" value={r.admitted_at ? String(r.admitted_at).slice(0, 10) : undefined} />
-          <InfoCell label="报告类型" value="住院诊查·六步整体用药分析" />
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, padding: '9px 16px', borderTop: BORDER }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 6, marginTop: 10 }}>
           <span style={{ fontSize: 13, color: '#8a99ab' }}>诊断</span>
           {diagnoses.length === 0 ? <span style={{ color: '#bbb', fontSize: 13 }}>—</span>
             : diagnoses.slice(0, 12).map((d: any, i: number) => <Tag key={i} style={{ marginInlineEnd: 0 }}>{d.source_label || d.source_code}</Tag>)}
         </div>
       </div>
 
-      {/* 审查结果概览（交通灯 + 分类）*/}
-      <div style={{ border: BORDER, borderRadius: 4, background: '#fff', marginBottom: 12, display: 'flex', alignItems: 'stretch', flexWrap: 'wrap' }}>
-        <div style={{ padding: '12px 18px', borderRight: BORDER, display: 'flex', flexDirection: 'column', justifyContent: 'center', minWidth: 150 }}>
-          <span style={{ fontSize: 12, color: '#8a99ab' }}>审查结果</span>
-          <span style={{ fontSize: 15, fontWeight: 700, color: '#0f172a', marginTop: 2 }}>共发现 {totalWarn} 项警示</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 18, padding: '12px 18px', borderRight: BORDER }}>
+      {/* 审查结果概览（交通灯 + 分类，仅靠间距分区）*/}
+      <div style={{ border: BORDER, borderRadius: 6, background: '#fff', marginBottom: 12, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px 32px', padding: '14px 18px' }}>
+        <span style={{ fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
+          <span style={{ fontSize: 12, color: '#8a99ab', fontWeight: 400, marginRight: 8 }}>审查结果</span>
+          共发现 {totalWarn} 项警示
+        </span>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
           {([['high', sev.high], ['medium', sev.medium], ['low', sev.low]] as const).map(([k, n]) => (
             <div key={k} style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-              <span style={{ width: 10, height: 10, borderRadius: 99, background: LEVEL[k].fg }} />
+              <span style={{ width: 9, height: 9, borderRadius: 99, background: LEVEL[k].fg }} />
               <span style={{ fontSize: 13, color: '#475569' }}>{LEVEL[k].label}</span>
-              <span style={{ fontSize: 17, fontWeight: 700, color: n > 0 ? LEVEL[k].fg : '#cbd5e1' }}>{n}</span>
+              <span style={{ fontSize: 16, fontWeight: 700, color: n > 0 ? LEVEL[k].fg : '#cbd5e1' }}>{n}</span>
             </div>
           ))}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '12px 18px', flex: 1, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           {[['单药问题', findings.length], ['相互作用·配伍', interactions.length + duplicates.length + solventNotes.length], ['有效性存疑', effIssues], ['疑似不良反应', signals.length], ['给医生建议', doctorAdvice.length]].map(([l, n]) => (
             <span key={l as string} style={{ fontSize: 13, color: '#475569' }}>
               {l}　<span style={{ fontWeight: 700, color: (n as number) > 0 ? '#0f172a' : '#cbd5e1' }}>{n as number}</span>

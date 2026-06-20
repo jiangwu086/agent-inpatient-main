@@ -127,14 +127,20 @@ export function AppLayout() {
           className="app-sider"
           style={{
             height: 'calc(100vh - 52px)',
-            position: 'sticky',
+            position: 'fixed',
             top: 52,
             left: 0,
+            zIndex: 90,
+            background: '#09090b',
           }}
         >
           <Sidebar collapsed={collapsed} />
         </Sider>
-        <Layout style={{ padding: 24, background: '#fafaf9' }}>
+        <Layout style={{
+          padding: 24, background: '#fafaf9',
+          marginLeft: collapsed ? 80 : 232,
+          transition: 'margin-left 220ms cubic-bezier(0.2, 0.8, 0.2, 1)',
+        }}>
           <Content style={{ minHeight: 'calc(100vh - 52px - 48px)' }}>
             <Outlet />
           </Content>

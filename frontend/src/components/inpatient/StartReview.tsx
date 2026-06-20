@@ -172,10 +172,11 @@ export function StartReviewDrawer({ open, onClose, onStarted }: {
       onClose={onClose}
       width={960}
       title={<span style={{ fontWeight: 600 }}><ExperimentOutlined style={{ color: '#2563eb', marginRight: 8 }} />发起住院诊查 · 按条件筛选患者</span>}
-      styles={{ body: { paddingTop: 16 } }}
+      styles={{ body: { paddingTop: 16, display: 'flex', flexDirection: 'column', overflow: 'hidden' } }}
     >
       {/* 多维筛选 */}
       <div style={{
+        flexShrink: 0,
         display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 10,
         padding: 14, background: '#fafafa', border: '1px solid rgba(9,9,11,0.06)', borderRadius: 8, marginBottom: 14,
       }}>
@@ -192,23 +193,25 @@ export function StartReviewDrawer({ open, onClose, onStarted }: {
         </div>
       </div>
 
-      <div style={{ fontSize: 12, color: '#71717a', marginBottom: 8 }}>
+      <div style={{ flexShrink: 0, fontSize: 12, color: '#71717a', marginBottom: 8 }}>
         共 <strong style={{ color: '#3f3f46' }}>{total}</strong> 位患者 · 选择一位发起六步整体用药分析（后台执行，约 30–60 秒）
       </div>
-      <Table
-        size="small"
-        rowKey="id"
-        loading={loading}
-        dataSource={rows}
-        columns={columns as any}
-        pagination={{
-          current: page, pageSize, total, size: 'small',
-          showSizeChanger: false,
-          showTotal: (t) => `共 ${t} 条`,
-          onChange: (p) => query(p),
-        }}
-        locale={{ emptyText: '无符合条件的患者' }}
-      />
+      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
+        <Table
+          size="small"
+          rowKey="id"
+          loading={loading}
+          dataSource={rows}
+          columns={columns as any}
+          pagination={{
+            current: page, pageSize, total, size: 'small',
+            showSizeChanger: false,
+            showTotal: (t) => `共 ${t} 条`,
+            onChange: (p) => query(p),
+          }}
+          locale={{ emptyText: '无符合条件的患者' }}
+        />
+      </div>
     </Drawer>
   );
 }

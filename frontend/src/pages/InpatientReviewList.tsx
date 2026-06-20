@@ -83,17 +83,10 @@ export default function InpatientReviewList() {
     {
       title: '患者', dataIndex: 'patient_name', width: 180,
       render: (_: any, r: InpatientReviewListItem) => (
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <div style={{
-            width: 30, height: 30, borderRadius: 8, flexShrink: 0,
-            background: 'linear-gradient(135deg,#2563eb,#1e40af)', color: '#fff',
-            display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 600,
-          }}>{(r.patient_name ?? '患')[0]}</div>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontWeight: 600, color: '#09090b' }}>{r.patient_name || '患者'}</div>
-            <div style={{ fontSize: 11, color: '#a1a1aa', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-              {r.bed_no || '—'} · {r.dept_name || '—'}
-            </div>
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontWeight: 600, color: '#09090b' }}>{r.patient_name || '患者'}</div>
+          <div style={{ fontSize: 11, color: '#a1a1aa', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+            {r.bed_no || '—'} · {r.dept_name || '—'}
           </div>
         </div>
       ),
