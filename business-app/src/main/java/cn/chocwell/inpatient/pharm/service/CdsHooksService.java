@@ -142,8 +142,80 @@ public class CdsHooksService {
                 chain.append(r.getId(), "hooked", "doctor", doctorUserId, null, null, hookedPayload);
             }
         }
+        // 追加：住院诊查·药师审定建议（药师复核通过的报告 → 医生在 HIS「查看药师建议」看到）
+        appendInpatientReviewCards(cards, patientIds, includeHistory);
         return Map.of("cards", cards);
     }
+
+    /** 把已复核通过的住院诊查报告，按报告渲染成一张 CDS 建议卡（医生端 HIS 可见、可确认知晓）。 */
+    private void appendInpatientReviewCards(List<Map<String, Object>> cards, List<Long> patientIds, boolean includeHistory) {
+        if (patientIds == null || patientIds.isEmpty()) return;
+        String inClause = patientIds.stream().map(x -> "?").collect(java.util.stream.Collectors.joining(","));
+        List<Map<String, Object>> rows;
+        try {
+            rows = jdbc.queryForList(
+                "SELECT r.id, r.advice_doctor_json, r.reviewer_name, r.reviewed_at, " +
+                "  (SELECT mt.status FROM monitoring_task mt WHERE mt.review_report_id = r.id " +
+                "     AND mt.task_type='consultation' ORDER BY mt.created_at DESC LIMIT 1) AS task_status " +
+                "FROM inpatient_review_report r " +
+                "WHERE r.status='approved' AND r.deleted_at IS NULL AND r.patient_id IN (" + inClause + ") " +
+                "ORDER BY r.reviewed_at DESC LIMIT 20",
+                patientIds.toArray());
+        } catch (Exception e) { return; }
+        for (Map<String, Object> row : rows) {
+            Object reportId = row.get("id");
+            String adviceJson = row.get("advice_doctor_json") == null ? "[]" : row.get("advice_doctor_json").toString();
+            List<Map<String, Object>> advice;
+            try { advice = om.readValue(adviceJson, new com.fasterxml.jackson.core.type.TypeReference<List<Map<String, Object>>>() {}); }
+            catch (Exception ex) { advice = java.util.Collections.emptyList(); }
+            if (advice.isEmpty()) continue;
+            boolean handled = "handled".equals(row.get("task_status") == null ? null : row.get("task_status").toString());
+            if (handled && !includeHistory) continue;
+            StringBuilder rec = new StringBuilder();
+            int i = 0;
+            for (Map<String, Object> a : advice) {
+                i++;
+                String action = str(a.get("action")), drug = str(a.get("drug")), reason = str(a.get("reason"));
+                rec.append(i).append(". ");
+                if (!action.isEmpty()) rec.append("【").append(action).append("】");
+                if (!drug.isEmpty()) rec.append(drug).append(' ');
+                rec.append(reason);
+                if (i < advice.size()) rec.append('\n');
+            }
+            Map<String, Object> card = new LinkedHashMap<>();
+            card.put("recommendationId", "ir-" + reportId);
+            card.put("status", handled ? "adopted" : "confirmed");
+            card.put("handled", handled);
+            card.put("statusOnly", true);
+            card.put("severity", "warning");
+            card.put("severityLabel", "需处理");
+            card.put("summary", "住院诊查·药师建议（" + advice.size() + " 条）");
+            card.put("decision", "advice");
+            card.put("decisionLabel", "用药调整建议");
+            card.put("reason", "药师已完成住院诊查（六步整体用药分析）并复核通过，以下为给医生的用药调整建议。");
+            card.put("recommendation", rec.toString());
+            card.put("evidenceSources", new ArrayList<>());
+            card.put("detail", rec.toString());
+            card.put("pharmacistName", row.get("reviewer_name"));
+            card.put("pharmacistSignedAt", row.get("reviewed_at"));
+            card.put("suggestedOrder", Map.of());
+            card.put("reviewedOrder", Map.of());
+            card.put("requiresOrder", false);
+            card.put("source", "inpatient_review");
+            cards.add(card);
+        }
+    }
+
+    /** 医生在 HIS 对住院诊查建议「确认知晓」→ 把对应 consultation 待办标记 handled。 */
+    @Transactional
+    public Map<String, Object> adoptInpatientReview(Long reportId) {
+        int n = jdbc.update(
+            "UPDATE monitoring_task SET status='handled' " +
+            "WHERE review_report_id = ? AND task_type='consultation' AND status <> 'handled'", reportId);
+        return Map.of("ok", true, "adoptionId", "ir-" + reportId, "updated", n);
+    }
+
+    private static String str(Object o) { return o == null ? "" : o.toString().trim(); }
 
     private List<Long> candidatePatientIds(Long patientId) {
         LinkedHashSet<Long> ids = new LinkedHashSet<>();

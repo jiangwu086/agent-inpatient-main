@@ -52,6 +52,16 @@ public class CdsHooksController {
     @AuditLog(action = "cds_adopt", module = "pharm", category = "cds", risk = "high")
     public Result<Map<String, Object>> adopt(@RequestBody Map<String, Object> body,
                                               HttpServletRequest http) {
+        // 住院诊查建议卡：recommendationId 形如 "ir-<reportId>"，走单独的「确认知晓」路径
+        Object recRaw = body.get("recommendationId");
+        String recStr = recRaw == null ? null : recRaw.toString();
+        if (recStr != null && recStr.startsWith("ir-")) {
+            try {
+                return Result.ok(svc.adoptInpatientReview(Long.valueOf(recStr.substring(3))));
+            } catch (NumberFormatException e) {
+                throw new IllegalArgumentException("非法的住院诊查建议 id: " + recStr);
+            }
+        }
         Long recommendationId = asLong(body.get("recommendationId"));
         Long doctorUserId     = asLong(body.get("doctorUserId"));
         Long hisOrderId       = asLong(body.get("hisOrderId"));
