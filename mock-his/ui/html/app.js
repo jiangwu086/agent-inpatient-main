@@ -919,6 +919,7 @@ const app = {
         <button class="cds-drawer-item" onclick="app.openCdsCardFromDrawer(${idx})">
           <div class="cds-drawer-item-main">
             <div class="cds-drawer-item-title">
+              <span class="cds-src-tag" style="font-size:11px;font-weight:700;padding:1px 6px;border-radius:3px;margin-right:6px;${card.source === 'inpatient_review' ? 'background:#2563eb;color:#fff;' : 'background:#eef2f7;color:#5b7a9d;'}">${card.source === 'inpatient_review' ? '住院诊查' : '前置审方'}</span>
               <span>${escapeHtml(card.summary || '药师审核建议')}</span>
               <span class="cds-drawer-status ${statusClass}">${escapeHtml(status)}</span>
             </div>
