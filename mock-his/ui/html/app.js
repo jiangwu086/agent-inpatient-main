@@ -36,6 +36,7 @@ const state = {
   cdsDrawerHistoryCards: [],
   cdsHookBusy: false,
   cdsLastSignature: '',
+  cdsDockCollapsed: false,
   cdsPollTimer: null,
   confirmAction: null,
   data: {                   // 按 tab key 缓存
@@ -208,6 +209,7 @@ const app = {
     state.cdsStatusCards = [];
     state.cdsIndex = 0;
     state.cdsLastSignature = '';
+    state.cdsDockCollapsed = false;  // 切换患者重置收起态，新患者建议可自动弹
 
     // 取最新住院记录
     const admissions = await getJson(`/admission?patient_id=eq.${pid}&order=admit_date.desc&limit=1`);
@@ -820,7 +822,7 @@ const app = {
     const signature = incoming.map((card) => app.cdsKey(card)).join('|');
     if (!manual && signature === state.cdsLastSignature && state.cdsCards.length > 0) {
       app.refreshOrdersPanelFromCds();
-      app.renderCdsDock();
+      if (!state.cdsDockCollapsed) app.renderCdsDock();
       return;
     }
     state.cdsLastSignature = signature;
@@ -835,7 +837,8 @@ const app = {
     state.cdsIndex = Math.min(state.cdsIndex, Math.max(merged.length - 1, 0));
     app.updateCdsBadge();
     app.refreshOrdersPanelFromCds();
-    if (manual || app.pendingCdsCount() > 0) app.renderCdsDock();
+    if (manual) app.renderCdsDock();
+    else if (!state.cdsDockCollapsed && app.pendingCdsCount() > 0) app.renderCdsDock();
   },
 
   currentCdsCard() {
@@ -1185,12 +1188,11 @@ const app = {
   },
 
   closeCdsDock() {
-    (state.cdsCards || []).forEach((card) => {
-      if (!app.isHandledCds(card)) state.cdsDismissed.add(app.cdsKey(card));
-    });
-    app.saveDismissedCds();
+    // 仅收起浮窗，不标记忽略；徽标保留条数，点「查看药师建议」可再次打开
+    state.cdsDockCollapsed = true;
     app.updateCdsBadge();
     $('#cdsDock').classList.remove('active');
+    toast('已收起，点右上「查看药师建议」可再次打开', 'ok');
   },
 
   async adoptCds() {

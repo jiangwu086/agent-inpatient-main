@@ -284,13 +284,13 @@
       "errs": []
     },
     {
-      "path": "/admin/mappings/326765231536603136",
+      "path": "/admin/mappings/326771977554493440",
       "label": "Mapping 详情",
       "kind": "detail",
       "errs": []
     },
     {
-      "path": "/admin/mappings/326765231536603136/edit",
+      "path": "/admin/mappings/326771977554493440/edit",
       "label": "Mapping 编辑",
       "kind": "edit",
       "errs": []
@@ -422,7 +422,7 @@
       "errs": []
     },
     {
-      "path": "/admin/his-integration/25",
+      "path": "/admin/his-integration/26",
       "label": "HIS 推送详情",
       "kind": "detail",
       "errs": []
