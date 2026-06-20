@@ -77,6 +77,7 @@ export interface InpatientReviewDetail extends InpatientReviewListItem {
   admitted_at?: string;
   discharged_at?: string;
   error_message?: string;
+  doctor_task_status?: string;   // 医生待办状态：handled = 医生已采纳/确认知晓
   timeline_json?: { diagnoses?: any[]; drug_periods?: any[]; lab_series?: any[]; progress_notes?: any[] };
   drug_findings_json?: { findings?: DrugFinding[] };
   interactions_json?: { interactions?: Interaction[]; duplicates?: Duplicate[]; reconciliation?: Reconciliation[]; solvent_notes?: SolventNote[] };

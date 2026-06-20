@@ -172,10 +172,12 @@ public class CdsHooksService {
             boolean handled = "handled".equals(row.get("task_status") == null ? null : row.get("task_status").toString());
             if (handled && !includeHistory) continue;
             StringBuilder rec = new StringBuilder();
+            java.util.LinkedHashSet<String> drugs = new java.util.LinkedHashSet<>();
             int i = 0;
             for (Map<String, Object> a : advice) {
                 i++;
                 String action = str(a.get("action")), drug = str(a.get("drug")), reason = str(a.get("reason"));
+                if (!drug.isEmpty()) drugs.add(drug);
                 rec.append(i).append(". ");
                 if (!action.isEmpty()) rec.append("【").append(action).append("】");
                 if (!drug.isEmpty()) rec.append(drug).append(' ');
@@ -202,6 +204,7 @@ public class CdsHooksService {
             card.put("reviewedOrder", Map.of());
             card.put("requiresOrder", false);
             card.put("source", "inpatient_review");
+            card.put("irDrugs", new ArrayList<>(drugs));  // 关联药品名清单 → HIS 给对应医嘱挂「药师建议」标
             cards.add(card);
         }
     }

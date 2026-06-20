@@ -112,9 +112,11 @@ const directCardOrderMatch = (card, order) => {
   return cardLinkIds(card).some((id) => orderIds.includes(id));
 };
 const drugCardOrderMatch = (card, order) => {
-  const drug = cardReviewedDrug(card);
   const orderDrug = normalizeDrugName(order?.item_name);
-  return Boolean(drug && orderDrug && (drug.includes(orderDrug) || orderDrug.includes(drug)));
+  if (!orderDrug) return false;
+  // 住院诊查卡携带多药清单(irDrugs)；其余卡用单一 reviewedOrder.drug
+  const drugs = [cardReviewedDrug(card), ...((card?.irDrugs) || []).map(normalizeDrugName)].filter(Boolean);
+  return drugs.some((drug) => drug.includes(orderDrug) || orderDrug.includes(drug));
 };
 const cardMatchesOrder = (card, order) => {
   if (!card || !order) return false;
@@ -894,8 +896,13 @@ const app = {
     const body = $('#cdsDrawerBody');
     const summary = $('#cdsDrawerSummary');
     if (!body || !summary) return;
-    const currentCards = state.cdsDrawerCards || [];
-    const historyCards = state.cdsDrawerHistoryCards || [];
+    // 按药师签名时间倒序（新→旧）；回写 state 保证点击索引与渲染一致
+    const byTimeDesc = (a, b) => (Date.parse(b.pharmacistSignedAt || b.matchedOrderStartedAt || '') || 0)
+      - (Date.parse(a.pharmacistSignedAt || a.matchedOrderStartedAt || '') || 0);
+    state.cdsDrawerCards = [...(state.cdsDrawerCards || [])].sort(byTimeDesc);
+    state.cdsDrawerHistoryCards = [...(state.cdsDrawerHistoryCards || [])].sort(byTimeDesc);
+    const currentCards = state.cdsDrawerCards;
+    const historyCards = state.cdsDrawerHistoryCards;
     const cards = [...currentCards, ...historyCards];
     const pending = cards.filter((card) => !app.isHandledCds(card) && !state.cdsDismissed.has(app.cdsKey(card))).length;
     const closed = cards.filter((card) => !app.isHandledCds(card) && state.cdsDismissed.has(app.cdsKey(card))).length;

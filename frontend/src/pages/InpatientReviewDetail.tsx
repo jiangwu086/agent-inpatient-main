@@ -163,6 +163,9 @@ export default function InpatientReviewDetail() {
             <span style={{ fontSize: 18, fontWeight: 700, color: '#0f172a' }}>{r.patient_name || '患者'}</span>
             {genderAge && <span style={{ fontSize: 13, color: '#64748b' }}>{genderAge}</span>}
             <span style={{ fontSize: 12, padding: '2px 10px', borderRadius: 3, background: sm.bg, color: sm.fg, fontWeight: 600 }}>{sm.label}</span>
+            {r.status === 'approved' && r.doctor_task_status === 'handled' && (
+              <span style={{ fontSize: 12, padding: '2px 10px', borderRadius: 3, background: '#f6ffed', color: '#389e0d', fontWeight: 600, border: '1px solid #b7eb8f' }}>✓ 医生已采纳</span>
+            )}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
             <Button icon={<FileTextOutlined />} disabled={running} onClick={() => setPreviewOpen(true)}>预览 / 导出报告</Button>

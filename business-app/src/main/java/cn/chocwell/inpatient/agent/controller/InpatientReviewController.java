@@ -185,7 +185,9 @@ public class InpatientReviewController {
             "SELECT r.*, p.name AS patient_name, p.gender AS patient_gender, " +
             "  date_part('year', age(p.birth_date))::int AS patient_age, " +
             "  e.bed_no, COALESCE(e.dept_name, d.name) AS dept_name, " +
-            "  e.attending_physician_name AS attending, e.admitted_at, e.discharged_at " +
+            "  e.attending_physician_name AS attending, e.admitted_at, e.discharged_at, " +
+            "  (SELECT mt.status FROM monitoring_task mt WHERE mt.review_report_id = r.id " +
+            "     AND mt.task_type='consultation' ORDER BY mt.created_at DESC LIMIT 1) AS doctor_task_status " +
             "FROM inpatient_review_report r " +
             "LEFT JOIN cdr_patient p ON p.id = r.patient_id " +
             "LEFT JOIN cdr_encounter e ON e.id = r.encounter_id " +
