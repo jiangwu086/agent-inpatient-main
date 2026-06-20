@@ -284,13 +284,13 @@
       "errs": []
     },
     {
-      "path": "/admin/mappings/326732204163952640",
+      "path": "/admin/mappings/326735801366835200",
       "label": "Mapping 详情",
       "kind": "detail",
       "errs": []
     },
     {
-      "path": "/admin/mappings/326732204163952640/edit",
+      "path": "/admin/mappings/326735801366835200/edit",
       "label": "Mapping 编辑",
       "kind": "edit",
       "errs": []
