@@ -28,13 +28,19 @@ public class InpatientReviewController {
     private final JdbcTemplate jdbc;
     private final cn.chocwell.inpatient.common.util.IdGenerator idGen;
     private final cn.chocwell.inpatient.agent.service.AgentGroupRunner groupRunner;
+    private final cn.chocwell.inpatient.his.service.ConnectorPushService pushService;
+    private final cn.chocwell.inpatient.his.adapter.IHisConnector hisConnector;
     private final ObjectMapper om = new ObjectMapper();
 
     public InpatientReviewController(JdbcTemplate jdbc, cn.chocwell.inpatient.common.util.IdGenerator idGen,
-                                     cn.chocwell.inpatient.agent.service.AgentGroupRunner groupRunner) {
+                                     cn.chocwell.inpatient.agent.service.AgentGroupRunner groupRunner,
+                                     cn.chocwell.inpatient.his.service.ConnectorPushService pushService,
+                                     cn.chocwell.inpatient.his.adapter.IHisConnector hisConnector) {
         this.jdbc = jdbc;
         this.idGen = idGen;
         this.groupRunner = groupRunner;
+        this.pushService = pushService;
+        this.hisConnector = hisConnector;
     }
 
     /** jsonb 列经 JdbcTemplate 取回是 PGobject/String，解析成真 JSON 再返回，避免前端拿到 {type,value} 一坨。 */
@@ -220,6 +226,7 @@ public class InpatientReviewController {
 
         // 通过 → 提醒医生：建一条 monitoring_task（task_type=consultation）携带给医生的建议
         boolean doctorNotified = false;
+        String hisPushStatus = null;
         if ("approved".equals(decision)) {
             Long patientId = r.get("patient_id") == null ? null : ((Number) r.get("patient_id")).longValue();
             String adviceJson = r.get("advice_doctor_json") == null ? "[]" : r.get("advice_doctor_json").toString();
@@ -233,8 +240,24 @@ public class InpatientReviewController {
                 "住院诊查·药师建议待医生采纳（" + adviceCount + " 条）",
                 "药师已复核通过，请医生查看用药调整建议", adviceJson);
             doctorNotified = true;
+
+            // HIS 回写：把审定建议推 HIS（医生端在 HIS 看到）。未接真实 HIS 时入 outbox，HIS 对接监控页可见、可重试
+            try {
+                String payload = "{\"reportId\":\"" + id + "\",\"patientId\":\"" + patientId + "\",\"adviceCount\":"
+                    + adviceCount + ",\"advice\":" + adviceJson + "}";
+                var pushRes = hisConnector.pushInpatientReviewAdvice(id, payload);
+                pushService.enqueueAndPush("inpatient_review_advice", id, "/his/inpatient-review/advice", payload, pushRes);
+                hisPushStatus = pushRes != null && pushRes.isSuccess() ? "acked" : "queued";
+            } catch (Exception e) {
+                hisPushStatus = "error";
+            }
         }
-        return Result.ok(Map.of("id", id, "status", decision, "doctorNotified", doctorNotified));
+        Map<String, Object> resp = new java.util.HashMap<>();
+        resp.put("id", id);
+        resp.put("status", decision);
+        resp.put("doctorNotified", doctorNotified);
+        resp.put("hisPushStatus", hisPushStatus);
+        return Result.ok(resp);
     }
 
     public record ReviewRequest(String decision, String note) {}

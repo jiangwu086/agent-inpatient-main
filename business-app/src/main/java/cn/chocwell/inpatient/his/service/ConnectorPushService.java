@@ -197,6 +197,8 @@ public class ConnectorPushService {
                 ProgressNoteWriteback pn = noteMapper.selectById(log0.getResourceId());
                 if (pn == null) return HisPushResult.fail(404, "note not found");
                 return hisConnector.pushProgressNote(pn);
+            } else if ("inpatient_review_advice".equals(type)) {
+                return hisConnector.pushInpatientReviewAdvice(log0.getResourceId(), log0.getRequestPayload());
             } else {
                 return HisPushResult.fail(200, "unsupported resourceType=" + type);
             }

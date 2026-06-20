@@ -2235,6 +2235,13 @@ export default function Dashboard() {
       ? visibleTodoTasks.length
       : visibleTodoTasks.filter((t) => b.types!.includes(t.type)).length;
 
+  // 住院诊查·药师审定建议的待办（医生需采纳）—— 工作台高亮提醒
+  const reviewConsultCount = visibleTodoTasks.filter(
+    (t) => t.type === 'consultation' && (t.title ?? '').includes('住院诊查') && isOpenTodoStatus(t.status),
+  ).length;
+  const bucketReviewUrgent = (b: typeof buckets[number]) =>
+    b.types != null && b.types.includes('consultation') ? reviewConsultCount : 0;
+
   const buildTodoTaskFromReview = async (reviewId: string): Promise<TodoTask | undefined> => {
     try {
       const review = await prescriptionApi.detail(reviewId);
@@ -2690,6 +2697,7 @@ export default function Dashboard() {
           {buckets.filter((b) => role.visibleBuckets.includes(b.key)).map((b) => {
             const active = b.key === bucketKey;
             const count = bucketCount(b);
+            const urgent = bucketReviewUrgent(b);
             return (
               <button key={b.key} onClick={() => setBucketKey(b.key)}
                 style={{
@@ -2705,6 +2713,16 @@ export default function Dashboard() {
                 }}>
                 <span style={{ fontSize: 13, color: active ? '#2563eb' : '#71717a' }}>{b.icon}</span>
                 <span style={{ flex: 1 }}>{b.label}</span>
+                {urgent > 0 && (
+                  <Tooltip title={`住院诊查·药师建议待采纳 ${urgent} 条`}>
+                    <span style={{
+                      minWidth: 16, height: 16, padding: '0 5px', borderRadius: 8,
+                      background: '#dc2626', color: '#fff', fontSize: 10, fontWeight: 700,
+                      display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
+                      fontFamily: "'JetBrains Mono'",
+                    }}>{urgent}</span>
+                  </Tooltip>
+                )}
                 <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: count > 0 ? (active ? '#2563eb' : '#71717a') : '#cbd5e1' }}>
                   {count}
                 </span>

@@ -23,6 +23,9 @@ public interface IHisConnector {
     /** 推送出院小结到 HIS */
     HisPushResult pushDischargeDoc(DischargeDocWriteback doc);
 
+    /** 推送住院诊查·药师建议到 HIS（医生端在 HIS 看到审定建议） */
+    HisPushResult pushInpatientReviewAdvice(Long reportId, String payloadJson);
+
     /** HIS callback：医生回复（同意 / 不同意 + 理由）*/
     void onPhysicianReply(String hisOrderId, String response, String reason);
 }

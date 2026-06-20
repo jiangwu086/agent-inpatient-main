@@ -38,6 +38,11 @@ public class HisConnectorUnavailable implements IHisConnector {
     }
 
     @Override
+    public HisPushResult pushInpatientReviewAdvice(Long reportId, String payloadJson) {
+        return HisPushResult.fail(503, MESSAGE + "：住院诊查建议写回");
+    }
+
+    @Override
     public void onPhysicianReply(String hisOrderId, String response, String reason) {
         throw new IllegalStateException(MESSAGE + "：医生反馈回调");
     }
