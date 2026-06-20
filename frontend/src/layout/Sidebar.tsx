@@ -37,7 +37,7 @@ export function Sidebar({ collapsed }: { collapsed?: boolean }) {
       selectedKeys={[location.pathname]}
       openKeys={openKeys}
       onOpenChange={(keys) => setOpenKeys(keys as string[])}
-      style={{ height: '100%', borderRight: 0, paddingTop: 8 }}
+      style={{ borderRight: 0, paddingTop: 4 }}
       items={items}
       onClick={({ key }) => {
         if (typeof key === 'string' && key.startsWith('/')) navigate(key);

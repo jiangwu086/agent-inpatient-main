@@ -228,8 +228,18 @@ code, pre, .mono, .tabular {
   border-right: 0 !important;
 }
 .app-sider .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.app-sider .ant-menu {
+  flex: 1;
+  min-height: 0;
   overflow-y: auto;
   scrollbar-width: none;  /* Firefox */
+}
+.app-sider .ant-menu::-webkit-scrollbar {
+  display: none;
 }
 .app-sider .ant-layout-sider-children::-webkit-scrollbar {
   display: none;          /* WebKit */
