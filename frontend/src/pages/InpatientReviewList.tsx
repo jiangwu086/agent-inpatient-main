@@ -1,8 +1,8 @@
 // 住院诊查 · 报告工作台
 // 两条发起渠道：患者页 1 对 1（StartReviewButton）/ 本页多维筛选（StartReviewDrawer）
 // 异步发起：发起后列表立即出现「分析中」记录，运行中自动轮询刷新。
-import { Button, Input, Table, Tooltip } from 'antd';
-import { ExperimentOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons';
+import { Button, Input, Table, Tooltip, Dropdown, message } from 'antd';
+import { ExperimentOutlined, SearchOutlined, SyncOutlined, PrinterOutlined, FileWordOutlined, DownOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState, useMemo } from 'react';
 import { StatusPill } from '@/components/ui';
@@ -10,6 +10,7 @@ import { EmptyState, TableSkeleton } from '@/components/EmptyState';
 import { useApiQuery } from '@/hooks/useApi';
 import { inpatientReviewApi, type InpatientReviewListItem } from '@/api/inpatientReview';
 import { StartReviewDrawer } from '@/components/inpatient/StartReview';
+import { printReviewReport, downloadReviewReportWord } from '@/components/inpatient/reportExport';
 
 const STATUS_META: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' | 'danger' | 'info' }> = {
   running:        { label: '分析中',     tone: 'info' },
@@ -79,6 +80,18 @@ export default function InpatientReviewList() {
     return rows;
   }, [all, filter, kw]);
 
+  // 列表行直接导出：按需拉详情再生成报告
+  const exportRow = async (id: string, mode: 'print' | 'word') => {
+    const hide = message.loading('生成报告…', 0);
+    try {
+      const d = await inpatientReviewApi.detail(id);
+      if (mode === 'word') { downloadReviewReportWord(d); message.success('已导出 Word 报告'); }
+      else if (!printReviewReport(d)) message.warning('浏览器拦截了弹窗，请允许后重试');
+    } catch (e: any) {
+      message.error(e?.message ?? '导出失败');
+    } finally { hide(); }
+  };
+
   const columns = [
     {
       title: '患者', dataIndex: 'patient_name', width: 180,
@@ -124,6 +137,21 @@ export default function InpatientReviewList() {
             <span>{r.created_at ? new Date(r.created_at).toLocaleDateString('zh-CN') : '—'}</span>
           </Tooltip>
         </div>
+      ),
+    },
+    {
+      title: '导出', key: 'op', width: 84,
+      render: (_: any, r: InpatientReviewListItem) => (
+        r.status === 'running'
+          ? <span style={{ color: '#cbd5e1' }}>—</span>
+          : (
+            <Dropdown trigger={['click']} menu={{ items: [
+              { key: 'print', icon: <PrinterOutlined />, label: '打印 / PDF', onClick: ({ domEvent }) => { domEvent.stopPropagation(); exportRow(r.id, 'print'); } },
+              { key: 'word', icon: <FileWordOutlined />, label: '导出 Word', onClick: ({ domEvent }) => { domEvent.stopPropagation(); exportRow(r.id, 'word'); } },
+            ] }}>
+              <a onClick={(e) => e.stopPropagation()} style={{ color: '#2563eb' }}>导出 <DownOutlined style={{ fontSize: 9 }} /></a>
+            </Dropdown>
+          )
       ),
     },
   ];
