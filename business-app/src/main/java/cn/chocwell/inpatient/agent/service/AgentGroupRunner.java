@@ -13,6 +13,8 @@ import org.springframework.stereotype.Service;
 
 import java.time.OffsetDateTime;
 import java.util.*;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * 住院诊查 六步 DAG 执行器
@@ -40,6 +42,12 @@ public class AgentGroupRunner {
     private final IdGenerator idGen;
     private final MedicationKbService kb;
     private final ObjectMapper om = new ObjectMapper();
+    // 异步发起诊查的后台执行池（六步含 LLM，约 30-60s/例）。MVP 私有化单机，固定小池足够。
+    private final ExecutorService asyncPool = Executors.newFixedThreadPool(4, r -> {
+        Thread t = new Thread(r, "ir-async-runner");
+        t.setDaemon(true);
+        return t;
+    });
 
     public AgentGroupRunner(JdbcTemplate jdbc, AiEngineClient aiEngine, IdGenerator idGen, MedicationKbService kb) {
         this.jdbc = jdbc;
@@ -93,7 +101,50 @@ public class AgentGroupRunner {
             "INSERT INTO inpatient_review_report (id, patient_id, encounter_id, agent_group_id, execution_id, " +
             "batch_item_id, status, current_step) VALUES (?, ?, ?, ?, ?, ?, 'running', 0)",
             reportId, patientId, encounterId, groupId, execId, batchItemId);
+        return runSteps(groupId, patientId, execId, reportId, encounterId);
+    }
 
+    /**
+     * 异步发起一例诊查：同步建好 agent_execution + report（status=running），立即返回 reportId；
+     * 六步重活提交到后台线程跑。前端拿到 running 记录后轮询刷新状态。
+     */
+    public long startAsync(Long patientId) {
+        Long groupId = resolveInpatientReviewGroupId();
+        if (groupId == null) throw new IllegalStateException("未配置住院诊查智能体组（code=inpatient_review）");
+        Long encounterId = firstLong(
+            "SELECT id FROM cdr_encounter WHERE patient_id = ? ORDER BY admitted_at DESC NULLS LAST LIMIT 1", patientId);
+        final OffsetDateTime t0 = OffsetDateTime.now();
+        final long execId = idGen.nextId();
+        jdbc.update(
+            "INSERT INTO agent_execution (id, agent_group_id, agent_name, trigger_type, trigger_ref, patient_id, " +
+            "input_json, status, started_at) VALUES (?, ?, ?, 'manual', ?, ?, '{}'::jsonb, 'running', ?)",
+            execId, groupId, "住院诊查", "patient:" + patientId, patientId, t0);
+        final long reportId = idGen.nextId();
+        jdbc.update(
+            "INSERT INTO inpatient_review_report (id, patient_id, encounter_id, agent_group_id, execution_id, " +
+            "batch_item_id, status, current_step) VALUES (?, ?, ?, ?, ?, ?, 'running', 0)",
+            reportId, patientId, encounterId, groupId, execId, null);
+
+        asyncPool.submit(() -> {
+            try {
+                runSteps(groupId, patientId, execId, reportId, encounterId);
+                long dur = java.time.Duration.between(t0, OffsetDateTime.now()).toMillis();
+                jdbc.update("UPDATE agent_execution SET status='completed', ended_at=now(), duration_ms=?, " +
+                    "output_json = CAST(? AS JSONB) WHERE id = ?",
+                    dur, "{\"reportId\":" + reportId + "}", execId);
+            } catch (RuntimeException e) {
+                long dur = java.time.Duration.between(t0, OffsetDateTime.now()).toMillis();
+                jdbc.update("UPDATE agent_execution SET status='failed', ended_at=now(), duration_ms=?, error_message=? " +
+                    "WHERE id = ?", dur, trunc(e.getMessage()), execId);
+                log.warn("[ir-async] report {} (patient {}) 失败: {}", reportId, patientId, e.getMessage());
+            }
+        });
+        log.info("[ir-async] report {} (patient {}) 已建 running 记录，后台执行中", reportId, patientId);
+        return reportId;
+    }
+
+    /** 跑六步（report 行已存在）。失败标 report failed 并抛出。 */
+    private long runSteps(Long groupId, Long patientId, long execId, long reportId, Long encounterId) {
         List<String[]> order = loadOrderedNodes(groupId);   // [node_key, agent_id, step_name]
         Map<String, JsonNode> ctx = new LinkedHashMap<>();
         KbInputs kbIn = gatherKbInputs(patientId);          // 知识库匹配原料（药名/过敏/诊断）

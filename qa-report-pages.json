@@ -284,13 +284,13 @@
       "errs": []
     },
     {
-      "path": "/admin/mappings/326704662906253312",
+      "path": "/admin/mappings/326709999476633600",
       "label": "Mapping 详情",
       "kind": "detail",
       "errs": []
     },
     {
-      "path": "/admin/mappings/326704662906253312/edit",
+      "path": "/admin/mappings/326709999476633600/edit",
       "label": "Mapping 编辑",
       "kind": "edit",
       "errs": []
@@ -386,7 +386,7 @@
       "errs": []
     },
     {
-      "path": "/admin/agent-executions/326329072002052096",
+      "path": "/admin/agent-executions/326709154542481408",
       "label": "智能体执行详情",
       "kind": "detail",
       "errs": []

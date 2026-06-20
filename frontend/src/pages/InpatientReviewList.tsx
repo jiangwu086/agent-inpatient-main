@@ -1,7 +1,8 @@
 // 住院诊查 · 报告工作台
 // 两条发起渠道：患者页 1 对 1（StartReviewButton）/ 本页多维筛选（StartReviewDrawer）
-import { Button, Input, Table, Tag, Tooltip } from 'antd';
-import { ExperimentOutlined, SearchOutlined } from '@ant-design/icons';
+// 异步发起：发起后列表立即出现「分析中」记录，运行中自动轮询刷新。
+import { Button, Input, Table, Tooltip } from 'antd';
+import { ExperimentOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState, useMemo } from 'react';
 import { StatusPill } from '@/components/ui';
@@ -18,12 +19,12 @@ const STATUS_META: Record<string, { label: string; tone: 'neutral' | 'success' |
   failed:         { label: '失败',       tone: 'danger' },
 };
 
-const FILTERS: Array<{ key: string; label: string }> = [
-  { key: 'all',            label: '全部' },
-  { key: 'pending_review', label: '待复核' },
-  { key: 'approved',       label: '已通过' },
-  { key: 'dismissed',      label: '已驳回' },
-  { key: 'failed',         label: '失败' },
+const TILES: Array<{ key: string; label: string; color: string }> = [
+  { key: 'all',            label: '全部',   color: '#2563eb' },
+  { key: 'running',        label: '分析中', color: '#0891b2' },
+  { key: 'pending_review', label: '待复核', color: '#d97706' },
+  { key: 'approved',       label: '已通过', color: '#16a34a' },
+  { key: 'dismissed',      label: '已驳回', color: '#71717a' },
 ];
 
 function StepBar({ step }: { step: number }) {
@@ -54,17 +55,20 @@ export default function InpatientReviewList() {
   const [kw, setKw] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const { data, isLoading, refetch } = useApiQuery(
+  const { data, isLoading, refetch, isFetching } = useApiQuery(
     ['inpatient-reviews', 'list'],
     () => inpatientReviewApi.list(),
+    // 有「分析中」记录时每 4s 轮询，后台跑完自动转「待复核」
+    { refetchInterval: (q: any) => ((q.state.data ?? []).some((r: InpatientReviewListItem) => r.status === 'running') ? 4000 : false) },
   );
   const all: InpatientReviewListItem[] = data ?? [];
 
   const counts: Record<string, number> = useMemo(() => {
     const c: Record<string, number> = { all: all.length };
-    FILTERS.forEach((f) => { if (f.key !== 'all') c[f.key] = all.filter((r) => r.status === f.key).length; });
+    TILES.forEach((t) => { if (t.key !== 'all') c[t.key] = all.filter((r) => r.status === t.key).length; });
     return c;
   }, [all]);
+  const running = counts.running ?? 0;
 
   const filtered = useMemo(() => {
     let rows = filter === 'all' ? all : all.filter((r) => r.status === filter);
@@ -77,7 +81,7 @@ export default function InpatientReviewList() {
 
   const columns = [
     {
-      title: '患者', dataIndex: 'patient_name', width: 170,
+      title: '患者', dataIndex: 'patient_name', width: 180,
       render: (_: any, r: InpatientReviewListItem) => (
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
           <div style={{
@@ -96,14 +100,18 @@ export default function InpatientReviewList() {
     },
     { title: '主治', dataIndex: 'attending', width: 90, render: (v: string) => <span style={{ fontSize: 12 }}>{v || '—'}</span> },
     {
-      title: '关键发现', key: 'findings', width: 240,
+      title: '关键发现', key: 'findings', width: 250,
       render: (_: any, r: InpatientReviewListItem) => (
-        <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-          <FindingChip n={r.finding_count} label="单药" tone="#d97706" />
-          <FindingChip n={r.interaction_count} label="相互作用" tone="#dc2626" />
-          <FindingChip n={r.adverse_count} label="不良" tone="#db2777" />
-          <FindingChip n={r.advice_count} label="建议" tone="#2563eb" />
-        </div>
+        r.status === 'running'
+          ? <span style={{ fontSize: 12, color: '#0891b2' }}><SyncOutlined spin /> 分析中…</span>
+          : (
+            <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
+              <FindingChip n={r.finding_count} label="单药" tone="#d97706" />
+              <FindingChip n={r.interaction_count} label="相互作用" tone="#dc2626" />
+              <FindingChip n={r.adverse_count} label="不良" tone="#db2777" />
+              <FindingChip n={r.advice_count} label="建议" tone="#2563eb" />
+            </div>
+          )
       ),
     },
     { title: '进度', dataIndex: 'current_step', width: 130, render: (v: number) => <StepBar step={v ?? 0} /> },
@@ -115,7 +123,7 @@ export default function InpatientReviewList() {
       },
     },
     {
-      title: '复核 / 时间', dataIndex: 'created_at', width: 150,
+      title: '复核 / 时间', dataIndex: 'created_at', width: 140,
       render: (_: any, r: InpatientReviewListItem) => (
         <div style={{ fontSize: 11, color: '#71717a' }}>
           {r.reviewer_name && <div style={{ color: '#3f3f46' }}>{r.reviewer_name}</div>}
@@ -129,40 +137,46 @@ export default function InpatientReviewList() {
 
   return (
     <div>
-      {/* 紧凑工具条（无营销大标题）*/}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 14 }}>
+      {/* 顶部统计 + 操作 */}
+      <div style={{ display: 'flex', alignItems: 'stretch', gap: 10, marginBottom: 14 }}>
+        {TILES.map((t) => {
+          const active = filter === t.key;
+          const n = counts[t.key] ?? 0;
+          return (
+            <button key={t.key} onClick={() => setFilter(t.key)} style={{
+              flex: 1, textAlign: 'left', cursor: 'pointer',
+              padding: '10px 14px', borderRadius: 10,
+              background: active ? '#fff' : '#fafafa',
+              border: `1px solid ${active ? t.color : 'rgba(9,9,11,0.07)'}`,
+              boxShadow: active ? `0 0 0 1px ${t.color}` : 'none',
+              transition: 'all 120ms',
+            }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <span style={{ width: 7, height: 7, borderRadius: 99, background: t.color }} />
+                <span style={{ fontSize: 12, color: '#71717a' }}>{t.label}</span>
+                {t.key === 'running' && n > 0 && <SyncOutlined spin style={{ fontSize: 11, color: t.color, marginLeft: 'auto' }} />}
+              </div>
+              <div style={{ fontSize: 24, fontWeight: 700, color: active ? t.color : '#18181b', marginTop: 4, lineHeight: 1.1 }}>{n}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, marginBottom: 12 }}>
         <Input
           allowClear prefix={<SearchOutlined style={{ color: '#a1a1aa' }} />}
           placeholder="搜索患者 / 床号 / 科室"
           value={kw} onChange={(e) => setKw(e.target.value)}
           style={{ maxWidth: 280 }}
         />
-        <Button type="primary" icon={<ExperimentOutlined />} onClick={() => setDrawerOpen(true)}>
-          发起诊查
-        </Button>
-      </div>
-
-      {/* 状态筛选 */}
-      <div style={{ display: 'flex', gap: 6, marginBottom: 12, flexWrap: 'wrap' }}>
-        {FILTERS.map((f) => {
-          const active = filter === f.key;
-          return (
-            <button key={f.key} onClick={() => setFilter(f.key)} style={{
-              padding: '4px 12px', background: active ? '#2563eb' : '#fff',
-              color: active ? '#fff' : '#3f3f46',
-              border: `1px solid ${active ? '#2563eb' : 'rgba(9,9,11,0.12)'}`,
-              borderRadius: 999, fontSize: 12, fontWeight: 500, cursor: 'pointer',
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-            }}>
-              <span>{f.label}</span>
-              <span style={{
-                padding: '0 6px', minWidth: 18, height: 16, borderRadius: 8, fontSize: 11,
-                background: active ? 'rgba(255,255,255,0.25)' : 'rgba(9,9,11,0.06)',
-                display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
-              }}>{counts[f.key] ?? 0}</span>
-            </button>
-          );
-        })}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+          {running > 0 && (
+            <span style={{ fontSize: 12, color: '#0891b2' }}>
+              <SyncOutlined spin /> {running} 例分析中{isFetching ? '（刷新中）' : ''}
+            </span>
+          )}
+          <Button type="primary" icon={<ExperimentOutlined />} onClick={() => setDrawerOpen(true)}>发起诊查</Button>
+        </div>
       </div>
 
       {isLoading ? (
@@ -179,7 +193,7 @@ export default function InpatientReviewList() {
           dataSource={filtered}
           columns={columns as any}
           onRow={(r) => ({ onClick: () => navigate(`/inpatient-reviews/${r.id}`), style: { cursor: 'pointer' } })}
-          pagination={filtered.length > 20 ? { pageSize: 20 } : false}
+          pagination={filtered.length > 20 ? { pageSize: 20, showTotal: (t) => `共 ${t} 条` } : false}
         />
       )}
 

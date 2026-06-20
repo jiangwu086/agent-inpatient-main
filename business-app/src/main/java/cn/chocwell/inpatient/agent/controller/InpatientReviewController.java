@@ -27,11 +27,14 @@ public class InpatientReviewController {
 
     private final JdbcTemplate jdbc;
     private final cn.chocwell.inpatient.common.util.IdGenerator idGen;
+    private final cn.chocwell.inpatient.agent.service.AgentGroupRunner groupRunner;
     private final ObjectMapper om = new ObjectMapper();
 
-    public InpatientReviewController(JdbcTemplate jdbc, cn.chocwell.inpatient.common.util.IdGenerator idGen) {
+    public InpatientReviewController(JdbcTemplate jdbc, cn.chocwell.inpatient.common.util.IdGenerator idGen,
+                                     cn.chocwell.inpatient.agent.service.AgentGroupRunner groupRunner) {
         this.jdbc = jdbc;
         this.idGen = idGen;
+        this.groupRunner = groupRunner;
     }
 
     /** jsonb 列经 JdbcTemplate 取回是 PGobject/String，解析成真 JSON 再返回，避免前端拿到 {type,value} 一坨。 */
@@ -47,9 +50,9 @@ public class InpatientReviewController {
     }
 
     @GetMapping("/candidates")
-    @Operation(summary = "发起诊查·候选患者多维筛选（科室/医生/出入院日期/疾病/药品/项目）")
+    @Operation(summary = "发起诊查·候选患者多维筛选（科室/医生/出入院日期/疾病/药品/项目，分页）")
     @RequiresPermission("agent:manage")
-    public Result<List<Map<String, Object>>> candidates(
+    public Result<cn.chocwell.inpatient.common.api.PageResult<Map<String, Object>>> candidates(
             @RequestParam(required = false) String dept,
             @RequestParam(required = false) String doctor,
             @RequestParam(required = false) String admittedFrom,
@@ -59,63 +62,88 @@ public class InpatientReviewController {
             @RequestParam(required = false) String diagnosis,
             @RequestParam(required = false) String drug,
             @RequestParam(required = false) String procedure,
-            @RequestParam(required = false) String q) {
-        StringBuilder sql = new StringBuilder(
+            @RequestParam(required = false) String q,
+            @RequestParam(defaultValue = "1") long page,
+            @RequestParam(defaultValue = "10") long size) {
+        // 公共 FROM + WHERE（count 与 data 复用）
+        StringBuilder where = new StringBuilder(
+            "FROM cdr_patient p " +
+            "LEFT JOIN LATERAL (SELECT * FROM cdr_encounter ec WHERE ec.patient_id = p.id AND ec.deleted_at IS NULL " +
+            "  ORDER BY (ec.discharged_at IS NULL) DESC, ec.admitted_at DESC NULLS LAST LIMIT 1) e ON TRUE " +
+            "LEFT JOIN iam_dept d ON d.id = e.current_dept_id " +
+            "WHERE p.deleted_at IS NULL");
+        List<Object> args = new java.util.ArrayList<>();
+        if (q != null && !q.isBlank()) {
+            where.append(" AND (p.name LIKE CONCAT('%', ?, '%') OR p.mrn LIKE CONCAT('%', ?, '%') OR e.bed_no LIKE CONCAT('%', ?, '%'))");
+            args.add(q); args.add(q); args.add(q);
+        }
+        if (dept != null && !dept.isBlank()) {
+            where.append(" AND COALESCE(e.dept_name, d.name) LIKE CONCAT('%', ?, '%')"); args.add(dept);
+        }
+        if (doctor != null && !doctor.isBlank()) {
+            where.append(" AND e.attending_physician_name LIKE CONCAT('%', ?, '%')"); args.add(doctor);
+        }
+        if (admittedFrom != null && !admittedFrom.isBlank()) {
+            where.append(" AND e.admitted_at >= CAST(? AS date)"); args.add(admittedFrom);
+        }
+        if (admittedTo != null && !admittedTo.isBlank()) {
+            where.append(" AND e.admitted_at < CAST(? AS date) + 1"); args.add(admittedTo);
+        }
+        if (dischargedFrom != null && !dischargedFrom.isBlank()) {
+            where.append(" AND e.discharged_at >= CAST(? AS date)"); args.add(dischargedFrom);
+        }
+        if (dischargedTo != null && !dischargedTo.isBlank()) {
+            where.append(" AND e.discharged_at < CAST(? AS date) + 1"); args.add(dischargedTo);
+        }
+        if (diagnosis != null && !diagnosis.isBlank()) {
+            where.append(" AND EXISTS (SELECT 1 FROM cdr_condition c WHERE c.patient_id = p.id " +
+                "AND (c.icd10_label LIKE CONCAT('%', ?, '%') OR c.source_label LIKE CONCAT('%', ?, '%') OR c.icd10_code LIKE CONCAT('%', ?, '%')))");
+            args.add(diagnosis); args.add(diagnosis); args.add(diagnosis);
+        }
+        if (drug != null && !drug.isBlank()) {
+            where.append(" AND EXISTS (SELECT 1 FROM cdr_medication_request m WHERE m.patient_id = p.id " +
+                "AND m.deleted_at IS NULL AND m.drug_name LIKE CONCAT('%', ?, '%'))");
+            args.add(drug);
+        }
+        if (procedure != null && !procedure.isBlank()) {
+            where.append(" AND EXISTS (SELECT 1 FROM cdr_surgery s WHERE s.patient_id = p.id " +
+                "AND s.deleted_at IS NULL AND s.name LIKE CONCAT('%', ?, '%'))");
+            args.add(procedure);
+        }
+        long total = Long.parseLong(String.valueOf(jdbc.queryForObject(
+            "SELECT COUNT(*) " + where, Long.class, args.toArray())));
+        long safeSize = Math.min(100, Math.max(1, size));
+        long offset = Math.max(0, (page - 1) * safeSize);
+        String full =
             "SELECT p.id, p.name, p.gender, p.birth_date AS \"birthDate\", " +
             "  e.bed_no AS \"bedNo\", COALESCE(e.dept_name, d.name) AS \"deptName\", " +
             "  e.attending_physician_name AS attending, e.admitted_at AS \"admittedAt\", " +
             "  e.discharged_at AS \"dischargedAt\", e.admit_diagnosis AS \"admitDiagnosis\", " +
             "  (SELECT string_agg(COALESCE(c.icd10_label, c.source_label), ' / ') " +
             "     FROM cdr_condition c WHERE c.patient_id = p.id AND c.status = 'active') AS \"diagnosesText\", " +
-            "  lr.status AS \"lastReviewStatus\", lr.id AS \"lastReviewId\", lr.created_at AS \"lastReviewAt\" " +
-            "FROM cdr_patient p " +
-            "LEFT JOIN LATERAL (SELECT * FROM cdr_encounter ec WHERE ec.patient_id = p.id AND ec.deleted_at IS NULL " +
-            "  ORDER BY (ec.discharged_at IS NULL) DESC, ec.admitted_at DESC NULLS LAST LIMIT 1) e ON TRUE " +
-            "LEFT JOIN iam_dept d ON d.id = e.current_dept_id " +
-            "LEFT JOIN LATERAL (SELECT id, status, created_at FROM inpatient_review_report rr " +
-            "  WHERE rr.patient_id = p.id AND rr.deleted_at IS NULL ORDER BY rr.created_at DESC LIMIT 1) lr ON TRUE " +
-            "WHERE p.deleted_at IS NULL");
-        List<Object> args = new java.util.ArrayList<>();
-        if (q != null && !q.isBlank()) {
-            sql.append(" AND (p.name LIKE CONCAT('%', ?, '%') OR p.mrn LIKE CONCAT('%', ?, '%') OR e.bed_no LIKE CONCAT('%', ?, '%'))");
-            args.add(q); args.add(q); args.add(q);
-        }
-        if (dept != null && !dept.isBlank()) {
-            sql.append(" AND COALESCE(e.dept_name, d.name) LIKE CONCAT('%', ?, '%')"); args.add(dept);
-        }
-        if (doctor != null && !doctor.isBlank()) {
-            sql.append(" AND e.attending_physician_name LIKE CONCAT('%', ?, '%')"); args.add(doctor);
-        }
-        if (admittedFrom != null && !admittedFrom.isBlank()) {
-            sql.append(" AND e.admitted_at >= CAST(? AS date)"); args.add(admittedFrom);
-        }
-        if (admittedTo != null && !admittedTo.isBlank()) {
-            sql.append(" AND e.admitted_at < CAST(? AS date) + 1"); args.add(admittedTo);
-        }
-        if (dischargedFrom != null && !dischargedFrom.isBlank()) {
-            sql.append(" AND e.discharged_at >= CAST(? AS date)"); args.add(dischargedFrom);
-        }
-        if (dischargedTo != null && !dischargedTo.isBlank()) {
-            sql.append(" AND e.discharged_at < CAST(? AS date) + 1"); args.add(dischargedTo);
-        }
-        if (diagnosis != null && !diagnosis.isBlank()) {
-            sql.append(" AND EXISTS (SELECT 1 FROM cdr_condition c WHERE c.patient_id = p.id " +
-                "AND (c.icd10_label LIKE CONCAT('%', ?, '%') OR c.source_label LIKE CONCAT('%', ?, '%') OR c.icd10_code LIKE CONCAT('%', ?, '%')))");
-            args.add(diagnosis); args.add(diagnosis); args.add(diagnosis);
-        }
-        if (drug != null && !drug.isBlank()) {
-            sql.append(" AND EXISTS (SELECT 1 FROM cdr_medication_request m WHERE m.patient_id = p.id " +
-                "AND m.deleted_at IS NULL AND m.drug_name LIKE CONCAT('%', ?, '%'))");
-            args.add(drug);
-        }
-        if (procedure != null && !procedure.isBlank()) {
-            sql.append(" AND EXISTS (SELECT 1 FROM cdr_surgery s WHERE s.patient_id = p.id " +
-                "AND s.deleted_at IS NULL AND s.name LIKE CONCAT('%', ?, '%'))");
-            args.add(procedure);
-        }
-        sql.append(" ORDER BY e.admitted_at DESC NULLS LAST, p.id DESC LIMIT 80");
-        return Result.ok(jdbc.queryForList(sql.toString(), args.toArray()));
+            "  (SELECT status FROM inpatient_review_report rr WHERE rr.patient_id = p.id AND rr.deleted_at IS NULL " +
+            "     ORDER BY rr.created_at DESC LIMIT 1) AS \"lastReviewStatus\", " +
+            "  (SELECT id FROM inpatient_review_report rr WHERE rr.patient_id = p.id AND rr.deleted_at IS NULL " +
+            "     ORDER BY rr.created_at DESC LIMIT 1) AS \"lastReviewId\" " +
+            where + " ORDER BY e.admitted_at DESC NULLS LAST, p.id DESC LIMIT ? OFFSET ?";
+        List<Object> dataArgs = new java.util.ArrayList<>(args);
+        dataArgs.add(safeSize); dataArgs.add(offset);
+        List<Map<String, Object>> items = jdbc.queryForList(full, dataArgs.toArray());
+        return Result.ok(cn.chocwell.inpatient.common.api.PageResult.of(items, total, page, safeSize));
     }
+
+    @PostMapping("/start")
+    @Operation(summary = "对患者异步发起六步诊查（立即返回 running 报告 id）")
+    @RequiresPermission("agent:manage")
+    @AuditLog(action = "inpatient_review_start", resourceType = "inpatient_review_report", module = "agent", category = "operation", risk = "medium")
+    public Result<Map<String, Object>> start(@RequestBody StartRequest req) {
+        if (req == null || req.patientId() == null)
+            throw new BusinessException(ErrorCode.BUSINESS, "patientId 必填");
+        long reportId = groupRunner.startAsync(req.patientId());
+        return Result.ok(Map.of("reportId", reportId, "status", "running"));
+    }
+
+    public record StartRequest(Long patientId) {}
 
     @GetMapping("/reports")
     @Operation(summary = "报告列表")
@@ -148,8 +176,15 @@ public class InpatientReviewController {
     @RequiresPermission("agent:manage")
     public Result<Map<String, Object>> detail(@PathVariable Long id) {
         List<Map<String, Object>> rows = jdbc.queryForList(
-            "SELECT r.*, p.name AS patient_name FROM inpatient_review_report r " +
-            "LEFT JOIN cdr_patient p ON p.id = r.patient_id WHERE r.id = ? AND r.deleted_at IS NULL", id);
+            "SELECT r.*, p.name AS patient_name, p.gender AS patient_gender, " +
+            "  date_part('year', age(p.birth_date))::int AS patient_age, " +
+            "  e.bed_no, COALESCE(e.dept_name, d.name) AS dept_name, " +
+            "  e.attending_physician_name AS attending, e.admitted_at, e.discharged_at " +
+            "FROM inpatient_review_report r " +
+            "LEFT JOIN cdr_patient p ON p.id = r.patient_id " +
+            "LEFT JOIN cdr_encounter e ON e.id = r.encounter_id " +
+            "LEFT JOIN iam_dept d ON d.id = e.current_dept_id " +
+            "WHERE r.id = ? AND r.deleted_at IS NULL", id);
         if (rows.isEmpty()) throw new BusinessException(ErrorCode.NOT_FOUND);
         Map<String, Object> report = rows.get(0);
         parseJsonbColumns(report);

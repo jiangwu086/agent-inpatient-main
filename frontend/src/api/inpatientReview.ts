@@ -1,6 +1,7 @@
 // 住院诊查报告 API —— 对接 business-app InpatientReviewController
 // 列表返回裸数组（非分页），用 callList 兼容；详情的 *_json 已由后端解析成对象。
 import { call, callList } from './client';
+import type { PageResult } from './types';
 
 export interface DrugFinding { drug?: string; issue?: string; severity?: string; verdict?: string; evidence?: string; source?: string }
 export interface Interaction { drugA?: string; drugB?: string; mechanism?: string; severity?: string; needs_kb_check?: boolean; source?: string }
@@ -66,9 +67,16 @@ export interface CandidateFilter {
   drug?: string;
   procedure?: string;
   q?: string;
+  page?: number;
+  size?: number;
 }
 
 export interface InpatientReviewDetail extends InpatientReviewListItem {
+  patient_gender?: string;
+  patient_age?: number;
+  admitted_at?: string;
+  discharged_at?: string;
+  error_message?: string;
   timeline_json?: { diagnoses?: any[]; drug_periods?: any[]; lab_series?: any[]; progress_notes?: any[] };
   drug_findings_json?: { findings?: DrugFinding[] };
   interactions_json?: { interactions?: Interaction[]; duplicates?: Duplicate[]; reconciliation?: Reconciliation[]; solvent_notes?: SolventNote[] };
@@ -99,18 +107,18 @@ export const inpatientReviewApi = {
       { method: 'POST', data: body },
     );
   },
-  /** 发起诊查·候选患者多维筛选（科室/医生/出入院日期/疾病/药品/项目组合）。 */
-  candidates(params?: CandidateFilter): Promise<ReviewCandidate[]> {
-    return callList<ReviewCandidate>(
+  /** 发起诊查·候选患者多维筛选（科室/医生/出入院日期/疾病/药品/项目组合，分页）。 */
+  candidates(params?: CandidateFilter): Promise<PageResult<ReviewCandidate>> {
+    return call<PageResult<ReviewCandidate>>(
       '/api/v1/inpatient-review/candidates',
       { method: 'GET', params },
     );
   },
-  /** 对某患者启动六步诊查（同步，约 30-60s，故单独放长超时）。返回执行结果。 */
-  start(patientId: string): Promise<{ executionId?: string; status?: string; errorMessage?: string }> {
-    return call<{ executionId?: string; status?: string; errorMessage?: string }>(
-      `/api/v1/agent/agents/319100000000000001/_run`,
-      { method: 'POST', data: { patientId }, timeout: 120000 },
+  /** 对患者异步发起六步诊查：立即返回 running 报告 id，后台执行。 */
+  start(patientId: string): Promise<{ reportId?: string; status?: string }> {
+    return call<{ reportId?: string; status?: string }>(
+      '/api/v1/inpatient-review/start',
+      { method: 'POST', data: { patientId } },
     );
   },
 };

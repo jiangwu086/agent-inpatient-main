@@ -1,7 +1,7 @@
 // 住院诊查报告详情 · 六步整体用药分析 + 药师复核 → 提醒医生
-// 布局：顶部患者条（含复核操作）+ 左侧目录导航 + 右侧主报告（关键发现摘要 + 六步分区）
+// 布局：顶部患者信息条（含复核操作）+ 左侧目录导航 + 右侧主报告（摘要 + 六步发现卡）
 import { Space, Button, Tag, Table, Input, message, Empty } from 'antd';
-import { ArrowLeftOutlined, CheckCircleFilled, CloseCircleFilled, BellFilled } from '@ant-design/icons';
+import { ArrowLeftOutlined, CheckCircleFilled, CloseCircleFilled, BellFilled, SyncOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
@@ -20,12 +20,16 @@ const STATUS_META: Record<string, { label: string; tone: 'neutral' | 'success' |
   failed:         { label: '失败',       tone: 'danger' },
 };
 const VERDICT_META: Record<string, { label: string; color: string }> = {
-  effective:         { label: '有效',     color: 'success' },
-  ineffective:       { label: '无效',     color: 'error' },
-  uncertain:         { label: '难判定',   color: 'warning' },
-  insufficient_data: { label: '证据不足', color: 'default' },
+  effective:         { label: '有效',     color: '#16a34a' },
+  ineffective:       { label: '无效',     color: '#dc2626' },
+  uncertain:         { label: '难判定',   color: '#d97706' },
+  insufficient_data: { label: '证据不足', color: '#71717a' },
 };
-const SEV_COLOR: Record<string, string> = { high: 'error', medium: 'warning', low: 'blue' };
+const SEV: Record<string, { label: string; color: string }> = {
+  high:   { label: '高', color: '#dc2626' },
+  medium: { label: '中', color: '#d97706' },
+  low:    { label: '低', color: '#2563eb' },
+};
 const KIND_LABEL: Record<string, string> = { incompatibility: '配伍禁忌', sequence: '给药顺序', interaction: '相互作用' };
 
 const STEPS = [
@@ -38,38 +42,63 @@ const STEPS = [
 ];
 
 function SourceTag({ src }: { src?: string }) {
-  if (!src) return <>—</>;
+  if (!src) return null;
   const kb = src !== 'LLM推断';
-  return <Tag color={kb ? 'green' : 'blue'}>{kb ? `${src}·确定` : 'LLM疑似'}</Tag>;
+  return <Tag color={kb ? 'green' : 'blue'} style={{ marginInlineEnd: 0 }}>{kb ? `${src}·确定` : 'LLM疑似'}</Tag>;
 }
 
-function StepCard({ idx, children }: { idx: number; children: React.ReactNode }) {
+function StepCard({ idx, count, children }: { idx: number; count?: number; children: React.ReactNode }) {
   const meta = STEPS[idx - 1];
   const hot = idx === 4;
   return (
-    <Surface id={`step-${idx}`} style={{ marginBottom: 14, scrollMarginTop: 76, ...(hot ? { borderColor: '#2563eb55', boxShadow: '0 0 0 1px #2563eb22' } : {}) }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
+    <Surface id={`step-${idx}`} style={{ marginBottom: 14, scrollMarginTop: 16, ...(hot ? { borderColor: '#2563eb55', boxShadow: '0 0 0 1px #2563eb22' } : {}) }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
         <span style={{
           width: 24, height: 24, borderRadius: 7, flexShrink: 0,
           background: hot ? '#2563eb' : '#1e293b', color: '#fff',
           fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center',
         }}>{idx}</span>
         <span style={{ fontSize: 14, fontWeight: 600 }}>{meta.title}</span>
-        {hot && <Tag color="blue" style={{ marginLeft: 'auto' }}>关键演示点</Tag>}
+        {count != null && count > 0 && <span style={{ fontSize: 12, color: '#a1a1aa' }}>· {count} 项</span>}
+        {hot && <Tag color="blue" style={{ marginLeft: 'auto', marginInlineEnd: 0 }}>关键演示点</Tag>}
       </div>
       {children}
     </Surface>
   );
 }
 
-function Mini({ rows, columns, empty }: { rows: any[] | undefined; columns: any[]; empty?: string }) {
-  const data = rows ?? [];
-  if (data.length === 0) return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={empty ?? '无'} style={{ margin: '8px 0' }} />;
-  return <Table size="small" rowKey={(_, i) => String(i)} dataSource={data} columns={columns} pagination={false} />;
+// 发现卡：左侧严重度色条 + 标题 + 描述 + 证据 + 来源
+function Finding({ accent, title, tags, body, evidence }: {
+  accent: string; title: React.ReactNode; tags?: React.ReactNode; body?: React.ReactNode; evidence?: string;
+}) {
+  return (
+    <div style={{
+      display: 'flex', gap: 12, padding: '12px 14px', marginBottom: 8,
+      background: '#fafafa', borderRadius: 8, border: '1px solid rgba(9,9,11,0.05)',
+      borderLeft: `3px solid ${accent}`,
+    }}>
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <span style={{ fontWeight: 600, color: '#18181b' }}>{title}</span>
+          {tags}
+        </div>
+        {body && <div style={{ fontSize: 13, color: '#3f3f46', marginTop: 6, lineHeight: 1.6 }}>{body}</div>}
+        {evidence && (
+          <div style={{ fontSize: 12, color: '#71717a', marginTop: 6, paddingLeft: 10, borderLeft: '2px solid #e4e4e7' }}>
+            证据：{evidence}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EmptyHint({ text }: { text: string }) {
+  return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={text} style={{ margin: '6px 0' }} />;
 }
 
 function SubLabel({ children }: { children: React.ReactNode }) {
-  return <div style={{ fontSize: 12, color: '#71717a', margin: '14px 0 4px' }}>{children}</div>;
+  return <div style={{ fontSize: 12, fontWeight: 600, color: '#52525b', margin: '16px 0 8px' }}>{children}</div>;
 }
 
 function StatCard({ label, value, tone, active }: { label: string; value: number; tone: string; active: boolean }) {
@@ -79,8 +108,17 @@ function StatCard({ label, value, tone, active }: { label: string; value: number
       background: active ? `${tone}10` : '#fafafa',
       border: `1px solid ${active ? `${tone}33` : 'rgba(9,9,11,0.06)'}`,
     }}>
-      <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.1, color: active ? tone : '#71717a' }}>{value}</div>
+      <div style={{ fontSize: 22, fontWeight: 700, lineHeight: 1.1, color: active ? tone : '#a1a1aa' }}>{value}</div>
       <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>{label}</div>
+    </div>
+  );
+}
+
+function Meta({ label, value }: { label: string; value?: React.ReactNode }) {
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+      <span style={{ fontSize: 11, color: '#a1a1aa' }}>{label}</span>
+      <span style={{ fontSize: 13, color: '#27272a', fontWeight: 500 }}>{value ?? '—'}</span>
     </div>
   );
 }
@@ -95,7 +133,11 @@ export default function InpatientReviewDetail() {
   const { data, isLoading } = useApiQuery(
     ['inpatient-review', reportId],
     () => inpatientReviewApi.detail(reportId),
-    { enabled: reportId !== '' },
+    {
+      enabled: reportId !== '',
+      // 运行中每 3s 轮询，跑完自动停
+      refetchInterval: (q: any) => (q.state.data?.status === 'running' ? 3000 : false),
+    },
   );
   const r: InpatientReviewDetail | undefined = data;
 
@@ -125,7 +167,6 @@ export default function InpatientReviewDetail() {
   const signals = r.adverse_signals_json?.signals ?? [];
   const doctorAdvice = r.advice_doctor_json ?? [];
   const patientAdvice = r.advice_patient_json ?? [];
-  // 按药名去重展示（同药多条医嘱折叠为 ×N）
   const drugMap = new Map<string, any>();
   for (const d of (r.timeline_json?.drug_periods ?? [])) {
     const k = d.drug_name;
@@ -134,28 +175,32 @@ export default function InpatientReviewDetail() {
   }
   const drugPeriods = Array.from(drugMap.values());
   const diagnoses = r.timeline_json?.diagnoses ?? [];
-  const step = r.current_step ?? 6;
+  const step = r.current_step ?? 0;
+  const running = r.status === 'running';
 
   const effIssues = effectiveness.filter((e) => e.verdict && e.verdict !== 'effective').length;
   const jumpTo = (idx: number) => document.getElementById(`step-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const genderAge = `${r.patient_gender === 'male' ? '男' : r.patient_gender === 'female' ? '女' : ''}${r.patient_age ? ` ${r.patient_age}岁` : ''}`.trim();
 
   return (
     <div>
-      {/* 顶部患者条（含状态 + 复核操作）*/}
+      {/* 顶部患者信息条 */}
       <Surface style={{ marginBottom: 14 }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 16, flexWrap: 'wrap' }}>
-          <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
             <Button icon={<ArrowLeftOutlined />} onClick={() => navigate('/inpatient-reviews')} />
-            <div style={{ minWidth: 0 }}>
+            <div style={{
+              width: 40, height: 40, borderRadius: 10, flexShrink: 0,
+              background: 'linear-gradient(135deg,#2563eb,#1e40af)', color: '#fff',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 17, fontWeight: 600,
+            }}>{(r.patient_name ?? '患')[0]}</div>
+            <div>
               <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                 <span style={{ fontSize: 18, fontWeight: 700 }}>{r.patient_name || '患者'}</span>
+                {genderAge && <span style={{ fontSize: 12, color: '#71717a' }}>{genderAge}</span>}
                 <StatusPill tone={sm.tone} dot>{sm.label}</StatusPill>
               </div>
-              <Space size={[6, 6]} wrap style={{ marginTop: 8 }}>
-                {diagnoses.length === 0
-                  ? <span style={{ color: '#a1a1aa', fontSize: 12 }}>无诊断</span>
-                  : diagnoses.slice(0, 8).map((d: any, i: number) => <Tag key={i}>{d.source_label || d.source_code}</Tag>)}
-              </Space>
+              <div style={{ fontSize: 12, color: '#a1a1aa', marginTop: 2 }}>住院诊查报告 · 六步整体用药分析</div>
             </div>
           </div>
           {r.status === 'pending_review' && (
@@ -167,21 +212,41 @@ export default function InpatientReviewDetail() {
             </Space>
           )}
         </div>
-        {/* 进度条 */}
-        <div style={{ display: 'flex', gap: 4, alignItems: 'center', marginTop: 14 }}>
-          {STEPS.map((s) => (
-            <button key={s.idx} onClick={() => jumpTo(s.idx)} title={s.title} style={{
-              flex: 1, padding: '4px 2px', border: 'none', cursor: 'pointer', borderRadius: 4,
-              background: s.idx <= step ? (s.idx === 4 ? '#2563eb' : '#3b82f6') : '#e4e4e7',
-              color: s.idx <= step ? '#fff' : '#a1a1aa', fontSize: 11, fontWeight: 500,
-            }}>{s.idx}. {s.short}</button>
-          ))}
+        {/* 信息网格 */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 14, marginTop: 14, paddingTop: 14, borderTop: '1px solid rgba(9,9,11,0.06)' }}>
+          <Meta label="床号" value={r.bed_no} />
+          <Meta label="科室" value={r.dept_name} />
+          <Meta label="主治医师" value={r.attending} />
+          <Meta label="入院日期" value={r.admitted_at ? String(r.admitted_at).slice(0, 10) : undefined} />
+        </div>
+        <div style={{ marginTop: 12 }}>
+          <Space size={[6, 6]} wrap>
+            <span style={{ fontSize: 12, color: '#a1a1aa', marginRight: 4 }}>诊断</span>
+            {diagnoses.length === 0
+              ? <span style={{ color: '#a1a1aa', fontSize: 12 }}>—</span>
+              : diagnoses.slice(0, 10).map((d: any, i: number) => <Tag key={i}>{d.source_label || d.source_code}</Tag>)}
+          </Space>
         </div>
       </Surface>
 
+      {/* 运行中提示 */}
+      {running && (
+        <Surface style={{ marginBottom: 14, background: '#ecfeff', borderColor: '#06b6d433' }}>
+          <Space>
+            <SyncOutlined spin style={{ color: '#0891b2' }} />
+            <span style={{ color: '#0e7490', fontWeight: 500 }}>六步分析进行中（{step}/6），页面将自动刷新…</span>
+          </Space>
+        </Surface>
+      )}
+      {r.status === 'failed' && (
+        <Surface style={{ marginBottom: 14, background: '#fef2f2', borderColor: '#dc262633' }}>
+          <span style={{ color: '#b91c1c' }}>分析失败：{r.error_message || '未知错误'}</span>
+        </Surface>
+      )}
+
       <div style={{ display: 'flex', gap: 14, alignItems: 'flex-start' }}>
-        {/* 左侧目录 + 报告信息（sticky）*/}
-        <div style={{ width: 180, flexShrink: 0, position: 'sticky', top: 12 }}>
+        {/* 左侧目录 */}
+        <div style={{ width: 168, flexShrink: 0, position: 'sticky', top: 12 }}>
           <Surface padding={10}>
             <div style={{ fontSize: 11, fontWeight: 600, color: '#71717a', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>报告目录</div>
             {STEPS.map((s) => (
@@ -212,90 +277,119 @@ export default function InpatientReviewDetail() {
             </div>
           </Surface>
 
-          <StepCard idx={1}>
-            <Mini rows={drugPeriods} empty="无用药记录" columns={[
-              { title: '药物', dataIndex: 'drug_name' },
-              { title: '医嘱数', dataIndex: 'count', width: 80, render: (v: number) => v > 1 ? <Tag color="orange">×{v}</Tag> : v },
-              { title: '起', dataIndex: 'start_at', width: 110, render: (v: string) => (v ? v.slice(0, 10) : '—') },
-              { title: '止', dataIndex: 'end_at', width: 110, render: (v: string) => (v ? v.slice(0, 10) : '—') },
-              { title: '状态', dataIndex: 'status', width: 80, render: (v: string) => v || '—' },
-            ]} />
+          {/* step1：用药区间表 */}
+          <StepCard idx={1} count={drugPeriods.length}>
+            {drugPeriods.length === 0 ? <EmptyHint text="无用药记录" /> : (
+              <Table size="small" rowKey={(_, i) => String(i)} dataSource={drugPeriods} pagination={false} columns={[
+                { title: '药物', dataIndex: 'drug_name' },
+                { title: '医嘱数', dataIndex: 'count', width: 80, render: (v: number) => v > 1 ? <Tag color="orange">×{v}</Tag> : v },
+                { title: '起', dataIndex: 'start_at', width: 110, render: (v: string) => (v ? v.slice(0, 10) : '—') },
+                { title: '止', dataIndex: 'end_at', width: 110, render: (v: string) => (v ? v.slice(0, 10) : '—') },
+                { title: '状态', dataIndex: 'status', width: 80, render: (v: string) => v || '—' },
+              ]} />
+            )}
           </StepCard>
 
-          <StepCard idx={2}>
-            <Mini rows={findings} empty="未发现单药问题" columns={[
-              { title: '药物', dataIndex: 'drug', width: 130 },
-              { title: '问题', dataIndex: 'issue', render: (v: string) => v || '—' },
-              { title: '级别', dataIndex: 'severity', width: 80, render: (v: string) => v ? <Tag color={SEV_COLOR[v] || 'default'}>{v}</Tag> : '—' },
-              { title: '证据', dataIndex: 'evidence', render: (v: string) => v || '—' },
-              { title: '来源', dataIndex: 'source', width: 110, render: (v: string) => <SourceTag src={v} /> },
-            ]} />
+          {/* step2：单药合理性发现卡 */}
+          <StepCard idx={2} count={findings.length}>
+            {findings.length === 0 ? <EmptyHint text="未发现单药问题" />
+              : findings.map((f, i) => {
+                const s = f.severity ? SEV[f.severity] : null;
+                return (
+                  <Finding key={i} accent={s?.color ?? '#94a3b8'}
+                    title={f.drug || '药物'}
+                    tags={<>{s && <Tag color={s.color === '#dc2626' ? 'error' : s.color === '#d97706' ? 'warning' : 'blue'}>{s.label}危</Tag>}<SourceTag src={f.source} /></>}
+                    body={f.issue}
+                    evidence={f.evidence}
+                  />
+                );
+              })}
           </StepCard>
 
-          <StepCard idx={3}>
-            <Mini rows={interactions} empty="未发现相互作用" columns={[
-              { title: '类型', dataIndex: 'kind', width: 90, render: (v: string) => <Tag>{KIND_LABEL[v] || '相互作用'}</Tag> },
-              { title: '药 A', dataIndex: 'drugA', width: 110 },
-              { title: '药 B', dataIndex: 'drugB', width: 110 },
-              { title: '机制', dataIndex: 'mechanism', render: (v: string) => v || '—' },
-              { title: '级别', dataIndex: 'severity', width: 70, render: (v: string) => v ? <Tag color={SEV_COLOR[v] || 'default'}>{v}</Tag> : '—' },
-              { title: '来源', dataIndex: 'source', width: 100, render: (v: string, row: any) => row?.needs_kb_check ? <Tag color="orange">待查库</Tag> : <SourceTag src={v} /> },
-            ]} />
-            {duplicates.length > 0 && (<><SubLabel>重复用药</SubLabel>
-              <Mini rows={duplicates} columns={[
-                { title: '药物', dataIndex: 'drugs', render: (v: string[]) => (v || []).join('、') },
-                { title: '说明', dataIndex: 'reason', render: (v: string) => v || '—' },
-                { title: '来源', dataIndex: 'source', width: 110, render: (v: string) => <SourceTag src={v} /> },
-              ]} /></>)}
-            {solventNotes.length > 0 && (<><SubLabel>注射剂溶媒适宜性</SubLabel>
-              <Mini rows={solventNotes} columns={[
-                { title: '药物', dataIndex: 'drug', width: 130 },
-                { title: '溶媒提示', dataIndex: 'note', render: (v: string) => v || '—' },
-                { title: '来源', dataIndex: 'source', width: 110, render: (v: string) => <SourceTag src={v} /> },
-              ]} /></>)}
-            {reconciliation.length > 0 && (<><SubLabel>药物重整建议</SubLabel>
-              <Mini rows={reconciliation} columns={[
-                { title: '动作', dataIndex: 'action', width: 90, render: (v: string) => <Tag>{v}</Tag> },
-                { title: '药物', dataIndex: 'drug', width: 130 },
-                { title: '理由', dataIndex: 'reason', render: (v: string) => v || '—' },
-              ]} /></>)}
+          {/* step3：相互作用 / 配伍 / 重复 / 溶媒 / 重整 */}
+          <StepCard idx={3} count={interactions.length + duplicates.length + solventNotes.length + reconciliation.length}>
+            {interactions.length === 0 && duplicates.length === 0 && solventNotes.length === 0 && reconciliation.length === 0
+              ? <EmptyHint text="未发现联合用药问题" /> : null}
+            {interactions.map((it, i) => {
+              const s = it.severity ? SEV[it.severity] : null;
+              return (
+                <Finding key={`i${i}`} accent={s?.color ?? '#94a3b8'}
+                  title={<>{it.drugA} <span style={{ color: '#a1a1aa' }}>＋</span> {it.drugB}</>}
+                  tags={<><Tag>{KIND_LABEL[(it as any).kind] || '相互作用'}</Tag>{s && <Tag color={s.color === '#dc2626' ? 'error' : s.color === '#d97706' ? 'warning' : 'blue'}>{s.label}危</Tag>}{it.needs_kb_check ? <Tag color="orange">待查库</Tag> : <SourceTag src={it.source} />}</>}
+                  body={it.mechanism}
+                />
+              );
+            })}
+            {duplicates.length > 0 && <SubLabel>重复用药</SubLabel>}
+            {duplicates.map((d, i) => (
+              <Finding key={`d${i}`} accent="#d97706" title={(d.drugs || []).join(' ＋ ')}
+                tags={<SourceTag src={(d as any).source} />} body={d.reason} />
+            ))}
+            {solventNotes.length > 0 && <SubLabel>注射剂溶媒适宜性</SubLabel>}
+            {solventNotes.map((sn, i) => (
+              <Finding key={`s${i}`} accent="#0891b2" title={sn.drug || '药物'}
+                tags={<SourceTag src={sn.source} />} body={sn.note} />
+            ))}
+            {reconciliation.length > 0 && <SubLabel>药物重整建议</SubLabel>}
+            {reconciliation.map((rc, i) => (
+              <Finding key={`r${i}`} accent="#2563eb" title={rc.drug || '药物'}
+                tags={<Tag color="blue">{rc.action}</Tag>} body={rc.reason} />
+            ))}
           </StepCard>
 
-          <StepCard idx={4}>
-            <Mini rows={effectiveness} empty="无有效性评估" columns={[
-              { title: '药物', dataIndex: 'drug', width: 130 },
-              { title: '适应症', dataIndex: 'indication', width: 140, render: (v: string) => v || '—' },
-              { title: '结论', dataIndex: 'verdict', width: 90, render: (v: string) => {
-                const m = VERDICT_META[v] ?? { label: v || '—', color: 'default' };
-                return <Tag color={m.color}>{m.label}</Tag>;
-              } },
-              { title: '证据（指标 / 病程变化）', dataIndex: 'evidence', render: (v: string) => v || '—' },
-              { title: '置信', dataIndex: 'confidence', width: 70, render: (v: string) => v || '—' },
-            ]} />
+          {/* step4：有效性评估卡（关键演示点）*/}
+          <StepCard idx={4} count={effectiveness.length}>
+            {effectiveness.length === 0 ? <EmptyHint text="无有效性评估" />
+              : effectiveness.map((e, i) => {
+                const v = VERDICT_META[e.verdict ?? ''] ?? { label: e.verdict || '—', color: '#71717a' };
+                return (
+                  <div key={i} style={{
+                    display: 'flex', gap: 14, padding: '12px 14px', marginBottom: 8,
+                    background: '#fff', borderRadius: 8, border: '1px solid rgba(9,9,11,0.08)', borderLeft: `3px solid ${v.color}`,
+                  }}>
+                    <div style={{
+                      flexShrink: 0, alignSelf: 'flex-start', padding: '3px 10px', borderRadius: 6,
+                      background: `${v.color}14`, color: v.color, fontWeight: 700, fontSize: 13,
+                    }}>{v.label}</div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontWeight: 600 }}>
+                        {e.drug || '药物'}
+                        {e.indication && <span style={{ fontSize: 12, color: '#71717a', fontWeight: 400 }}>　适应症：{e.indication}</span>}
+                        {e.confidence && <Tag style={{ marginLeft: 8 }}>置信 {e.confidence}</Tag>}
+                      </div>
+                      {e.evidence && <div style={{ fontSize: 13, color: '#3f3f46', marginTop: 6, lineHeight: 1.6 }}>{e.evidence}</div>}
+                    </div>
+                  </div>
+                );
+              })}
           </StepCard>
 
-          <StepCard idx={5}>
-            <Mini rows={signals} empty="未发现疑似药源性问题" columns={[
-              { title: '药物', dataIndex: 'drug', width: 130 },
-              { title: '疑似反应', dataIndex: 'suspected_reaction', render: (v: string) => v || '—' },
-              { title: '异常指标', dataIndex: 'abnormal_finding', render: (v: string) => v || '—' },
-              { title: '可能性', dataIndex: 'likelihood', width: 80, render: (v: string) => v || '—' },
-            ]} />
+          {/* step5：不良反应 */}
+          <StepCard idx={5} count={signals.length}>
+            {signals.length === 0 ? <EmptyHint text="未发现疑似药源性问题" />
+              : signals.map((sg, i) => (
+                <Finding key={i} accent="#db2777" title={sg.drug || '药物'}
+                  tags={<>{sg.likelihood && <Tag color="magenta">可能性 {sg.likelihood}</Tag>}<SourceTag src={sg.source} /></>}
+                  body={sg.suspected_reaction}
+                  evidence={sg.abnormal_finding}
+                />
+              ))}
           </StepCard>
 
-          <StepCard idx={6}>
+          {/* step6：建议 */}
+          <StepCard idx={6} count={doctorAdvice.length + patientAdvice.length}>
             <SubLabel>给医生</SubLabel>
-            <Mini rows={doctorAdvice} empty="无医生建议" columns={[
-              { title: '动作', dataIndex: 'action', width: 90, render: (v: string) => <Tag color="blue">{v}</Tag> },
-              { title: '药物', dataIndex: 'drug', width: 130, render: (v: string) => v || '—' },
-              { title: '理由', dataIndex: 'reason', render: (v: string) => v || '—' },
-              { title: '来源', dataIndex: 'source', width: 90, render: (v: string) => v ? <Tag>{v}</Tag> : '—' },
-            ]} />
+            {doctorAdvice.length === 0 ? <EmptyHint text="无医生建议" />
+              : doctorAdvice.map((a, i) => (
+                <Finding key={`md${i}`} accent="#2563eb" title={a.drug || '用药调整'}
+                  tags={<>{a.action && <Tag color="blue">{a.action}</Tag>}{a.source && <Tag>{a.source}</Tag>}</>}
+                  body={a.reason} />
+              ))}
             <SubLabel>给患者（用药教育）</SubLabel>
-            <Mini rows={patientAdvice} empty="无患者用药教育" columns={[
-              { title: '药物', dataIndex: 'drug', width: 130 },
-              { title: '注意事项', dataIndex: 'note', render: (v: string) => v || '—' },
-            ]} />
+            {patientAdvice.length === 0 ? <EmptyHint text="无患者用药教育" />
+              : patientAdvice.map((a, i) => (
+                <Finding key={`pt${i}`} accent="#16a34a" title={a.drug || '用药'} body={a.note} />
+              ))}
           </StepCard>
 
           {/* 药师复核 → 提醒医生 */}
