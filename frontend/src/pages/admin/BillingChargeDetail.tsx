@@ -8,8 +8,8 @@ import {
   ArrowRightOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { billingCharges as fallbackCharges, hisPushLogs as fallbackPushes } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
+import { EmptyState } from '@/components/EmptyState';
 import { SignoffTimeline, HisStatusBadge } from '@/components/clinical/his';
 import { billingChargeApi, hisPushApi } from '@/api/his';
 import type { BillingCharge, ConnectorPushLog } from '@/types';
@@ -33,35 +33,39 @@ export default function BillingChargeDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [reloadKey, setReloadKey] = useState(0);
-  const [b, setB] = useState<BillingCharge>(() =>
-    fallbackCharges.find((x) => x.id === id) ?? fallbackCharges[0],
-  );
-  const [relatedPushes, setRelatedPushes] = useState<ConnectorPushLog[]>(() =>
-    fallbackPushes.filter((p) => p.resourceId === id || p.resourceId === (fallbackCharges.find((x) => x.id === id)?.progressNoteDocId)),
-  );
+  const [b, setB] = useState<BillingCharge | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [relatedPushes, setRelatedPushes] = useState<ConnectorPushLog[]>([]);
 
   useEffect(() => {
     if (!id) return;
     let alive = true;
+    setLoading(true);
     billingChargeApi.detail(id).then((r) => {
       if (!alive) return;
       setB(r);
-      // 详情拿到 progressNoteDocId 后过滤关联 push（mock 兜底）
-      setRelatedPushes(fallbackPushes.filter((p) => p.resourceId === r.id || p.resourceId === r.progressNoteDocId));
-    }).catch(() => { /* fallback 已设 */ });
+      setLoading(false);
+    }).catch(() => { if (alive) { setB(null); setLoading(false); } });
     hisPushApi.list({ pageSize: 500 }).then((page) => {
-      if (!alive) return;
+      if (!alive || !b) return;
       const all = page.items ?? [];
-      setRelatedPushes((prev) => {
-        // 用接口数据替换（如能匹配到）
-        const bb = b;
-        const filtered = all.filter((p) => p.resourceId === bb.id || p.resourceId === bb.progressNoteDocId);
-        return filtered.length ? filtered : prev;
-      });
+      setRelatedPushes(all.filter((p) => p.resourceId === b.id || p.resourceId === b.progressNoteDocId));
     }).catch(() => { /* ignore */ });
     return () => { alive = false; };
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, reloadKey]);
+
+  if (!b) {
+    return (
+      <div style={{ margin: -24, height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff' }}>
+        <EmptyState
+          icon="inbox"
+          title={loading ? '加载中…' : '账单不存在'}
+          action={{ label: '返回列表', onClick: () => navigate('/admin/billing-charges'), type: 'default' }}
+        />
+      </div>
+    );
+  }
 
   const statusPill = b.hisPushStatus === 'acked' ? <StatusPill tone="success" dot>已收</StatusPill>
                    : b.hisPushStatus === 'sent' ? <StatusPill tone="info" dot>已推送</StatusPill>
@@ -143,8 +147,16 @@ export default function BillingChargeDetail() {
               标记人工
             </Button>
             <Popconfirm
-              title="确认取消该 15 元加收？" description="将不再向 HIS 推送收费请求"
-              onConfirm={() => { message.success('已取消加收'); navigate('/admin/billing-charges'); }}
+              title="确认取消该加收？" description="将不再向 HIS 推送收费请求"
+              onConfirm={async () => {
+                try {
+                  await billingChargeApi.cancel(b.id);
+                  message.success('已取消加收');
+                  navigate('/admin/billing-charges');
+                } catch (e: any) {
+                  message.error(e?.message || '取消失败');
+                }
+              }}
               okText="取消加收" cancelText="返回" okButtonProps={{ danger: true }}
             >
               <Button size="small" icon={<CloseOutlined />}>取消加收</Button>

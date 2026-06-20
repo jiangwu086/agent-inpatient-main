@@ -10,6 +10,11 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+      # 关键：超时收紧，避免 Redis 挂时业务请求被拖死 30s+
+      timeout: 2s
+      connect-timeout: 2s
+      lettuce:
+        shutdown-timeout: 1s
   flyway:
     enabled: true
     baseline-on-migrate: true
@@ -17,7 +22,9 @@ spring:
   jackson:
     time-zone: UTC
     date-format: yyyy-MM-dd'T'HH:mm:ss.SSSXXX
-    default-property-inclusion: non_null
+    # 关键改动：保留 null 字段（之前 drop 让前端拿不到字段触发 undefined.method 崩）
+    # 前端在 axios 拦截器把 null 统一兜成 '' / [] / 0
+    default-property-inclusion: always
 
 server:
   port: 8080
@@ -73,7 +80,7 @@ chocwell:
     enabled: true
     default-qps: 30
   auth:
-    whitelist: /api/healthz,/api/hello,/api/v1/iam/auth/login,/api/v1/iam/auth/sso,/api/v1/settings/alerts/_webhook,/api/v1/monitoring/heartbeat,/api/v1/his/_internal/**,/v3/api-docs/**,/swagger-ui/**,/swagger-ui.html,/actuator/**
+    whitelist: /healthz,/api/healthz,/api/hello,/api/v1/iam/auth/login,/api/v1/iam/auth/login/mfa,/api/v1/iam/auth/sso,/api/v1/iam/auth/captcha,/api/v1/settings/alerts/_webhook,/api/v1/monitoring/heartbeat,/api/v1/his/_internal/**,/api/v1/connector/inbound/**,/api/v1/cds-hooks/**,/v3/api-docs/**,/swagger-ui/**,/swagger-ui.html,/actuator/**
     lockout:
       max-failures: ${AUTH_LOCKOUT_MAX_FAILURES:5}
       window-seconds: ${AUTH_LOCKOUT_WINDOW_SECONDS:1800}

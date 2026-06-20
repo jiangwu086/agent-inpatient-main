@@ -5,17 +5,17 @@
     <select id="selectByGroup" resultType="java.util.LinkedHashMap">
         SELECT
             n.id,
-            n.group_id   AS groupId,
-            n.node_id    AS nodeId,
-            n.node_key   AS nodeKey,
-            n.node_type  AS nodeType,
-            n.agent_id   AS agentId,
-            n.skill_id   AS skillId,
-            n.position_x AS positionX,
-            n.position_y AS positionY,
-            n.agent_name AS agentName,
-            n.config_json::text AS configJson,
-            (SELECT name FROM agent WHERE id = n.agent_id) AS agentNameJoined
+            n.group_id   AS "groupId",
+            n.node_id    AS "nodeId",
+            n.node_key   AS "nodeKey",
+            n.node_type  AS "nodeType",
+            n.agent_id   AS "agentId",
+            n.skill_id   AS "skillId",
+            n.position_x AS "positionX",
+            n.position_y AS "positionY",
+            n.agent_name AS "agentName",
+            n.config_json::text AS "configJson",
+            (SELECT name FROM agent WHERE id = n.agent_id) AS "agentNameJoined"
         FROM agent_group_node n
         WHERE n.group_id = #{groupId} AND (n.deleted_at IS NULL)
         ORDER BY n.id

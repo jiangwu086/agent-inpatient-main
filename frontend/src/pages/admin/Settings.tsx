@@ -1,18 +1,40 @@
 // 管理后台 / 系统设置 - HIS 风全屏 banner + 左侧 SectionNav + 右侧滚动
 import { useMemo, useRef, useState } from 'react';
 import {
-  Button, Space, Modal, Form, Input, InputNumber, Select, Switch, message, Tag,
+  Button, Space, Modal, Form, Input, InputNumber, Select, Switch, message, Popconfirm, Tag,
 } from 'antd';
 import {
   SettingOutlined, EditOutlined, ReloadOutlined, SaveOutlined, CloudDownloadOutlined,
   SafetyOutlined, MailOutlined, BellOutlined, LockOutlined, DatabaseOutlined,
-  InfoCircleOutlined, RobotOutlined, ApiOutlined,
+  InfoCircleOutlined, RobotOutlined, ApiOutlined, PlusOutlined, DeleteOutlined, StarFilled,
+  ThunderboltOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { systemSettings as initialSettings, availableLLMs } from '@/mock';
+import { systemSettings as mockSettings } from '@/mock';
+import { useApiQuery } from '@/hooks/useApi';
+import { useQueryClient } from '@tanstack/react-query';
+import { settingsApi, llmEndpointApi, type LlmEndpointView, type LlmEndpointCreatePayload } from '@/api/settings';
+import { useEffect } from 'react';
 import { Surface, StatusPill } from '@/components/ui';
+// 递归构造"空骨架"：保留同结构，字符串→''，数字→0，布尔→false，数组→[]
+function buildEmpty<T>(s: T): T {
+  if (s === null || s === undefined) return s;
+  if (Array.isArray(s)) return [] as unknown as T;
+  switch (typeof s) {
+    case 'string':  return '' as unknown as T;
+    case 'number':  return 0 as unknown as T;
+    case 'boolean': return false as unknown as T;
+    case 'object': {
+      const out: Record<string, unknown> = {};
+      for (const k of Object.keys(s as object)) out[k] = buildEmpty((s as Record<string, unknown>)[k]);
+      return out as T;
+    }
+    default: return s;
+  }
+}
+const initialSettings = buildEmpty(mockSettings);
 import { HisBox, HisGrid, SectionNav, useSectionSpy } from '@/components/clinical/his';
-import type { SystemSettings, AvailableLLM } from '@/types';
+import type { SystemSettings } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
@@ -34,7 +56,26 @@ const sections = [
 
 export default function Settings() {
   useHideChromeOnMount();
+  const qc = useQueryClient();
   const [settings, setSettings] = useState<SystemSettings>(initialSettings);
+  // 后端 GET /settings/_all 聚合接口，用真实配置 deep-merge mock 默认骨架（保留 license / 子字段）
+  const { data: realSettings } = useApiQuery(['settings', 'all'], () => settingsApi.all());
+  useEffect(() => {
+    if (!realSettings || typeof realSettings !== 'object') return;
+    const real = realSettings as unknown as Record<string, unknown>;
+    setSettings((prev) => {
+      const prevMap = prev as unknown as Record<string, unknown>;
+      const merged: Record<string, unknown> = { ...prevMap };
+      for (const k of Object.keys(real)) {
+        const r = real[k];
+        const d = prevMap[k];
+        merged[k] = (r && typeof r === 'object' && d && typeof d === 'object' && !Array.isArray(d))
+          ? { ...(d as object), ...(r as object) }
+          : (r ?? d);
+      }
+      return merged as unknown as SystemSettings;
+    });
+  }, [realSettings]);
   const [editKey, setEditKey] = useState<string | null>(null);
   const [healthChecking, setHealthChecking] = useState(false);
   const [backingUp, setBackingUp] = useState(false);
@@ -48,34 +89,35 @@ export default function Settings() {
     return Math.round(d);
   }, [license.expiresAt]);
 
-  const handleHealthCheck = () => {
+  const handleHealthCheck = async () => {
     setHealthChecking(true);
-    setTimeout(() => {
-      setHealthChecking(false);
+    try {
+      const arr = await llmEndpointApi.testAll();
+      const healthy = arr.filter((x) => x.status === 'healthy').length;
       setSettings((s) => ({
         ...s,
-        llm: { ...s.llm, healthCheckedAt: new Date().toISOString(), healthStatus: 'healthy' },
+        llm: { ...s.llm, healthCheckedAt: new Date().toISOString(),
+               healthStatus: healthy === arr.length ? 'healthy' : (healthy > 0 ? 'degraded' : 'down') },
       }));
-      message.success('健康检测完成 · 全部模型在线');
-    }, 900);
+      qc.invalidateQueries({ queryKey: ['llm', 'endpoints'] });
+      message[healthy === arr.length ? 'success' : 'warning'](`健康检测：${healthy}/${arr.length} 在线`);
+    } catch (e: any) {
+      message.error(e?.message || '健康检测失败');
+    } finally {
+      setHealthChecking(false);
+    }
   };
 
-  const handleBackupNow = () => {
+  const handleBackupNow = async () => {
     setBackingUp(true);
-    setTimeout(() => {
+    try {
+      const r = await settingsApi.backupNow();
+      message.success(`已触发备份任务 · ${r.taskId}`);
+    } catch (e: any) {
+      message.error(e?.message || '触发备份失败');
+    } finally {
       setBackingUp(false);
-      setSettings((s) => ({
-        ...s,
-        backup: {
-          ...s.backup,
-          lastBackupAt: new Date().toISOString(),
-          lastBackupStatus: 'success',
-          lastBackupSizeMb: 14856,
-          lastBackupDurationSec: 638,
-        },
-      }));
-      message.success('备份完成 · 14.5 GB / 638s');
-    }, 1400);
+    }
   };
 
   return (
@@ -125,8 +167,6 @@ export default function Settings() {
           <Button size="small" icon={<ReloadOutlined spin={healthChecking} />} onClick={handleHealthCheck}>
             健康检测
           </Button>
-          <Button size="small" type="primary" icon={<SaveOutlined />}
-            onClick={() => message.success('配置已保存')}>保存全部</Button>
         </Space>
       </div>
 
@@ -162,7 +202,7 @@ export default function Settings() {
               <StatusPill tone={settings.llm.healthStatus === 'healthy' ? 'success' : 'warning'} dot>
                 {settings.llm.healthStatus}
               </StatusPill>
-              <span style={{ fontFamily: MONO }}>{fmtDateTime(settings.llm.healthCheckedAt)}</span>
+              <span style={{ fontFamily: MONO }}>{settings.llm.healthCheckedAt ? fmtDateTime(settings.llm.healthCheckedAt) : '未巡检'}</span>
             </div>
           </div>
           <div style={{
@@ -187,11 +227,13 @@ export default function Settings() {
           flex: 1, overflowY: 'auto', padding: '12px 16px 60vh',
           scrollbarGutter: 'stable', position: 'relative',
         }}>
-          <LlmSection settings={settings} models={availableLLMs}
-            onEdit={() => setEditKey('llm')} onHealthCheck={handleHealthCheck} checking={healthChecking} />
+          <LlmSection onEdit={() => setEditKey('llm')} />
           <EmbeddingSection settings={settings} onEdit={() => setEditKey('embedding')} />
           <SmtpSection settings={settings} onEdit={() => setEditKey('smtp')}
-            onTest={() => message.success('测试邮件已发送')} />
+            onTest={async () => {
+              try { const r = await settingsApi.smtpTest(); message[r.ok ? 'success' : 'error'](r.message || (r.ok ? '已发送' : '失败')); }
+              catch (e: any) { message.error(e?.message || '测试失败'); }
+            }} />
           <SmsSection settings={settings} onEdit={() => setEditKey('sms')} />
           <PasswordSection settings={settings} onEdit={() => setEditKey('password')} />
           <SecuritySection settings={settings} onEdit={() => setEditKey('security')} />
@@ -297,64 +339,123 @@ function SectionHead({ id, icon, title, subtitle, action }: {
 }
 
 // ─── LLM Section ──────────────────────────────────────
-function LlmSection({ settings, models, onEdit, onHealthCheck, checking }: {
-  settings: SystemSettings; models: AvailableLLM[];
-  onEdit: () => void; onHealthCheck: () => void; checking: boolean;
-}) {
-  const llm = settings.llm;
-  const healthTone = llm.healthStatus === 'healthy' ? 'success' : llm.healthStatus === 'degraded' ? 'warning' : 'danger';
+// 真实接通 sys_llm_endpoint。列表 / 新增 / 编辑 / 删除 / 设默认 / 测试连接。
+function LlmSection({ onEdit }: { onEdit: () => void }) {
+  const qc = useQueryClient();
+  const { data: endpoints, isLoading, refetch } = useApiQuery<LlmEndpointView[]>(
+    ['llm', 'endpoints', 'inference'],
+    () => llmEndpointApi.list(false),
+  );
+  const list = endpoints ?? [];
+  const defaultEp = list.find((e) => e.isDefault);
+
+  const [editTarget, setEditTarget] = useState<LlmEndpointView | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [testingId, setTestingId] = useState<number | null>(null);
+  const [testingAll, setTestingAll] = useState(false);
+
+  const invalidate = () => qc.invalidateQueries({ queryKey: ['llm', 'endpoints'] });
+
+  const handleTest = async (id: number) => {
+    setTestingId(id);
+    try {
+      const r = await llmEndpointApi.test(id);
+      message[r.status === 'healthy' ? 'success' : 'warning'](`连接 ${r.status === 'healthy' ? '正常' : r.status}`);
+      invalidate();
+    } catch (e: any) {
+      message.error(e?.message || '测试失败');
+    } finally { setTestingId(null); }
+  };
+
+  const handleTestAll = async () => {
+    setTestingAll(true);
+    try {
+      const arr = await llmEndpointApi.testAll();
+      const healthy = arr.filter((x) => x.status === 'healthy').length;
+      message.info(`${healthy}/${arr.length} 健康`);
+      invalidate();
+    } catch (e: any) {
+      message.error(e?.message || '健康检测失败');
+    } finally { setTestingAll(false); }
+  };
+
+  const handleSetDefault = async (id: number) => {
+    try { await llmEndpointApi.setDefault(id); message.success('已设为默认'); invalidate(); }
+    catch (e: any) { message.error(e?.message || '操作失败'); }
+  };
+
+  const handleDelete = async (id: number) => {
+    try { await llmEndpointApi.remove(id); message.success('已删除'); invalidate(); }
+    catch (e: any) { message.error(e?.message || '删除失败（默认 endpoint 不能删除）'); }
+  };
+
   return (
     <>
       <SectionHead id="sec-llm" icon={<RobotOutlined />} title="LLM 模型配置"
-        subtitle="主推理服务、密钥、速率与重试策略"
+        subtitle="推理后端 / API 密钥 / 速率限流 / 健康巡检"
         action={
           <Space size={4}>
-            <Button size="small" icon={<ReloadOutlined spin={checking} />} onClick={onHealthCheck}>
-              健康检测
+            <Button size="small" icon={<ReloadOutlined spin={testingAll} />} onClick={handleTestAll}>
+              全部健康检测
             </Button>
-            <Button size="small" type="primary" icon={<EditOutlined />} onClick={onEdit}>编辑</Button>
+            <Button size="small" icon={<ReloadOutlined />} onClick={() => refetch()}>刷新</Button>
+            <Button size="small" type="primary" icon={<PlusOutlined />} onClick={() => setCreating(true)}>新增模型</Button>
+            <Button size="small" icon={<EditOutlined />} onClick={onEdit}>全局策略</Button>
           </Space>
         } />
 
       <HisBox title="主推理服务（business-app → ai-engine → vLLM）">
-        <HisGrid items={[
-          { k: '推理后端', v: llm.provider, bold: true },
-          { k: '健康状态', v: llm.healthStatus, success: healthTone === 'success', warn: healthTone === 'warning', danger: healthTone === 'danger' },
-          { k: 'Base URL', v: llm.baseUrl },
-          { k: 'API Key',  v: llm.apiKey },
-          { k: '默认模型', v: llm.defaultModel, bold: true },
-          { k: '降级模型', v: llm.fallbackModel ?? '—' },
-          { k: '请求超时', v: `${llm.requestTimeoutMs / 1000} 秒` },
-          { k: '流式输出', v: llm.streamEnabled ? '启用' : '关闭', success: llm.streamEnabled },
-          { k: '速率 RPM', v: `${llm.rateLimitRpm} 请求/分钟` },
-          { k: '速率 TPM', v: `${llm.rateLimitTpm.toLocaleString('zh-CN')} tokens/分钟` },
-          { k: '重试次数', v: `${llm.maxRetries} 次` },
-          { k: '退避间隔', v: `${llm.retryBackoffMs} ms` },
-          { k: '最近检测', v: fmtDateTime(llm.healthCheckedAt), span: 2 },
-        ]} />
+        {defaultEp ? (
+          <HisGrid items={[
+            { k: '默认模型',   v: defaultEp.code, bold: true },
+            { k: '健康状态',   v: defaultEp.healthStatus ?? '未检测',
+              success: defaultEp.healthStatus === 'healthy',
+              warn:    defaultEp.healthStatus === 'degraded',
+              danger:  defaultEp.healthStatus === 'down',
+            },
+            { k: '推理后端',   v: defaultEp.provider },
+            { k: 'Endpoint',  v: defaultEp.endpoint },
+            { k: 'Model',     v: defaultEp.model },
+            { k: 'API Key',   v: defaultEp.apiKey || '未设置' },
+            { k: '上下文',    v: defaultEp.contextLen ? `${(defaultEp.contextLen / 1024).toFixed(0)}K` : '未配置' },
+            { k: 'GPU',       v: defaultEp.gpuCount ? `${defaultEp.gpuCount} × ${defaultEp.gpuType ?? '未配置型号'}` : '未配置' },
+            { k: '请求超时',  v: `${defaultEp.timeoutSeconds ?? 60} 秒` },
+            { k: '速率 QPM',  v: defaultEp.rateLimitQpm ? `${defaultEp.rateLimitQpm} 请求/分钟` : '不限' },
+            { k: '最近检测',  v: fmtDateTime(defaultEp.healthCheckedAt || undefined), span: 2 },
+          ]} />
+        ) : (
+          <div style={{ padding: '20px 14px', color: '#94a3b8', fontSize: 12 }}>
+            尚未配置任何推理 endpoint，点右上角"新增模型"添加。
+          </div>
+        )}
       </HisBox>
 
       <HisBox title={
-        <span>可用模型清单 <span style={{ fontFamily: MONO, color: '#94a3b8', fontWeight: 400 }}>{models.length}</span></span>
+        <span>可用模型清单 <span style={{ fontFamily: MONO, color: '#94a3b8', fontWeight: 400 }}>{list.length}</span></span>
       }>
         <div style={{ padding: '4px 12px 12px' }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 12 }}>
             <thead>
               <tr style={{ background: '#fafaf9', color: '#71717a', fontSize: 10, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-                <th style={th()}>模型</th>
+                <th style={th()}>模型 / Code</th>
                 <th style={th()}>后端</th>
                 <th style={{ ...th(), fontFamily: MONO }}>Endpoint</th>
                 <th style={th('right')}>上下文</th>
                 <th style={th('right')}>GPU</th>
-                <th style={th('right')}>平均延时</th>
-                <th style={th('right')}>TPS</th>
-                <th style={th('right')}>QPS 7d</th>
                 <th style={th()}>状态</th>
+                <th style={th()}>健康</th>
+                <th style={th('right')}>操作</th>
               </tr>
             </thead>
             <tbody>
-              {models.map((m) => (
-                <tr key={m.code} style={{
+              {isLoading && list.length === 0 && (
+                <tr><td colSpan={8} style={{ ...td(), color: '#94a3b8', padding: '20px 8px', textAlign: 'center' }}>加载中…</td></tr>
+              )}
+              {!isLoading && list.length === 0 && (
+                <tr><td colSpan={8} style={{ ...td(), color: '#94a3b8', padding: '20px 8px', textAlign: 'center' }}>暂无模型配置，点击右上角"新增模型"</td></tr>
+              )}
+              {list.map((m) => (
+                <tr key={m.id} style={{
                   borderBottom: '1px solid #f4f4f5',
                   background: m.isDefault ? '#fef9c310' : 'transparent',
                 }}>
@@ -363,19 +464,40 @@ function LlmSection({ settings, models, onEdit, onHealthCheck, checking }: {
                       {m.isDefault && <Tag color="gold" style={{ margin: 0, fontSize: 10, padding: '0 4px', lineHeight: '16px' }}>默认</Tag>}
                       <span style={{ fontFamily: MONO, fontWeight: 500, color: '#0f172a' }}>{m.code}</span>
                     </div>
-                    {m.note && <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>{m.note}</div>}
+                    <div style={{ fontSize: 10, color: '#94a3b8', marginTop: 2 }}>{m.name} · {m.model}</div>
                   </td>
                   <td style={td()}>{m.provider}</td>
                   <td style={{ ...td(), fontFamily: MONO, color: '#475569', fontSize: 11 }}>{m.endpoint}</td>
-                  <td style={td('right', true)}>{(m.contextLen / 1024).toFixed(0)}K</td>
-                  <td style={td('right', true)}>{m.gpuCount ? `${m.gpuCount}` : '—'}</td>
-                  <td style={td('right', true)}>{m.avgLatencyMs} ms</td>
-                  <td style={td('right', true)}>{m.tps.toFixed(1)}</td>
-                  <td style={td('right', true)}>{m.qps7d.toFixed(1)}</td>
+                  <td style={td('right', true)}>{m.contextLen ? `${(m.contextLen / 1024).toFixed(0)}K` : <span style={{ color: '#94a3b8' }}>未配</span>}</td>
+                  <td style={td('right', true)}>{m.gpuCount ? `${m.gpuCount}` : <span style={{ color: '#94a3b8' }}>无</span>}</td>
                   <td style={td()}>
                     {m.status === 'active' && <StatusPill tone="success" dot>active</StatusPill>}
                     {m.status === 'standby' && <StatusPill tone="info" dot>standby</StatusPill>}
                     {m.status === 'inactive' && <StatusPill tone="neutral">inactive</StatusPill>}
+                  </td>
+                  <td style={td()}>
+                    {m.healthStatus === 'healthy'  && <StatusPill tone="success" dot>healthy</StatusPill>}
+                    {m.healthStatus === 'degraded' && <StatusPill tone="warning" dot>degraded</StatusPill>}
+                    {m.healthStatus === 'down'     && <StatusPill tone="danger" dot>down</StatusPill>}
+                    {!m.healthStatus && <span style={{ color: '#cbd5e1' }}>—</span>}
+                  </td>
+                  <td style={{ ...td('right') }}>
+                    <Space size={2}>
+                      <Button size="small" type="text" icon={<ThunderboltOutlined />}
+                        loading={testingId === m.id} onClick={() => handleTest(m.id)} title="测试连接" />
+                      {!m.isDefault && (
+                        <Button size="small" type="text" icon={<StarFilled style={{ color: '#d4d4d8' }} />}
+                          onClick={() => handleSetDefault(m.id)} title="设为默认" />
+                      )}
+                      <Button size="small" type="text" icon={<EditOutlined />}
+                        onClick={() => setEditTarget(m)} title="编辑" />
+                      <Popconfirm title="确认删除该 endpoint？" okText="删除" cancelText="取消" okButtonProps={{ danger: true }}
+                        disabled={m.isDefault}
+                        onConfirm={() => handleDelete(m.id)}>
+                        <Button size="small" type="text" icon={<DeleteOutlined />}
+                          disabled={m.isDefault} danger title={m.isDefault ? '默认 endpoint 不能删除' : '删除'} />
+                      </Popconfirm>
+                    </Space>
                   </td>
                 </tr>
               ))}
@@ -383,7 +505,142 @@ function LlmSection({ settings, models, onEdit, onHealthCheck, checking }: {
           </table>
         </div>
       </HisBox>
+
+      <LlmEndpointEditModal
+        open={creating || editTarget !== null}
+        target={editTarget}
+        onClose={() => { setCreating(false); setEditTarget(null); }}
+        onSaved={() => { setCreating(false); setEditTarget(null); invalidate(); }}
+      />
     </>
+  );
+}
+
+// ─── LLM Endpoint 新增 / 编辑 弹窗 ────────────────────
+function LlmEndpointEditModal({ open, target, onClose, onSaved }: {
+  open: boolean;
+  target: LlmEndpointView | null;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const [form] = Form.useForm();
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    if (target) {
+      form.setFieldsValue({
+        code: target.code, name: target.name, provider: target.provider,
+        endpoint: target.endpoint, model: target.model,
+        contextLength: target.contextLen, gpuCount: target.gpuCount, gpuType: target.gpuType,
+        status: target.status, isDefault: target.isDefault,
+        rateLimitQpm: target.rateLimitQpm, timeoutSeconds: target.timeoutSeconds ?? 60,
+        apiKeyEncrypted: '',  // 不回显，留空表示不改
+        unitPriceCentsPer1kIn: target.unitPriceCentsPer1kIn,
+        unitPriceCentsPer1kOut: target.unitPriceCentsPer1kOut,
+      });
+    } else {
+      form.resetFields();
+      form.setFieldsValue({ provider: 'vllm', status: 'active', timeoutSeconds: 60, isDefault: false });
+    }
+  }, [open, target, form]);
+
+  const handleSave = async () => {
+    try {
+      const values = await form.validateFields();
+      setSaving(true);
+      const payload: LlmEndpointCreatePayload = { ...values };
+      if (!payload.apiKeyEncrypted) delete payload.apiKeyEncrypted;  // 编辑时空字符串 = 不改
+      if (target) {
+        await llmEndpointApi.update(target.id, payload);
+        message.success('已更新');
+      } else {
+        await llmEndpointApi.create(payload);
+        message.success('已新增');
+      }
+      onSaved();
+    } catch (e: any) {
+      if (e?.errorFields) return;  // 表单校验失败
+      message.error(e?.message || '保存失败');
+    } finally { setSaving(false); }
+  };
+
+  return (
+    <Modal
+      open={open}
+      title={target ? `编辑 endpoint · ${target.code}` : '新增 LLM endpoint'}
+      onCancel={onClose}
+      onOk={handleSave}
+      confirmLoading={saving}
+      okText="保存"
+      cancelText="取消"
+      width={680}
+      destroyOnClose
+    >
+      <Form form={form} layout="vertical" preserve={false} size="middle">
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0 12px' }}>
+          <Form.Item label="代码 (唯一)" name="code" rules={[{ required: true, message: 'code 必填' }]}>
+            <Input placeholder="qwen-72b" style={{ fontFamily: MONO }} disabled={!!target} />
+          </Form.Item>
+          <Form.Item label="显示名" name="name" rules={[{ required: true, message: '名称必填' }]}>
+            <Input placeholder="Qwen2.5-72B 主推理" />
+          </Form.Item>
+          <Form.Item label="推理后端" name="provider" rules={[{ required: true }]}>
+            <Select options={[
+              { value: 'vllm',    label: 'vLLM (NVIDIA)' },
+              { value: 'mindie',  label: 'MindIE (昇腾)' },
+              { value: 'openai',  label: 'OpenAI 兼容' },
+              { value: 'deepseek',label: 'DeepSeek' },
+              { value: 'anthropic', label: 'Anthropic (评测)' },
+            ]} />
+          </Form.Item>
+          <Form.Item label="模型 ID" name="model" rules={[{ required: true, message: 'model 必填' }]}>
+            <Input placeholder="qwen2.5-72b-instruct-awq" style={{ fontFamily: MONO }} />
+          </Form.Item>
+          <Form.Item label="Endpoint URL" name="endpoint" rules={[{ required: true, type: 'url', message: '需要有效 URL' }]} style={{ gridColumn: '1 / 3' }}>
+            <Input placeholder="http://vllm:8000/v1" style={{ fontFamily: MONO }} />
+          </Form.Item>
+          <Form.Item label={target ? 'API Key（留空不修改）' : 'API Key'} name="apiKeyEncrypted" style={{ gridColumn: '1 / 3' }}>
+            <Input.Password
+              placeholder={target ? `当前: ${target.apiKey || '未设置'}` : '私有部署留空 / 外网需填入'}
+              autoComplete="new-password"
+              style={{ fontFamily: MONO }}
+            />
+          </Form.Item>
+          <Form.Item label="上下文长度" name="contextLength">
+            <InputNumber min={1024} max={1048576} step={1024} placeholder="32768" style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item label="GPU 数量" name="gpuCount">
+            <InputNumber min={0} max={64} placeholder="4" style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item label="GPU 型号" name="gpuType">
+            <Input placeholder="A800-80G / Ascend-910B" />
+          </Form.Item>
+          <Form.Item label="状态" name="status" rules={[{ required: true }]}>
+            <Select options={[
+              { value: 'active',   label: 'active · 生产可用' },
+              { value: 'standby',  label: 'standby · 待命降级' },
+              { value: 'inactive', label: 'inactive · 停用' },
+            ]} />
+          </Form.Item>
+          <Form.Item label="速率限流 QPM" name="rateLimitQpm">
+            <InputNumber min={0} placeholder="不限留空" style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item label="请求超时 (秒)" name="timeoutSeconds">
+            <InputNumber min={5} max={600} placeholder="60" style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item label="单价 ¢/1K (输入)" name="unitPriceCentsPer1kIn">
+            <InputNumber min={0} placeholder="外网模型计费用" style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item label="单价 ¢/1K (输出)" name="unitPriceCentsPer1kOut">
+            <InputNumber min={0} placeholder="外网模型计费用" style={{ width: '100%' }} />
+          </Form.Item>
+          <Form.Item label="设为默认" name="isDefault" valuePropName="checked" style={{ gridColumn: '1 / 3' }}>
+            <Switch checkedChildren="是" unCheckedChildren="否" />
+          </Form.Item>
+        </div>
+      </Form>
+    </Modal>
   );
 }
 
@@ -541,7 +798,7 @@ function PasswordSection({ settings, onEdit }: { settings: SystemSettings; onEdi
       <HisBox title="密码规则" danger>
         <HisGrid items={[
           { k: '最短长度', v: `${p.minLength} 位` },
-          { k: '复杂度',   v: complexity || '—' },
+          { k: '复杂度',   v: complexity || '未限定' },
           { k: '历史限制', v: `禁用最近 ${p.historyCount} 次密码` },
           { k: '失效天数', v: `${p.expireDays} 天` },
           { k: '失败锁定', v: `${p.lockAfterFails} 次失败 / 锁定 ${p.lockDurationMin} 分钟`, span: 2 },
@@ -644,7 +901,7 @@ function BackupSection({ settings, onEdit, onBackupNow, backingUp }: {
           { k: '增量',       v: b.incremental ? '启用' : '关闭', success: b.incremental },
           { k: '存储位置',   v: b.storageTarget, span: 2 },
           { k: '静态加密',   v: b.encryptAtRest ? '启用 (AES-256)' : '关闭', success: b.encryptAtRest },
-          { k: '下次备份',   v: fmtDateTime(b.nextBackupAt) },
+          { k: '下次备份',   v: b.nextBackupAt ? fmtDateTime(b.nextBackupAt) : '按调度自动执行' },
           { k: '上次备份',
             v: `${fmtDateTime(b.lastBackupAt)} · ${b.lastBackupSizeMb} MB · ${b.lastBackupDurationSec}s · ${b.lastBackupStatus === 'success' ? '成功' : b.lastBackupStatus === 'warning' ? '完成 (耗时偏长)' : '失败'}`,
             success: b.lastBackupStatus === 'success',
@@ -699,7 +956,7 @@ function SystemSectionView({ settings, daysToExpire }: { settings: SystemSetting
           { k: '版本',     v: `${sys.version} (${sys.buildHash})` },
           { k: '部署模式', v: sys.deployMode, success: true },
           { k: '芯片平台', v: sys.chipPlatform },
-          { k: '构建时间', v: fmtDateTime(sys.buildAt) },
+          { k: '构建时间', v: sys.buildAt ? fmtDateTime(sys.buildAt) : '未记录' },
           { k: '集群规模', v: `${sys.cluster.length} 节点 / ${sys.cluster.filter((c) => c.status === 'healthy').length} 在线` },
         ]} />
       </HisBox>
@@ -743,8 +1000,8 @@ function SystemSectionView({ settings, daysToExpire }: { settings: SystemSetting
         <HisGrid items={[
           { k: '授权机构', v: lic.organization, bold: true },
           { k: '许可证编号', v: lic.licenseNo },
-          { k: '颁发日期', v: fmtDate(lic.issuedAt) },
-          { k: '到期日期', v: fmtDate(lic.expiresAt), warn: daysToExpire < 180 },
+          { k: '颁发日期', v: lic.issuedAt ? fmtDate(lic.issuedAt) : '未授权' },
+          { k: '到期日期', v: lic.expiresAt ? fmtDate(lic.expiresAt) : '永久授权', warn: daysToExpire < 180 },
           { k: '授权用户', v: `${lic.currentUsers} / ${lic.maxUsers}` },
           { k: '到期剩余', v: `${daysToExpire} 天`, warn: daysToExpire < 90 },
         ]} />

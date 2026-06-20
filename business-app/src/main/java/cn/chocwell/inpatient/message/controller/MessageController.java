@@ -4,10 +4,12 @@ import cn.chocwell.inpatient.common.api.PageResult;
 import cn.chocwell.inpatient.common.api.Result;
 import cn.chocwell.inpatient.common.web.CurrentUserHolder;
 import cn.chocwell.inpatient.message.service.MessageService;
+import cn.chocwell.inpatient.message.service.MessagePushService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import java.time.OffsetDateTime;
 import java.util.List;
@@ -19,9 +21,11 @@ import java.util.Map;
 public class MessageController {
 
     private final MessageService service;
+    private final MessagePushService pushService;
 
-    public MessageController(MessageService service) {
+    public MessageController(MessageService service, MessagePushService pushService) {
         this.service = service;
+        this.pushService = pushService;
     }
 
     @GetMapping("/messages")
@@ -87,5 +91,12 @@ public class MessageController {
     public Result<Map<String, Object>> unreadCount() {
         Long uid = CurrentUserHolder.require().getId();
         return Result.ok(service.unreadCount(uid));
+    }
+
+    @GetMapping("/stream")
+    @Operation(summary = "消息实时流")
+    public SseEmitter stream() {
+        Long uid = CurrentUserHolder.require().getId();
+        return pushService.subscribe(uid);
     }
 }

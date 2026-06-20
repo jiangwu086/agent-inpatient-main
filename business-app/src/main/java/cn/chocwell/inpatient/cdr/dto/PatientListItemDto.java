@@ -24,6 +24,8 @@ public class PatientListItemDto {
     private OffsetDateTime admittedAt;
     private Integer lengthOfStayDays;
     private String primaryDiagnosis;
+    /** 结构化当前诊断拼接（icd10_label / 分隔）— 群组筛选用，自由文本 primaryDiagnosis 不一定含正式术语 */
+    private String diagnosesText;
     private String riskLevel;
     private Integer aiAlerts;
     private List<String> tags;

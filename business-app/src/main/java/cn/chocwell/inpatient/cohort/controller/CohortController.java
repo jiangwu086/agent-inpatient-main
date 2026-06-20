@@ -51,7 +51,20 @@ public class CohortController {
     @RequiresPermission("cohort:manage")
     @AuditLog(action = "cohort_create", resourceType = "cohort", module = "cohort", category = "data", risk = "medium")
     public Result<CohortDetailDto> create(@RequestBody CohortCreateRequest req) {
-        return Result.ok(service.create(req));
+        CohortDetailDto d = service.create(req);
+        // 新建后立刻 refresh 一次，把符合规则的成员算出来。否则用户看到 "0 人 / Invalid Date"
+        try { service.refresh(d.getId()); } catch (Exception ignore) {}
+        return Result.ok(d);
+    }
+
+    @PutMapping("/{id}/_save-and-refresh")
+    @Operation(summary = "更新群组并立即刷新成员")
+    @RequiresPermission("cohort:manage")
+    @AuditLog(action = "cohort_update", resourceType = "cohort", module = "cohort", category = "data", risk = "low")
+    public Result<CohortDetailDto> updateAndRefresh(@PathVariable Long id, @RequestBody CohortUpdateRequest req) {
+        CohortDetailDto d = service.update(id, req);
+        try { service.refresh(id); } catch (Exception ignore) {}
+        return Result.ok(d);
     }
 
     @PutMapping("/{id}")
@@ -127,10 +140,64 @@ public class CohortController {
         return Result.ok(service.snapshots(id, limit));
     }
 
-    @GetMapping("/{id}/runs")
-    @Operation(summary = "群组执行记录")
+    @GetMapping({"/{id}/runs", "/{id}/agent-runs"})
+    @Operation(summary = "群组执行记录（agent-runs 为前端兼容路径）")
     @RequiresPermission("cohort:view")
     public Result<List<CohortRunDto>> runs(@PathVariable Long id) {
         return Result.ok(runService.list(id));
+    }
+
+    @GetMapping("/{id}/stats")
+    @Operation(summary = "群组统计分析（Top 5 智能体执行频次 + 预警类型）")
+    @RequiresPermission("cohort:view")
+    public Result<Map<String, Object>> stats(@PathVariable Long id) {
+        return Result.ok(service.stats(id));
+    }
+
+    @GetMapping("/{id}/subscribers")
+    @Operation(summary = "群组订阅者列表")
+    @RequiresPermission("cohort:view")
+    public Result<List<Map<String, Object>>> subscribers(@PathVariable Long id) {
+        return Result.ok(service.listSubscribers(id));
+    }
+
+    // ── 定时任务（每天 04:00 跑 A+B+C 之类）────────────────
+    @GetMapping("/{id}/schedules")
+    @Operation(summary = "群组的定时执行任务列表")
+    @RequiresPermission("cohort:view")
+    public Result<List<Map<String, Object>>> listSchedules(@PathVariable Long id) {
+        return Result.ok(service.listSchedules(id));
+    }
+
+    @PostMapping("/{id}/schedules")
+    @Operation(summary = "新增定时任务")
+    @RequiresPermission("cohort:manage")
+    @AuditLog(action = "cohort_schedule_create", resourceType = "cohort_schedule", module = "cohort", category = "config_change", risk = "medium")
+    public Result<Map<String, Object>> createSchedule(@PathVariable Long id, @RequestBody Map<String, Object> req) {
+        return Result.ok(service.createSchedule(id, req));
+    }
+
+    @DeleteMapping("/{id}/schedules/{sid}")
+    @Operation(summary = "删除定时任务")
+    @RequiresPermission("cohort:manage")
+    @AuditLog(action = "cohort_schedule_delete", resourceType = "cohort_schedule", module = "cohort", category = "config_change", risk = "medium")
+    public Result<Void> deleteSchedule(@PathVariable Long id, @PathVariable Long sid) {
+        service.deleteSchedule(id, sid);
+        return Result.ok();
+    }
+
+    @PostMapping("/{id}/schedules/{sid}/_toggle")
+    @Operation(summary = "启用/停用 定时任务")
+    @RequiresPermission("cohort:manage")
+    public Result<Void> toggleSchedule(@PathVariable Long id, @PathVariable Long sid, @RequestBody Map<String, Object> req) {
+        service.toggleSchedule(id, sid, Boolean.TRUE.equals(req.get("enabled")));
+        return Result.ok();
+    }
+
+    @GetMapping("/{id}/runs/{runId}/report")
+    @Operation(summary = "群组单次执行的总报告 — 含每位成员的 LLM 输出 / 状态聚合")
+    @RequiresPermission("cohort:view")
+    public Result<Map<String, Object>> runReport(@PathVariable Long id, @PathVariable Long runId) {
+        return Result.ok(runService.runReport(id, runId));
     }
 }

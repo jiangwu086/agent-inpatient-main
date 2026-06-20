@@ -9,18 +9,18 @@
             c.name,
             c.description,
             c.type,
-            c.refresh_cron            AS refreshCron,
-            c.last_refreshed_at       AS lastRefreshedAt,
-            c.member_count            AS memberCount,
-            c.owner_user_id           AS ownerUserId,
-            COALESCE(u.display_name, c.created_by::text) AS ownerName,
+            c.refresh_cron            AS "refreshCron",
+            c.last_refreshed_at       AS "lastRefreshedAt",
+            c.member_count            AS "memberCount",
+            c.owner_user_id           AS "ownerUserId",
+            COALESCE(u.display_name, c.created_by::text) AS "ownerName",
             c.visibility,
-            c.subscriber_count        AS subscriberCount,
-            c.agent_run_count         AS agentRunCount,
-            c.alert_count             AS alertCount,
-            c.risk_distribution_json::text AS riskDistributionJson,
-            c.created_at              AS createdAt,
-            c.filter_json::text       AS filterJson
+            c.subscriber_count        AS "subscriberCount",
+            c.agent_run_count         AS "agentRunCount",
+            c.alert_count             AS "alertCount",
+            c.risk_distribution_json::text AS "riskDistributionJson",
+            c.created_at              AS "createdAt",
+            c.filter_json::text       AS "filterJson"
         FROM cohort c
         LEFT JOIN iam_user u ON u.id = c.owner_user_id
         <where>
@@ -48,18 +48,18 @@
             c.name,
             c.description,
             c.type,
-            c.refresh_cron            AS refreshCron,
-            c.last_refreshed_at       AS lastRefreshedAt,
-            c.member_count            AS memberCount,
-            c.owner_user_id           AS ownerUserId,
-            COALESCE(u.display_name, c.created_by::text) AS ownerName,
+            c.refresh_cron            AS "refreshCron",
+            c.last_refreshed_at       AS "lastRefreshedAt",
+            c.member_count            AS "memberCount",
+            c.owner_user_id           AS "ownerUserId",
+            COALESCE(u.display_name, c.created_by::text) AS "ownerName",
             c.visibility,
-            c.subscriber_count        AS subscriberCount,
-            c.agent_run_count         AS agentRunCount,
-            c.alert_count             AS alertCount,
-            c.risk_distribution_json::text AS riskDistributionJson,
-            c.created_at              AS createdAt,
-            c.filter_json::text       AS filterJson
+            c.subscriber_count        AS "subscriberCount",
+            c.agent_run_count         AS "agentRunCount",
+            c.alert_count             AS "alertCount",
+            c.risk_distribution_json::text AS "riskDistributionJson",
+            c.created_at              AS "createdAt",
+            c.filter_json::text       AS "filterJson"
         FROM cohort c
         LEFT JOIN iam_user u ON u.id = c.owner_user_id
         WHERE c.id = #{id} AND c.deleted_at IS NULL

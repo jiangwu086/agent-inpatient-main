@@ -5,8 +5,12 @@ import { Button, Input, Select, Table, Space, message } from 'antd';
 import {
   PlusOutlined, SearchOutlined, EditOutlined, CopyOutlined,
 } from '@ant-design/icons';
-import { adminRoles, adminPermissions } from '@/mock';
+import { adminPermissions } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
+import { TableEmpty, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { useQueryClient } from '@tanstack/react-query';
+import { roleApi } from '@/api/iam';
 import type { RoleItem, PermissionCategory } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -22,8 +26,14 @@ const categoryColor: Record<PermissionCategory, string> = {
 
 export default function Roles() {
   const navigate = useNavigate();
+  const qc = useQueryClient();
   const [q, setQ] = useState('');
   const [typeFilter, setTypeFilter] = useState<'all' | 'system' | 'custom'>('all');
+
+  const { data: rolePage, isLoading } = useApiQuery(['iam', 'roles'], () => roleApi.list({ page: 1, size: 200 }));
+  const adminRoles: RoleItem[] = rolePage?.items ?? [];
+  const hasActiveFilter = typeFilter !== 'all' || !!q;
+  const clearFilters = () => { setTypeFilter('all'); setQ(''); };
 
   const filtered = useMemo(() => {
     return adminRoles.filter((r) => {
@@ -36,7 +46,7 @@ export default function Roles() {
       }
       return true;
     });
-  }, [q, typeFilter]);
+  }, [q, typeFilter, adminRoles]);
 
   const total = adminRoles.length;
 
@@ -76,11 +86,16 @@ export default function Roles() {
       <Surface padding={0}>
 
         <Table<RoleItem>
-          dataSource={filtered}
+          loading={isLoading} dataSource={filtered}
           rowKey="id"
           size="middle"
           pagination={false}
           scroll={{ x: 'max-content' }}
+          locale={{ emptyText: <TableEmpty
+            icon={hasActiveFilter ? 'filter' : 'team'}
+            title={hasActiveFilter ? '没有匹配的角色' : '角色权限接入就绪'}
+            action={hasActiveFilter ? { label: '清空筛选', onClick: clearFilters, type: 'default' } : { label: '新建角色', onClick: () => navigate('/admin/roles/new'), type: 'primary' }}
+          /> }}
           onRow={(r) => ({
             onClick: () => navigate(`/admin/roles/${r.id}`),
             style: { cursor: 'pointer' },
@@ -96,7 +111,7 @@ export default function Roles() {
                     color: r.isSystem ? '#2563eb' : '#d97706',
                     display: 'flex', alignItems: 'center', justifyContent: 'center',
                     fontFamily: MONO, fontSize: 14, fontWeight: 600,
-                  }}>{r.name.charAt(0)}</div>
+                  }}>{(r.name ?? '?').charAt(0)}</div>
                   <div style={{ minWidth: 0 }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                       <span style={{ fontWeight: 600, color: '#09090b' }}>{r.name}</span>
@@ -166,9 +181,15 @@ export default function Roles() {
                     disabled={r.isSystem && r.id === 'super_admin'}
                     onClick={() => navigate(`/admin/roles/${r.id}/edit`)}>编辑</Button>
                   <Button size="small" type="link" icon={<CopyOutlined />}
-                    onClick={() => {
-                      message.success(`已复制 ${r.name} 为新角色草稿`);
-                      navigate('/admin/roles/new');
+                    onClick={async () => {
+                      try {
+                        const dup = await roleApi.duplicate(r.id);
+                        message.success(`已复制 ${r.name}`);
+                        qc.invalidateQueries({ queryKey: ['iam', 'roles'] });
+                        navigate(`/admin/roles/${dup.id}/edit`);
+                      } catch (e: any) {
+                        message.error(e?.message || '复制失败');
+                      }
                     }}>复制</Button>
                 </Space>
               ),

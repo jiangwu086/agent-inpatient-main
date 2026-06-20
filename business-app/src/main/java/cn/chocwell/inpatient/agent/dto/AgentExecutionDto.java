@@ -23,4 +23,14 @@ public class AgentExecutionDto {
     private Integer stepCount;
     private String errorMessage;
     private String errorCode;
+    /** 药师决策：approve / revise / reject，未决策为 null */
+    private String decision;
+    private Long decisionBy;
+    private String decisionByName;
+    private OffsetDateTime decisionAt;
+    private String decisionReason;
+    /** 患者 id（供前端按患者过滤；过去 patient 字段只有 name/mrn）*/
+    private Long patientId;
+    /** 智能体类别（供前端 ReportCard 兼容老 PatientAgentRun 结构）*/
+    private String agentCategory;
 }

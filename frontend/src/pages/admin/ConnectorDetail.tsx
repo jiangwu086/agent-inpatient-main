@@ -1,5 +1,8 @@
 // Connector 详情页 (/admin/connectors/:id)
-import { useMemo } from 'react';
+import { useMemo, useState, useEffect } from 'react';
+import { Input, InputNumber, Select, Switch, Modal, Form, Tooltip } from 'antd';
+import { PlusOutlined, DeleteOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import type { ConnectorEndpoint, MappingRuleItem as _MappingRuleItem } from '@/types';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Space, Tabs, Table, message } from 'antd';
 import {
@@ -7,9 +10,11 @@ import {
   DatabaseOutlined, ApiOutlined, GlobalOutlined, FileOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { connectorsFull, mappingRules } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
-import type { ConnectorItem } from '@/types';
+import { EmptyState } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { connectorApi, mappingApi } from '@/api/connector';
+import type { ConnectorItem, MappingRuleItem } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
@@ -21,11 +26,12 @@ const statusConf = {
 
 const sourceTypeMeta = {
   db_pull:           { icon: <DatabaseOutlined />, label: 'DB Pull (PostgreSQL/Oracle 等)' },
+  rest_api_pull:     { icon: <ApiOutlined />,      label: 'REST API Pull (一组 endpoint)' },
   hl7_mllp:          { icon: <ApiOutlined />,      label: 'HL7 v2 MLLP 监听' },
   fhir_subscription: { icon: <ApiOutlined />,      label: 'FHIR R4 Subscription' },
   webhook:           { icon: <GlobalOutlined />,   label: 'REST Webhook 接收' },
   file_watch:        { icon: <FileOutlined />,     label: 'File Watch (定时扫描)' },
-};
+} as const;
 
 const fmtDateTime = (s?: string) => s ? new Date(s).toLocaleString('zh-CN', {
   month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit',
@@ -35,10 +41,26 @@ export default function ConnectorDetail() {
   useHideChromeOnMount();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const c: ConnectorItem = useMemo(
-    () => connectorsFull.find((x) => String(x.id) === id) ?? connectorsFull[0],
-    [id],
+  const { data: cData, isLoading } = useApiQuery(
+    ['connector', 'detail', id],
+    () => connectorApi.get(id!),
+    { enabled: !!id },
   );
+  const { data: mappingPage } = useApiQuery(['connector', 'mappings'], () => mappingApi.list({ page: 1, size: 200 }));
+  const mappingRules: MappingRuleItem[] = mappingPage?.items ?? [];
+
+  if (!cData) {
+    return (
+      <div style={{ margin: -24, height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff' }}>
+        <EmptyState
+          icon="connector"
+          title={isLoading ? '加载中…' : 'Connector 不存在'}
+          action={{ label: '返回列表', onClick: () => navigate('/admin/connectors'), type: 'default' }}
+        />
+      </div>
+    );
+  }
+  const c: ConnectorItem = cData;
 
   return (
     <div style={{
@@ -66,7 +88,7 @@ export default function ConnectorDetail() {
                   {c.name}
                 </h2>
                 <code style={{ fontFamily: MONO, fontSize: 12, color: '#64748b' }}>{c.code}</code>
-                <StatusPill tone={statusConf[c.status].tone} dot>{statusConf[c.status].label}</StatusPill>
+                <StatusPill tone={statusConf[c.status]?.tone} dot>{statusConf[c.status]?.label ?? '—'}</StatusPill>
                 <StatusPill tone="accent">{sourceTypeMeta[c.sourceType].label}</StatusPill>
                 {c.vendor && <StatusPill tone="info">{c.vendor}{c.vendorVersion ? ` ${c.vendorVersion}` : ''}</StatusPill>}
               </div>
@@ -81,7 +103,10 @@ export default function ConnectorDetail() {
           </Space>
           <Space size={6}>
             <Button size="small" icon={<ReloadOutlined />}
-              onClick={() => message.success('已触发同步（mock）')}>立即同步</Button>
+              onClick={async () => {
+                try { await connectorApi.resume(c.id); message.success('已触发同步'); }
+                catch (e: any) { message.error(e?.message ?? '操作失败'); }
+              }}>立即同步</Button>
             <Button size="small" icon={c.status === 'active' ? <PauseOutlined /> : <ReloadOutlined />}
               onClick={() => message.info(c.status === 'active' ? '已暂停' : '已启动')}
             >{c.status === 'active' ? '暂停' : c.status === 'error' ? '重连' : '启动'}</Button>
@@ -103,9 +128,14 @@ export default function ConnectorDetail() {
           tabBarStyle={{ margin: 0, padding: '0 20px', background: '#ffffff', borderBottom: '1px solid rgba(15,23,42,0.04)' }}
           items={[
             { key: 'overview', label: '连接概览',  children: <OverviewTab c={c} /> },
+            ...((c.sourceType === 'rest_api_pull' || c.sourceType === 'db_pull') ? [{
+              key: 'endpoints',
+              label: c.sourceType === 'db_pull' ? '拉取 SQL' : '接口列表',
+              children: <EndpointsTab connectorId={c.id} mappingRules={mappingRules} sourceType={c.sourceType} />
+            }] : []),
             { key: 'monitor',  label: '同步监控',  children: <MonitorTab c={c} /> },
             { key: 'errors',   label: '错误日志',  children: <ErrorsTab c={c} /> },
-            { key: 'mapping',  label: '资源 Mapping', children: <MappingTab c={c} /> },
+            { key: 'mapping',  label: '资源 Mapping', children: <MappingTab c={c} mappingRules={mappingRules} /> },
           ]}
           style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
         />
@@ -135,7 +165,7 @@ function OverviewTab({ c }: { c: ConnectorItem }) {
           <KV k="厂商" v={c.vendor ?? '—'} />
           <KV k="厂商版本" v={c.vendorVersion ?? '—'} mono />
           <KV k="同步模式" v={c.syncMode === 'realtime' ? '实时' : c.syncMode === 'incremental' ? `增量（${c.syncIntervalSec ?? 0}s）` : `批次（${c.syncIntervalSec ?? 0}s）`} />
-          <KV k="重试策略" v={c.retryPolicy ? `${c.retryPolicy.maxRetries} 次 / 退避 ${c.retryPolicy.backoffMs}ms` : '—'} mono />
+          <KV k="重试策略" v={c.retryPolicy ? `${c.retryPolicy.maxRetries} 次 / 退避 ${c.retryPolicy.backoffMs}ms` : '默认 3 次 · 指数退避'} mono />
           <KV k="Endpoint" v={c.endpoint} mono />
           <KV k="负责人" v={c.ownerName ?? '—'} />
           <KV k="创建时间" v={fmtDateTime(c.createdAt)} mono />
@@ -250,23 +280,32 @@ function MonitorTab({ c }: { c: ConnectorItem }) {
           </span>
         </div>
         <div style={{ maxHeight: 360, overflowY: 'auto' }}>
-          {(c.recentEvents ?? []).map((e, i) => (
-            <div key={i} style={{
-              padding: '8px 14px', display: 'grid',
-              gridTemplateColumns: '130px 70px 130px 1fr',
-              gap: 12, alignItems: 'center',
-              borderBottom: '1px solid rgba(9,9,11,0.03)', fontSize: 12,
-            }}>
-              <span style={{ fontFamily: MONO, fontSize: 11, color: '#64748b' }}>{fmtDateTime(e.ts)}</span>
-              <StatusPill tone={e.type === 'ok' ? 'success' : e.type === 'warn' ? 'warning' : 'danger'} dot>
-                {e.type === 'ok' ? 'OK' : e.type === 'warn' ? 'WARN' : 'ERROR'}
-              </StatusPill>
-              <code style={{ fontFamily: MONO, fontSize: 11, color: e.resource ? '#2563eb' : '#cbd5e1' }}>
-                {e.resource ?? '—'}
-              </code>
-              <span style={{ color: '#0f172a' }}>{e.message}</span>
-            </div>
-          ))}
+          {(c.recentEvents ?? []).map((raw: any, i) => {
+            // 后端字段：level=info/warning/critical, ts, eventType, resourceType, message
+            // 旧前端字段：type=ok/warn/error, resource, message
+            const level = (raw.level ?? raw.type ?? 'info').toString();
+            const type = level === 'info' || level === 'ok' ? 'ok'
+              : level === 'warning' || level === 'warn' ? 'warn' : 'error';
+            const resource = raw.resource ?? raw.resourceType ?? raw.eventType;
+            const ts = raw.ts ?? raw.time;
+            return (
+              <div key={i} style={{
+                padding: '8px 14px', display: 'grid',
+                gridTemplateColumns: '130px 70px 130px 1fr',
+                gap: 12, alignItems: 'center',
+                borderBottom: '1px solid rgba(9,9,11,0.03)', fontSize: 12,
+              }}>
+                <span style={{ fontFamily: MONO, fontSize: 11, color: '#64748b' }}>{fmtDateTime(ts)}</span>
+                <StatusPill tone={type === 'ok' ? 'success' : type === 'warn' ? 'warning' : 'danger'} dot>
+                  {type === 'ok' ? 'OK' : type === 'warn' ? 'WARN' : 'ERROR'}
+                </StatusPill>
+                <code style={{ fontFamily: MONO, fontSize: 11, color: resource ? '#2563eb' : '#cbd5e1' }}>
+                  {resource ?? '—'}
+                </code>
+                <span style={{ color: '#0f172a' }}>{raw.message}</span>
+              </div>
+            );
+          })}
           {(c.recentEvents ?? []).length === 0 && (
             <div style={{ padding: 30, textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>暂无事件</div>
           )}
@@ -349,7 +388,7 @@ function ErrorsTab({ c }: { c: ConnectorItem }) {
 }
 
 // ─── 资源 Mapping ─────────────────────────────────────
-function MappingTab({ c }: { c: ConnectorItem }) {
+function MappingTab({ c, mappingRules }: { c: ConnectorItem; mappingRules: MappingRuleItem[] }) {
   const navigate = useNavigate();
   const ms = mappingRules.filter((m) => (c.linkedMappingIds ?? []).includes(m.id));
   return (
@@ -435,6 +474,231 @@ function KV({ k, v, mono }: { k: string; v: string; mono?: boolean }) {
         wordBreak: 'break-all',
         ...(mono ? { fontFamily: MONO, fontVariantNumeric: 'tabular-nums' } : {}),
       }}>{v}</span>
+    </div>
+  );
+}
+
+// ─── REST API Pull / DB Pull · 接口列表 ──────────────────────────
+function EndpointsTab({ connectorId, mappingRules, sourceType }: { connectorId: number; mappingRules: _MappingRuleItem[]; sourceType: string }) {
+  const isDb = sourceType === 'db_pull';
+  const [endpoints, setEndpoints] = useState<ConnectorEndpoint[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [reload, setReload] = useState(0);
+  const [editOpen, setEditOpen] = useState(false);
+  const [editing, setEditing] = useState<Partial<ConnectorEndpoint> | null>(null);
+  const [form] = Form.useForm();
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    connectorApi.listEndpoints(connectorId).then((r) => {
+      if (alive) { setEndpoints(r ?? []); setLoading(false); }
+    }).catch(() => { if (alive) { setEndpoints([]); setLoading(false); } });
+    return () => { alive = false; };
+  }, [connectorId, reload]);
+
+  const openCreate = () => {
+    setEditing({});
+    form.resetFields();
+    form.setFieldsValue(isDb
+      ? { enabled: true, fetchSize: 500 }
+      : { httpMethod: 'GET', enabled: true });
+    setEditOpen(true);
+  };
+  const openEdit = (e: ConnectorEndpoint) => {
+    setEditing(e);
+    form.resetFields();
+    form.setFieldsValue(e);
+    setEditOpen(true);
+  };
+  const save = async () => {
+    try {
+      const values = await form.validateFields();
+      if (editing?.id) await connectorApi.updateEndpoint(editing.id, values);
+      else await connectorApi.createEndpoint(connectorId, values);
+      message.success('已保存');
+      setEditOpen(false);
+      setReload((k) => k + 1);
+    } catch (e: any) {
+      if (!e?.errorFields) message.error(e?.message ?? '保存失败');
+    }
+  };
+  const remove = async (id: number) => {
+    try {
+      await connectorApi.deleteEndpoint(id);
+      message.success('已删除');
+      setReload((k) => k + 1);
+    } catch (e: any) { message.error(e?.message ?? '删除失败'); }
+  };
+  const tryFetch = async (id: number) => {
+    try {
+      const r = await connectorApi.testEndpoint(id);
+      Modal.info({
+        title: r.ok ? '试拉成功' : '试拉失败',
+        width: 720,
+        content: <pre style={{ fontFamily: MONO, fontSize: 11, background: '#0f172a', color: '#e2e8f0', padding: 12, borderRadius: 6, maxHeight: 400, overflow: 'auto' }}>{JSON.stringify(r, null, 2)}</pre>,
+      });
+    } catch (e: any) { message.error(e?.message ?? '试拉失败'); }
+  };
+
+  return (
+    <div style={{ padding: 16, overflowY: 'auto', flex: 1 }}>
+      <Surface padding={0}>
+        <div style={{ padding: '10px 14px', borderBottom: '1px solid rgba(9,9,11,0.04)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>
+              {isDb ? '拉取 SQL 列表' : '接口列表'}
+            </div>
+            <div style={{ fontSize: 11, color: '#a1a1aa', marginTop: 2 }}>
+              {isDb
+                ? `共 ${endpoints.length} 条 SQL。每条配 SELECT（{{lastSync}} 占位）/ cron / mapping，命中后流式入 CDR。`
+                : `该 Connector 下挂 ${endpoints.length} 个 REST endpoint。每个 endpoint 配 path / method / cron / mapping 后定时拉取入 CDR。`}
+            </div>
+          </div>
+          <Button type="primary" size="small" icon={<PlusOutlined />} onClick={openCreate}>{isDb ? '新增 SQL' : '新增接口'}</Button>
+        </div>
+        <Table
+          loading={loading}
+          dataSource={endpoints}
+          rowKey="id"
+          size="middle"
+          pagination={false}
+          scroll={{ x: 'max-content' }}
+          columns={[
+            { title: '名称', dataIndex: 'name', width: 180 },
+            ...(isDb ? [
+              {
+                title: 'SQL', dataIndex: 'queryTemplate' as const,
+                render: (v?: string) => v
+                  ? <code style={{ fontFamily: MONO, fontSize: 11, color: '#475569' }}>
+                      {v.length > 80 ? v.slice(0, 80) + '…' : v}
+                    </code>
+                  : <span style={{ color: '#cbd5e1' }}>—</span>,
+              },
+              { title: 'FetchSize', dataIndex: 'fetchSize' as const, width: 90, render: (v?: number) => v ?? 500 },
+            ] : [
+              {
+                title: '方法', dataIndex: 'httpMethod' as const, width: 70,
+                render: (v: string) => <code style={{ fontFamily: MONO, fontSize: 11, color: v === 'GET' ? '#16a34a' : '#2563eb' }}>{v}</code>,
+              },
+              {
+                title: '路径', dataIndex: 'path' as const,
+                render: (v: string) => <code style={{ fontFamily: MONO, fontSize: 11, color: '#475569' }}>{v}</code>,
+              },
+            ]),
+            {
+              title: 'CDR 资源', dataIndex: 'resourceType', width: 110,
+              render: (v?: string) => v ? <StatusPill tone="info">{v}</StatusPill> : <span style={{ color: '#cbd5e1' }}>—</span>,
+            },
+            {
+              title: 'Mapping', dataIndex: 'mappingId', width: 200,
+              render: (v?: number) => {
+                if (!v) return <span style={{ color: '#cbd5e1' }}>未关联</span>;
+                const m = mappingRules.find((x) => x.id === v);
+                return <code style={{ fontFamily: MONO, fontSize: 11, color: '#2563eb' }}>{m?.code ?? `#${v}`}</code>;
+              },
+            },
+            {
+              title: 'Cron', dataIndex: 'scheduleCron', width: 130,
+              render: (v?: string) => v ? <code style={{ fontFamily: MONO, fontSize: 11 }}>{v}</code> : <span style={{ color: '#cbd5e1' }}>跟随父</span>,
+            },
+            {
+              title: '启用', dataIndex: 'enabled', width: 70,
+              render: (v: boolean) => <Switch size="small" checked={v} disabled />,
+            },
+            {
+              title: '最近状态', dataIndex: 'lastStatus', width: 100,
+              render: (v?: string) => v
+                ? <StatusPill tone={v === 'success' ? 'success' : v === 'failed' ? 'danger' : 'neutral'} dot>{v}</StatusPill>
+                : <span style={{ color: '#cbd5e1' }}>—</span>,
+            },
+            {
+              title: '操作', width: 160, align: 'right' as const,
+              render: (_, e: ConnectorEndpoint) => (
+                <Space size={4}>
+                  <Tooltip title="试拉一次"><Button size="small" type="text" icon={<ThunderboltOutlined />} onClick={() => tryFetch(e.id)} /></Tooltip>
+                  <Button size="small" type="link" onClick={() => openEdit(e)}>编辑</Button>
+                  <Button size="small" type="link" danger icon={<DeleteOutlined />} onClick={() => remove(e.id)} />
+                </Space>
+              ),
+            },
+          ]}
+        />
+      </Surface>
+
+      <Modal
+        open={editOpen}
+        onCancel={() => setEditOpen(false)}
+        onOk={save}
+        title={editing?.id ? '编辑接口' : '新增接口'}
+        width={640}
+        destroyOnClose
+      >
+        <Form form={form} layout="vertical" preserve={false}>
+          <Form.Item name="name" label="名称" rules={[{ required: true, message: '必填' }]}>
+            <Input placeholder={isDb ? '如：抗菌药物医嘱增量' : '如：患者主索引拉取'} />
+          </Form.Item>
+          {isDb ? (
+            <>
+              <Form.Item name="queryTemplate" label="SELECT SQL"
+                rules={[{ required: true, message: '必填' }]}
+                extra={<span style={{ fontSize: 11, color: '#64748b' }}>
+                  占位 <code style={{ fontFamily: MONO }}>{'{{lastSync}}'}</code> 替换为上次拉取时间（ISO，会自动加引号）；单次拉取硬上限 50,000 行
+                </span>}>
+                <Input.TextArea rows={5}
+                  placeholder={'SELECT pat_id, name, gender_code, birth_date, updated_at\n  FROM v_patient_inpatient\n WHERE updated_at > {{lastSync}}\n ORDER BY updated_at ASC'}
+                  style={{ fontFamily: MONO, fontSize: 12 }} />
+              </Form.Item>
+              <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr 1fr', gap: 12 }}>
+                <Form.Item name="fetchSize" label="JDBC fetchSize">
+                  <InputNumber min={1} max={10000} style={{ width: '100%' }} placeholder="500" />
+                </Form.Item>
+                <Form.Item name="resourceType" label="CDR 资源类型">
+                  <Select allowClear options={['patient', 'encounter', 'medicationRequest', 'observation', 'allergyIntolerance', 'procedure', 'condition', 'labResult', 'imaging'].map((v) => ({ value: v, label: v }))} placeholder="选择" />
+                </Form.Item>
+                <Form.Item name="mappingId" label="关联 Mapping">
+                  <Select allowClear placeholder="可选" options={mappingRules.map((m) => ({ value: m.id, label: `${m.code} · ${m.connectorName}` }))} />
+                </Form.Item>
+              </div>
+              <Form.Item name="scheduleCron" label="定时 Cron"
+                extra="留空则跟随 Connector 全局 syncIntervalSec。示例 `0 */5 * * * *` 每 5 分钟">
+                <Input placeholder="0 */5 * * * *" style={{ fontFamily: MONO }} />
+              </Form.Item>
+              <Form.Item name="enabled" label="启用" valuePropName="checked">
+                <Switch />
+              </Form.Item>
+            </>
+          ) : (
+            <>
+              <div style={{ display: 'grid', gridTemplateColumns: '120px 1fr', gap: 12 }}>
+                <Form.Item name="httpMethod" label="方法" rules={[{ required: true }]}>
+                  <Select options={['GET', 'POST', 'PUT', 'DELETE'].map((v) => ({ value: v, label: v }))} />
+                </Form.Item>
+                <Form.Item name="path" label="路径" rules={[{ required: true, message: '必填' }]}>
+                  <Input placeholder="/api/v2/patients?since={{lastSync}}" style={{ fontFamily: MONO }} />
+                </Form.Item>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+                <Form.Item name="resourceType" label="CDR 资源类型">
+                  <Select allowClear options={['patient', 'encounter', 'medicationRequest', 'observation', 'allergyIntolerance', 'procedure', 'condition', 'labResult', 'imaging'].map((v) => ({ value: v, label: v }))} placeholder="选择" />
+                </Form.Item>
+                <Form.Item name="mappingId" label="关联 Mapping">
+                  <Select allowClear placeholder="可选" options={mappingRules.map((m) => ({ value: m.id, label: `${m.code} · ${m.connectorName}` }))} />
+                </Form.Item>
+              </div>
+              <Form.Item name="scheduleCron" label="定时 Cron" extra="留空则跟随 Connector 全局 syncIntervalSec。示例 `0 */5 * * * *` 每 5 分钟">
+                <Input placeholder="0 */5 * * * *" style={{ fontFamily: MONO }} />
+              </Form.Item>
+              <Form.Item name="bodyTemplate" label="请求 Body（POST/PUT 用）">
+                <Input.TextArea rows={3} placeholder='{ "since": "{{lastSync}}", "pageSize": 100 }' style={{ fontFamily: MONO, fontSize: 11 }} />
+              </Form.Item>
+              <Form.Item name="enabled" label="启用" valuePropName="checked">
+                <Switch />
+              </Form.Item>
+            </>
+          )}
+        </Form>
+      </Modal>
     </div>
   );
 }

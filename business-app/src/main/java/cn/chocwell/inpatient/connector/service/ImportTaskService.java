@@ -14,26 +14,18 @@ import cn.chocwell.inpatient.connector.mapper.ConnectorImportTaskEventMapper;
 import cn.chocwell.inpatient.connector.mapper.ConnectorImportTaskMapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import jakarta.annotation.PreDestroy;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.*;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 
 @Service
 public class ImportTaskService {
     private final ConnectorImportTaskMapper taskMapper;
     private final ConnectorImportTaskEventMapper eventMapper;
     private final ObjectMapper om;
-    private final ExecutorService executor = Executors.newFixedThreadPool(2, r -> {
-        Thread t = new Thread(r, "import-task-worker");
-        t.setDaemon(true);
-        return t;
-    });
 
     public ImportTaskService(ConnectorImportTaskMapper taskMapper,
                              ConnectorImportTaskEventMapper eventMapper,
@@ -41,11 +33,6 @@ public class ImportTaskService {
         this.taskMapper = taskMapper;
         this.eventMapper = eventMapper;
         this.om = om;
-    }
-
-    @PreDestroy
-    public void shutdown() {
-        executor.shutdownNow();
     }
 
     public PageResult<ImportTaskDto> page(long page, long size, String q, String status, Long connectorId) {
@@ -92,10 +79,7 @@ public class ImportTaskService {
         if (!"pending".equals(t.getStatus()) && !"paused".equals(t.getStatus()) && !"failed".equals(t.getStatus())) {
             throw new BusinessException(ErrorCode.BUSINESS, "当前状态无法启动: " + t.getStatus());
         }
-        taskMapper.updateStatus(id, "running");
-        addEvent(id, "info", "任务启动", null);
-        executor.submit(() -> mockRun(id));
-        return detail(id);
+        throw new BusinessException(ErrorCode.BUSINESS, "真实导入执行 worker 尚未接入，不能标记为已启动");
     }
 
     @Transactional
@@ -115,10 +99,7 @@ public class ImportTaskService {
         if (!"paused".equals(t.getStatus())) {
             throw new BusinessException(ErrorCode.BUSINESS, "仅 paused 可恢复");
         }
-        taskMapper.updateStatus(id, "running");
-        addEvent(id, "info", "任务恢复", null);
-        executor.submit(() -> mockRun(id));
-        return detail(id);
+        throw new BusinessException(ErrorCode.BUSINESS, "真实导入执行 worker 尚未接入，不能标记为已恢复");
     }
 
     @Transactional
@@ -146,8 +127,7 @@ public class ImportTaskService {
     @Transactional
     public Map<String, Object> retryLine(Long id, Integer lineNo) {
         ConnectorImportTask t = mustGet(id);
-        addEvent(id, "info", "行重试 lineNo=" + lineNo, null);
-        return Map.of("taskId", id, "lineNo", lineNo, "queued", true);
+        throw new BusinessException(ErrorCode.BUSINESS, "真实逐行重试 worker 尚未接入，不能标记为已排队");
     }
 
     public PageResult<ImportTaskEventDto> eventPage(Long id, long page, long size, String level) {
@@ -155,20 +135,6 @@ public class ImportTaskService {
         var res = eventMapper.selectEventPage(p, id, level);
         List<ImportTaskEventDto> items = res.getRecords().stream().map(this::rowToEventDto).toList();
         return PageResult.of(items, res.getTotal(), res.getCurrent(), res.getSize());
-    }
-
-    // ---------- mock 异步 ----------
-
-    private void mockRun(Long id) {
-        // 模拟进度：B4 占位，仅做事件标记，真实 worker 在 B8 实现
-        try {
-            Thread.sleep(50);
-            ConnectorImportTask t = taskMapper.selectById(id);
-            if (t == null || !"running".equals(t.getStatus())) return;
-            addEvent(id, "info", "处理中（mock 占位）", null);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
     }
 
     private void addEvent(Long taskId, String level, String message, String rawPayload) {

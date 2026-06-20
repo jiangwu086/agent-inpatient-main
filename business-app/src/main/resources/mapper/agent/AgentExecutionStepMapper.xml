@@ -5,22 +5,22 @@
     <select id="selectByExecution" resultType="java.util.LinkedHashMap">
         SELECT
             s.id,
-            s.execution_id  AS executionId,
-            s.step_key      AS stepKey,
-            s.step_index    AS stepIndex,
-            s.step_type     AS stepType,
-            s.step_name     AS stepName,
+            s.execution_id  AS "executionId",
+            s.step_key      AS "stepKey",
+            s.step_index    AS "stepIndex",
+            s.step_type     AS "stepType",
+            s.step_name     AS "stepName",
             s.status,
-            s.started_at    AS startedAt,
-            s.ended_at      AS endedAt,
-            s.duration_ms   AS durationMs,
-            s.tokens_in     AS tokensIn,
-            s.tokens_out    AS tokensOut,
+            s.started_at    AS "startedAt",
+            s.ended_at      AS "endedAt",
+            s.duration_ms   AS "durationMs",
+            s.tokens_in     AS "tokensIn",
+            s.tokens_out    AS "tokensOut",
             s.model,
             s.notes,
-            s.error_message AS errorMessage,
-            s.input_json::text  AS inputJson,
-            s.output_json::text AS outputJson
+            s.error_message AS "errorMessage",
+            s.input_json::text  AS "inputJson",
+            s.output_json::text AS "outputJson"
         FROM agent_execution_step s
         WHERE s.execution_id = #{executionId}
         ORDER BY COALESCE(s.step_index, 0), s.id

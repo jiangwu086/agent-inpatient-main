@@ -8,17 +8,17 @@
         k.name,
         k.description,
         k.visibility,
-        k.owner_id        AS ownerId,
-        k.document_count  AS documentCount,
-        k.total_chunks    AS totalChunks,
-        k.embedding_model AS embeddingModel,
+        k.owner_id        AS "ownerId",
+        k.document_count  AS "documentCount",
+        k.total_chunks    AS "totalChunks",
+        k.embedding_model AS "embeddingModel",
         k.category,
-        k.chunk_strategy  AS chunkStrategy,
-        k.vector_dim      AS vectorDim,
-        k.total_size_bytes AS totalSizeBytes,
-        k.embed_model     AS embedModel,
-        k.created_at      AS createdAt,
-        k.updated_at      AS updatedAt
+        k.chunk_strategy  AS "chunkStrategy",
+        k.vector_dim      AS "vectorDim",
+        k.total_size_bytes AS "totalSizeBytes",
+        k.embed_model     AS "embedModel",
+        k.created_at      AS "createdAt",
+        k.updated_at      AS "updatedAt"
     </sql>
 
     <select id="selectBasePage" resultType="java.util.LinkedHashMap">

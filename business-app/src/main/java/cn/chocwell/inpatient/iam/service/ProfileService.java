@@ -85,9 +85,11 @@ public class ProfileService {
                         .eq("user_id", userId).isNull("revoked_at").orderByDesc("created_at"))
                 .stream().map(this::toTokenDto).collect(Collectors.toList()));
 
-        // sessions
+        // sessions - 只取最近 20 条避免历史堆积渲染崩
         d.setSessions(sessionMapper.selectList(new QueryWrapper<UserSession>()
-                        .eq("user_id", userId).isNull("revoked_at").orderByDesc("last_active_at"))
+                        .eq("user_id", userId).isNull("revoked_at")
+                        .orderByDesc("last_active_at")
+                        .last("LIMIT 20"))
                 .stream().map(s -> {
                     UserSessionDto sd = new UserSessionDto();
                     sd.setId(s.getId());
@@ -184,8 +186,11 @@ public class ProfileService {
     }
 
     public List<UserSessionDto> listSessions(Long userId) {
+        // 只取最近 20 条活跃 session，避免历史登录堆积导致前端渲染崩
         return sessionMapper.selectList(new QueryWrapper<UserSession>()
-                        .eq("user_id", userId).isNull("revoked_at").orderByDesc("last_active_at"))
+                        .eq("user_id", userId).isNull("revoked_at")
+                        .orderByDesc("last_active_at")
+                        .last("LIMIT 20"))
                 .stream().map(s -> {
                     UserSessionDto sd = new UserSessionDto();
                     sd.setId(s.getId());

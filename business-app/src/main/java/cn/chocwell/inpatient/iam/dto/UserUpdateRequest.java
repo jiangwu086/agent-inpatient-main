@@ -6,6 +6,7 @@ import java.util.List;
 
 @Data
 public class UserUpdateRequest {
+    private String staffNo;
     private String displayName;
     private String title;
     private String gender;
@@ -16,5 +17,6 @@ public class UserUpdateRequest {
     private Long primaryDeptId;
     private List<Long> extraDeptIds;
     private List<String> roleIds;
+    private Boolean mustChangePassword;
     private String remark;
 }

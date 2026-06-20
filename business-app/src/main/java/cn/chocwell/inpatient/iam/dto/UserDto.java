@@ -30,6 +30,8 @@ public class UserDto {
     private String lastLoginIp;
     private Boolean mustChangePassword;
     private Boolean mfaEnabled;
+    /** 强制 MFA 角色但未启用：登录后前端需跳启用页（临时 token 15min） */
+    private Boolean mustEnableMfa;
     private String remark;
 
     // 双源

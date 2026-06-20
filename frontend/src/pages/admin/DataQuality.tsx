@@ -1,25 +1,35 @@
 import { Table, Button, Space } from 'antd';
 import { ReloadOutlined, WarningOutlined } from '@ant-design/icons';
-import { dataQualitySummary, cdrCoverageMatrix, connectorsFull } from '@/mock';
+// 不再 import mockSummary / mockMatrix —— 数据接入后由 dataQualityApi.summary/coverage 返回真值
 import { StatusPill, Surface } from '@/components/ui';
+import { useApiQuery } from '@/hooks/useApi';
+import { connectorApi, dataQualityApi } from '@/api/connector';
+import type { ConnectorItem } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
-// inline 7-day data generator
-function gen7d(base: number, dipAt?: number): { date: string; value: number }[] {
+// 近 7 天日期骨架（数据接入后从真后端拉数填充）
+function genEmpty7d(): { date: string; value: number }[] {
   const out = [];
+  const today = new Date();
   for (let i = 6; i >= 0; i--) {
-    const d = new Date('2026-05-20T00:00:00Z');
-    d.setDate(d.getDate() - i);
-    let v = base + Math.sin(i * 1.1) * base * 0.04;
-    if (dipAt != null && i === dipAt) v -= base * 0.08;
-    out.push({ date: `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}`, value: Math.max(0, Math.min(1, v)) });
+    const d = new Date(today); d.setDate(today.getDate() - i);
+    out.push({ date: `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}`, value: 0 });
   }
   return out;
 }
 
 export default function DataQuality() {
-  const matchTrend = gen7d(0.92, 4);
+  const matchTrend = genEmpty7d();
+  const { data: connectorPage } = useApiQuery(['connector', 'connectors'], () => connectorApi.list({ page: 1, size: 200 }));
+  const { data: realSummary } = useApiQuery(['dq', 'summary'], () => dataQualityApi.summary());
+  const { data: realMatrix } = useApiQuery(['dq', 'coverage'], () => dataQualityApi.coverage());
+  const connectorsFull: ConnectorItem[] = connectorPage?.items ?? [];
+  // 真后端 dq summary / coverage —— 未灌入时各字段为空
+  type Summary = { topIssueFields?: Array<{ field: string; reason: string; coverage: number }> };
+  const dataQualitySummary: Summary = (realSummary as unknown as Summary) ?? { topIssueFields: [] };
+  type MatrixRow = { resource: string; perConnector: Record<string, number> };
+  const cdrCoverageMatrix: MatrixRow[] = (realMatrix as unknown as MatrixRow[]) ?? [];
 
   return (
     <div>
@@ -91,47 +101,36 @@ export default function DataQuality() {
         <Surface padding={14}>
           <div style={{ marginBottom: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
             <div>
-              <SectionHeader title="字段命中率趋势" subtitle="近 7 天 · 基线 95% · 5-15 出现下降" />
+              <SectionHeader title="字段命中率趋势" subtitle="近 7 天 · 基线 95%" />
             </div>
             <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: MONO }}>vs. baseline</span>
           </div>
           <TrendSvg data={matchTrend} baseline={0.95} color="#d97706" />
-          <div style={{
-            marginTop: 8, padding: '7px 10px', background: '#fffbeb', borderLeft: '3px solid #d97706',
-            borderRadius: '0 4px 4px 0', fontSize: 11, color: '#78350f',
-            display: 'flex', alignItems: 'center', gap: 8,
-          }}>
-            <WarningOutlined style={{ fontSize: 12 }} />
-            <span>5-16 出现下降：HIS 升级后新增 SEX_CODE 值 "9"，已补充 value_map → 5-18 恢复</span>
-          </div>
         </Surface>
 
         <Surface padding={14}>
           <SectionHeader title="问题字段 Top 10" subtitle="覆盖率 < 80% 或字典命中 < 80%" />
           <div style={{ display: 'grid', gap: 6, maxHeight: 220, overflowY: 'auto' }}>
-            {[
-              ...dataQualitySummary.topIssueFields,
-              { field: 'Encounter.discharge_date', value: 0.32, reason: '在院患者无值，正常' },
-              { field: 'AllergyIntolerance.reaction', value: 0.42, reason: 'LLM 抽取置信度低' },
-              { field: 'Observation.method', value: 0.55, reason: 'LIS HL7 OBX-17 缺失' },
-              { field: 'MedicationRequest.indication', value: 0.78, reason: '医生未填写适应症' },
-              { field: 'Procedure.performer', value: 0.61, reason: 'PACS 未传术者信息' },
-              { field: 'Patient.emergency_contact', value: 0.67, reason: 'HIS 入院登记字段为空' },
-            ].slice(0, 10).map((f) => (
+            {(dataQualitySummary.topIssueFields ?? []).slice(0, 10).map((f) => (
               <div key={f.field} style={{
                 padding: '6px 10px', background: '#fafaf9', borderRadius: 4,
-                borderLeft: `3px solid ${f.value === 0 ? '#dc2626' : f.value < 0.5 ? '#dc2626' : '#d97706'}`,
+                borderLeft: `3px solid ${f.coverage === 0 ? '#dc2626' : f.coverage < 0.5 ? '#dc2626' : '#d97706'}`,
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline' }}>
                   <code style={{ fontFamily: MONO, fontSize: 11, color: '#0f172a', fontWeight: 600 }}>{f.field}</code>
                   <span style={{
                     fontFamily: MONO, fontSize: 11, fontWeight: 600,
-                    color: f.value === 0 ? '#dc2626' : f.value < 0.5 ? '#dc2626' : '#d97706',
-                  }}>{(f.value * 100).toFixed(0)}%</span>
+                    color: f.coverage === 0 ? '#dc2626' : f.coverage < 0.5 ? '#dc2626' : '#d97706',
+                  }}>{(f.coverage * 100).toFixed(0)}%</span>
                 </div>
                 <div style={{ fontSize: 10, color: '#71717a', marginTop: 2 }}>{f.reason}</div>
               </div>
             ))}
+            {(dataQualitySummary.topIssueFields ?? []).length === 0 && (
+              <div style={{ padding: '24px 12px', textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>
+                暂无数据
+              </div>
+            )}
           </div>
         </Surface>
       </div>
@@ -172,7 +171,7 @@ export default function DataQuality() {
                     whiteSpace: 'nowrap',
                   }}>{row.resource}</td>
                   {connectorsFull.map((c) => {
-                    const v = row.perConnector[c.code] ?? 0;
+                    const v = (row.perConnector ?? {})[c.code] ?? 0;
                     return (
                       <td key={c.code} style={{
                         padding: 2, textAlign: 'center', borderBottom: '1px solid rgba(9,9,11,0.04)',

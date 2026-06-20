@@ -6,8 +6,10 @@ import {
 } from '@ant-design/icons';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { hisPushLogs as fallbackPushes, hisPush7dTrend as fallbackTrend } from '@/mock';
+// trend 数据用空骨架占位（DB 空时 chart 显示空轴，等真数据灌入即实）
+const EMPTY_TREND = { dates: [] as string[], ok: [] as number[], failed: [] as number[], dead: [] as number[] };
 import { StatusPill } from '@/components/ui';
+import { EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
 import { hisPushApi } from '@/api/his';
 import type { ConnectorPushLog, HisPushStatus } from '@/types';
 
@@ -90,15 +92,15 @@ export default function HisIntegrationMonitor() {
   const [resFilter, setResFilter] = useState<ConnectorPushLog['resourceType'] | 'all'>('all');
   const [reloadKey, setReloadKey] = useState(0);
 
-  const [hisPushLogs, setHisPushLogs] = useState<ConnectorPushLog[]>(fallbackPushes);
-  const [hisPush7dTrend, setHisPush7dTrend] = useState<typeof fallbackTrend>(fallbackTrend);
+  const [hisPushLogs, setHisPushLogs] = useState<ConnectorPushLog[]>([]);
+  const [hisPush7dTrend, setHisPush7dTrend] = useState<typeof EMPTY_TREND>(EMPTY_TREND);
   const [failTop, setFailTop] = useState<Array<{ endpoint: string; count: number; lastError?: string }>>([]);
 
   useEffect(() => {
     let alive = true;
     hisPushApi.list({ pageSize: 500 }).then((r) => {
-      if (alive && r.items?.length) setHisPushLogs(r.items);
-    }).catch(() => { /* fallback 已设 */ });
+      if (alive) setHisPushLogs(r.items ?? []);
+    }).catch(() => { /* 真错误 → 保持空列表 */ });
     hisPushApi.failTop(5).then((r) => {
       if (!alive) return;
       setFailTop(r.top ?? []);
@@ -188,7 +190,7 @@ export default function HisIntegrationMonitor() {
         <Space size={8}>
           <Button size="small" icon={<ReloadOutlined />} onClick={() => setReloadKey((k) => k + 1)}>刷新</Button>
           <Button size="small" type="primary" icon={<ExportOutlined />}
-            onClick={() => message.success('CSV 已开始下载（mock）')}>导出 CSV</Button>
+            onClick={() => message.warning('真实 CSV 导出接口尚未接入，当前不能执行')}>导出 CSV</Button>
         </Space>
       </div>
 
@@ -263,7 +265,7 @@ export default function HisIntegrationMonitor() {
       {/* 主表 */}
       <div style={{ border: '1px solid rgba(15,23,42,0.06)', borderRadius: 6, overflow: 'hidden' }}>
         <Table
-          dataSource={filtered} rowKey="id" size="middle"
+          loading={false} dataSource={filtered} rowKey="id" size="middle"
           pagination={{ pageSize: 20 }} scroll={{ x: 'max-content' }}
           onRow={(r) => ({
             onClick: () => navigate(`/admin/his-integration/${r.id}`),
@@ -387,4 +389,3 @@ function SectionHeader({ title, subtitle }: { title: string; subtitle?: string }
     </div>
   );
 }
-

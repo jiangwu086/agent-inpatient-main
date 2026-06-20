@@ -95,13 +95,14 @@ public class CohortSnapshotService {
         s.setCreatedBy(cu == null ? null : cu.getId());
         snapshotMapper.insertSnapshot(s);
 
-        // 更新 cohort 统计
+        // 更新 cohort 统计 — UI 区分 normal 和 low，所以 4 + 1 个 key
         String dist;
         try {
             Map<String, Integer> m = new LinkedHashMap<>();
             m.put("high", rc.high);
             m.put("medium", rc.medium);
             m.put("low", rc.low);
+            m.put("normal", rc.normal);
             m.put("unknown", rc.unknown);
             dist = json.writeValueAsString(m);
         } catch (Exception e) {
@@ -122,18 +123,19 @@ public class CohortSnapshotService {
                 placeholders.append('?');
             }
             var rows = jdbc.queryForList(
-                    "SELECT COALESCE(px.risk_level,'unknown') AS rl, COUNT(*) AS cnt " +
+                    "SELECT COALESCE(NULLIF(px.risk_level,''),'normal') AS rl, COUNT(*) AS cnt " +
                             " FROM cdr_patient p LEFT JOIN cdr_patient_ext px ON px.patient_id = p.id " +
-                            " WHERE p.id IN (" + placeholders + ") GROUP BY rl",
+                            " WHERE p.id IN (" + placeholders + ") GROUP BY 1",
                     patientIds.toArray());
             for (var row : rows) {
                 String level = String.valueOf(row.get("rl"));
                 int c = ((Number) row.get("cnt")).intValue();
                 switch (level) {
-                    case "high" -> rc.high += c;
+                    case "high"   -> rc.high   += c;
                     case "medium" -> rc.medium += c;
-                    case "low", "normal" -> rc.low += c;
-                    default -> rc.unknown += c;
+                    case "low"    -> rc.low    += c;
+                    case "normal" -> rc.normal += c;
+                    default       -> rc.unknown += c;
                 }
             }
         } catch (Exception e) {
@@ -148,6 +150,7 @@ public class CohortSnapshotService {
         public int high;
         public int medium;
         public int low;
+        public int normal;
         public int unknown;
     }
 }

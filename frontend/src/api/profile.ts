@@ -158,4 +158,27 @@ export const profileApi = {
       },
     );
   },
+
+  // ── MFA (TOTP) ───────────────────────────────
+  /** 启用前生成 secret + 二维码 URI（明文 secret 只这一次返回）。 */
+  mfaSetup(): Promise<{ secret: string; otpauthUri: string }> {
+    return call<{ secret: string; otpauthUri: string }>(
+      '/api/v1/iam/profile/mfa/_setup',
+      { method: 'POST' },
+    );
+  },
+  /** 用 6 位 TOTP 码确认绑定 → 启用 MFA。返回 recovery codes。 */
+  mfaConfirm(code: string): Promise<{ mfaEnabled: boolean; recoveryCodes: string[] }> {
+    return call<{ mfaEnabled: boolean; recoveryCodes: string[] }>(
+      '/api/v1/iam/profile/mfa/_confirm',
+      { method: 'POST', data: { code } },
+    );
+  },
+  /** 关闭 MFA（清空 secret） */
+  mfaDisable(): Promise<void> {
+    return call<void>(
+      '/api/v1/iam/profile/mfa/_disable',
+      { method: 'POST' },
+    );
+  },
 };

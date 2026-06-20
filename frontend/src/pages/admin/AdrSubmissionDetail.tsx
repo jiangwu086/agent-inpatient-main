@@ -7,8 +7,8 @@ import {
   FilePdfOutlined, AlertOutlined, LinkOutlined, ExportOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { adrSubmissions as fallbackAdr } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
+import { EmptyState } from '@/components/EmptyState';
 import { adrSubmissionApi } from '@/api/his';
 import type { AdrSubmissionItem } from '@/types';
 
@@ -23,16 +23,29 @@ export default function AdrSubmissionDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [reloadKey, setReloadKey] = useState(0);
-  const [a, setA] = useState<AdrSubmissionItem>(() =>
-    fallbackAdr.find((x) => x.id === id) ?? fallbackAdr[0],
-  );
+  const [a, setA] = useState<AdrSubmissionItem | null>(null);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     if (!id) return;
     let alive = true;
-    adrSubmissionApi.detail(id).then((r) => { if (alive) setA(r); })
-      .catch(() => { /* fallback 已设 */ });
+    setLoading(true);
+    adrSubmissionApi.detail(id)
+      .then((r) => { if (alive) { setA(r); setLoading(false); } })
+      .catch(() => { if (alive) { setA(null); setLoading(false); } });
     return () => { alive = false; };
   }, [id, reloadKey]);
+
+  if (!a) {
+    return (
+      <div style={{ margin: -24, height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff' }}>
+        <EmptyState
+          icon="inbox"
+          title={loading ? '加载中…' : 'ADR 上报记录不存在'}
+          action={{ label: '返回列表', onClick: () => navigate('/admin/adr-submissions'), type: 'default' }}
+        />
+      </div>
+    );
+  }
 
   const statusTone = a.status === 'accepted' ? 'success' : a.status === 'rejected' ? 'danger' : a.status === 'submitted' ? 'info' : 'neutral';
   const statusLabel = a.status === 'accepted' ? '已受理' : a.status === 'rejected' ? '已驳回' : a.status === 'submitted' ? '已提交' : '待审核';
@@ -268,7 +281,7 @@ function EchoTab({ a }: { a: AdrSubmissionItem }) {
 function RelatedTab({ a, navigate }: { a: AdrSubmissionItem; navigate: ReturnType<typeof useNavigate> }) {
   const items: Array<{ label: string; value: string; onClick?: () => void; mono?: boolean }> = [
     { label: '原始 ADR 报告', value: a.adrReportId ?? '—', mono: true,
-      onClick: () => message.info(`打开 ${a.adrReportId}（mock）`) },
+      onClick: () => message.warning(`真实 ADR 报告查看接口尚未接入，当前不能打开 ${a.adrReportId}`) },
     { label: '患者档案', value: a.patientId ? `Patient #${a.patientId}` : '—',
       onClick: a.patientId ? () => navigate(`/patients/${a.patientId}`) : undefined },
     { label: '就诊 (Encounter)', value: a.encounterId ?? '—', mono: true },

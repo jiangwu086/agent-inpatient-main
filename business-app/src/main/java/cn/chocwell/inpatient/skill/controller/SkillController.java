@@ -25,10 +25,30 @@ import java.util.Map;
 public class SkillController {
     private final SkillService skillService;
     private final SkillInvocationService invocationService;
+    private final cn.chocwell.inpatient.skill.runtime.SkillInvoker invoker;
 
-    public SkillController(SkillService skillService, SkillInvocationService invocationService) {
+    public SkillController(SkillService skillService, SkillInvocationService invocationService,
+                           cn.chocwell.inpatient.skill.runtime.SkillInvoker invoker) {
         this.skillService = skillService;
         this.invocationService = invocationService;
+        this.invoker = invoker;
+    }
+
+    @PostMapping("/{id}/_invoke")
+    @Operation(summary = "实时调用 Skill（agent 编排引擎也调这个）")
+    @RequiresPermission("skill:manage")
+    @cn.chocwell.inpatient.audit.annotation.AuditLog(action = "skill_invoke", resourceType = "skill", module = "skill", category = "data_event")
+    public Result<java.util.Map<String, Object>> invoke(@PathVariable Long id, @RequestBody(required = false) java.util.Map<String, Object> vars) {
+        var r = invoker.invoke(id, vars == null ? new java.util.HashMap<>() : vars);
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("ok", r.ok());
+        out.put("statusCode", r.statusCode());
+        out.put("durationMs", r.durationMs());
+        out.put("invocationDbId", r.invocationDbId());
+        out.put("externalRunId", r.externalRunId());
+        out.put("rawBody", r.rawBody());
+        out.put("error", r.error());
+        return Result.ok(out);
     }
 
     @GetMapping
@@ -98,6 +118,21 @@ public class SkillController {
     @AuditLog(action = "skill_sync", resourceType = "skill", module = "skill", category = "operation", risk = "medium")
     public Result<Map<String, Object>> sync() {
         return Result.ok(skillService.sync());
+    }
+
+    @PostMapping("/_import-openapi/preview")
+    @Operation(summary = "OpenAPI / Swagger 批量导入 · 预览端点列表")
+    @RequiresPermission("skill:manage")
+    public Result<Map<String, Object>> previewOpenApi(@RequestBody Map<String, Object> req) {
+        return Result.ok(skillService.previewOpenApi(req));
+    }
+
+    @PostMapping("/_import-openapi/save")
+    @Operation(summary = "OpenAPI / Swagger 批量导入 · 提交选中端点")
+    @RequiresPermission("skill:manage")
+    @AuditLog(action = "skill_import_openapi", resourceType = "skill", module = "skill", category = "config_change", risk = "medium")
+    public Result<Map<String, Object>> saveOpenApi(@RequestBody Map<String, Object> req) {
+        return Result.ok(skillService.saveOpenApi(req));
     }
 
     @GetMapping("/{id}/invocations")

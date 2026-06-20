@@ -4,36 +4,43 @@
 
     <sql id="cols">
         e.id,
-        e.agent_id            AS agentId,
-        e.agent_version_id    AS agentVersionId,
-        e.agent_group_id      AS agentGroupId,
-        e.trigger_type        AS triggerType,
-        e.trigger_ref         AS triggerRef,
-        e.trigger_detail      AS triggerDetail,
-        e.trigger_actor_id    AS triggerActorId,
-        e.triggered_by_name   AS triggeredBy,
-        e.agent_name          AS agentName,
-        e.agent_version_label AS agentVersion,
-        e.patient_id          AS patientId,
-        e.patient_name        AS patientName,
-        e.patient_mrn         AS patientMrn,
-        e.dept_id             AS deptId,
+        e.agent_id            AS "agentId",
+        e.agent_version_id    AS "agentVersionId",
+        e.agent_group_id      AS "agentGroupId",
+        e.trigger_type        AS "triggerType",
+        e.trigger_ref         AS "triggerRef",
+        e.trigger_detail      AS "triggerDetail",
+        e.trigger_actor_id    AS "triggerActorId",
+        e.triggered_by_name   AS "triggeredBy",
+        COALESCE(NULLIF(e.agent_name, ''), (SELECT name FROM agent WHERE id = e.agent_id)) AS "agentName",
+        (SELECT category FROM agent WHERE id = e.agent_id) AS "agentCategory",
+        e.agent_version_label AS "agentVersion",
+        e.patient_id          AS "patientId",
+        COALESCE(NULLIF(e.patient_name, ''), (SELECT name FROM cdr_patient WHERE id = e.patient_id)) AS "patientName",
+        COALESCE(NULLIF(e.patient_mrn, ''),  (SELECT mrn  FROM cdr_patient WHERE id = e.patient_id)) AS "patientMrn",
+        e.dept_id             AS "deptId",
         e.status,
-        e.started_at          AS startedAt,
-        e.ended_at            AS endedAt,
-        e.duration_ms         AS durationMs,
-        e.error_message       AS errorMessage,
-        e.error_code          AS errorCode,
-        e.error_stack         AS errorStack,
-        e.tokens_in           AS tokensIn,
-        e.tokens_out          AS tokensOut,
-        e.step_count          AS stepCount
+        e.started_at          AS "startedAt",
+        e.ended_at            AS "endedAt",
+        e.duration_ms         AS "durationMs",
+        e.error_message       AS "errorMessage",
+        e.error_code          AS "errorCode",
+        e.error_stack         AS "errorStack",
+        e.tokens_in           AS "tokensIn",
+        e.tokens_out          AS "tokensOut",
+        e.step_count          AS "stepCount",
+        e.decision            AS "decision",
+        e.decision_by         AS "decisionBy",
+        e.decision_by_name    AS "decisionByName",
+        e.decision_at         AS "decisionAt",
+        e.decision_reason     AS "decisionReason"
     </sql>
 
     <select id="selectExecutionPage" resultType="java.util.LinkedHashMap">
         SELECT <include refid="cols"/>
         FROM agent_execution e
         <where>
+            e.deleted_at IS NULL
             <if test="agentId != null">AND e.agent_id = #{agentId}</if>
             <if test="status != null and status != ''">AND e.status = #{status}</if>
             <if test="triggerType != null and triggerType != ''">AND e.trigger_type = #{triggerType}</if>
@@ -46,12 +53,26 @@
 
     <select id="selectExecutionDetail" resultType="java.util.LinkedHashMap">
         SELECT <include refid="cols"/>,
-            e.input_json::text  AS inputJson,
-            e.output_json::text AS outputJson
+            e.input_json::text  AS "inputJson",
+            e.output_json::text AS "outputJson"
         FROM agent_execution e
-        WHERE e.id = #{id}
+        WHERE e.id = #{id} AND e.deleted_at IS NULL
         LIMIT 1
     </select>
+
+    <update id="softDelete">
+        UPDATE agent_execution SET deleted_at = now() WHERE id = #{id} AND deleted_at IS NULL
+    </update>
+
+    <update id="setDecision">
+        UPDATE agent_execution
+        SET decision = #{decision},
+            decision_by = #{decisionBy},
+            decision_by_name = #{decisionByName},
+            decision_at = now(),
+            decision_reason = #{decisionReason}
+        WHERE id = #{id} AND deleted_at IS NULL
+    </update>
 
     <insert id="insertExecution" parameterType="cn.chocwell.inpatient.agent.entity.AgentExecution">
         INSERT INTO agent_execution (
@@ -100,14 +121,14 @@
     <select id="selectByPatient" resultType="java.util.LinkedHashMap">
         SELECT
             e.id,
-            e.agent_id     AS agentId,
-            e.agent_name   AS agentName,
-            (SELECT category FROM agent WHERE id = e.agent_id) AS agentCategory,
-            e.patient_id   AS patientId,
+            e.agent_id     AS "agentId",
+            e.agent_name   AS "agentName",
+            (SELECT category FROM agent WHERE id = e.agent_id) AS "agentCategory",
+            e.patient_id   AS "patientId",
             e.status,
-            e.started_at   AS recordedAt
+            e.started_at   AS "recordedAt"
         FROM agent_execution e
-        WHERE e.patient_id = #{patientId}
+        WHERE e.patient_id = #{patientId} AND e.deleted_at IS NULL
         ORDER BY e.started_at DESC
         LIMIT #{limit}
     </select>

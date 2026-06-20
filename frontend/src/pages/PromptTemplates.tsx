@@ -5,8 +5,8 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState, useMemo } from 'react';
-import { promptTemplates as mockTemplates } from '@/mock/prompts';
 import { StatusPill, Surface, ViewToggle } from '@/components/ui';
+import { EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
 import { useViewMode } from '@/hooks/useViewMode';
 import { useApiQuery } from '@/hooks/useApi';
 import { promptApi } from '@/api/prompt';
@@ -26,11 +26,12 @@ const versionStatusLabel = (s: PromptVersion['status']) =>
   ({ active: 'active', canary: 'canary', testing: 'testing', draft: 'draft', archived: 'archived' }[s] ?? s);
 
 function currentOf(t: PromptTemplateItem): PromptVersion {
-  return t.versions.find((v) => v.status === 'active') ?? t.versions[0];
+  const vs = t.versions ?? [];
+  return vs.find((v) => v.status === 'active') ?? vs[0] ?? ({} as PromptVersion);
 }
 
 function isCanary(t: PromptTemplateItem): boolean {
-  return t.versions.some((v) => v.status === 'canary');
+  return (t.versions ?? []).some((v) => v.status === 'canary');
 }
 
 // ─── Card ──────────────────────────────────────────────
@@ -121,7 +122,7 @@ function PromptTable({ data }: { data: PromptTemplateItem[] }) {
   const navigate = useNavigate();
   return (
     <Surface padding={0}>
-      <Table
+      <Table loading={false}
         dataSource={data}
         rowKey="id"
         size="middle"
@@ -190,8 +191,8 @@ export default function PromptTemplates() {
   const [view, setView] = useViewMode('prompts', 'cards');
   const [cats, setCats] = useState<string[]>([]);
 
-  const { data } = useApiQuery(['prompt', 'list'], () => promptApi.list());
-  const promptTemplates: PromptTemplateItem[] = data ?? mockTemplates;
+  const { data, isLoading } = useApiQuery(['prompt', 'list'], () => promptApi.list());
+  const promptTemplates: PromptTemplateItem[] = data ?? [];
 
   const allCats = useMemo(
     () => Array.from(new Set(promptTemplates.map((t) => t.category))),

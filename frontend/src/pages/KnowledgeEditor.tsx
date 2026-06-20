@@ -10,7 +10,8 @@ import {
   FileMarkdownOutlined, PlusOutlined,
 } from '@ant-design/icons';
 import { Surface } from '@/components/ui';
-import { knowledgeBases } from '@/mock/knowledge';
+import { useApiQuery } from '@/hooks/useApi';
+import { knowledgeApi } from '@/api/knowledge';
 import type { KnowledgeBaseItem } from '@/types';
 
 const { TextArea } = Input;
@@ -42,12 +43,6 @@ interface PendingFile {
   type: 'pdf' | 'docx' | 'txt' | 'md' | 'html';
 }
 
-const sampleFiles: PendingFile[] = [
-  { id: 'f1', name: '指南 2024 修订版.pdf',           size: 12400, type: 'pdf' },
-  { id: 'f2', name: '院内用药规范.docx',                size: 1840,  type: 'docx' },
-  { id: 'f3', name: '常见 Q&A 整理.md',                size: 240,   type: 'md' },
-];
-
 const fileIconOf = (t: PendingFile['type']) => {
   if (t === 'pdf')  return <FilePdfOutlined  style={{ color: '#dc2626' }} />;
   if (t === 'docx') return <FileWordOutlined style={{ color: '#2563eb' }} />;
@@ -69,10 +64,12 @@ export default function KnowledgeEditor() {
   const { id } = useParams<{ id?: string }>();
   const isEdit = !!id && id !== 'new';
 
-  const initial: KnowledgeBaseItem | undefined = useMemo(
-    () => (isEdit ? knowledgeBases.find((k) => String(k.id) === id) : undefined),
-    [id, isEdit],
+  const { data: initialData } = useApiQuery(
+    ['knowledge', id],
+    () => knowledgeApi.detail(Number(id!)),
+    { enabled: isEdit },
   );
+  const initial: KnowledgeBaseItem | undefined = initialData as KnowledgeBaseItem | undefined;
 
   const [code, setCode] = useState(initial?.code ?? '');
   const [name, setName] = useState(initial?.name ?? '');
@@ -83,7 +80,7 @@ export default function KnowledgeEditor() {
   const [strategy, setStrategy] = useState<string>('semantic');
   const [chunkSize, setChunkSize] = useState<number>(512);
   const [overlap, setOverlap] = useState<number>(50);
-  const [files, setFiles] = useState<PendingFile[]>(isEdit ? [] : sampleFiles);
+  const [files, setFiles] = useState<PendingFile[]>([]);
   const [tags, setTags] = useState<string[]>(initial ? ['指南', '官方'] : []);
   const [tagInput, setTagInput] = useState('');
   const [dragOver, setDragOver] = useState(false);
@@ -98,24 +95,39 @@ export default function KnowledgeEditor() {
 
   const removeTag = (t: string) => setTags(tags.filter((x) => x !== t));
 
-  const handleFakeUpload = () => {
-    // 模拟添加文件
-    const mockNames = ['新增文档.pdf', '会议纪要.docx', '参考资料.md', '操作手册.txt'];
-    const types: PendingFile['type'][] = ['pdf', 'docx', 'md', 'txt'];
-    const idx = files.length % mockNames.length;
+  const handleFilesSelected = (selectedFiles: FileList | File[]) => {
+    const nextFiles = Array.from(selectedFiles).map((file) => {
+      const ext = file.name.split('.').pop()?.toLowerCase() as PendingFile['type'] | undefined;
+      const type: PendingFile['type'] = ext && ['pdf', 'docx', 'md', 'txt', 'html'].includes(ext) ? ext : 'txt';
+      return {
+        id: uid(),
+        name: file.name,
+        size: Math.ceil(file.size / 1024),
+        type,
+      };
+    });
+    if (nextFiles.length === 0) return;
     setFiles([
       ...files,
-      { id: uid(), name: mockNames[idx], size: Math.round(500 + Math.random() * 8000), type: types[idx] },
+      ...nextFiles,
     ]);
   };
 
   const removeFile = (fid: string) => setFiles(files.filter((f) => f.id !== fid));
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!name.trim()) { message.warning('请填写知识库名称'); return; }
     if (!code.trim()) { message.warning('请填写编码'); return; }
-    message.success(isEdit ? '保存成功（mock）' : '创建成功（mock）');
-    navigate(initial ? `/knowledge/${initial.id}` : '/knowledge');
+    try {
+      const payload = { code, name, category, description, visibility };
+      const saved = isEdit && initial
+        ? await knowledgeApi.update(initial.id, payload)
+        : await knowledgeApi.create(payload);
+      message.success(isEdit ? '保存成功' : '创建成功');
+      navigate(`/knowledge/${saved.id}`);
+    } catch (e: any) {
+      message.error(e?.message ?? '保存失败');
+    }
   };
 
   return (
@@ -266,7 +278,7 @@ export default function KnowledgeEditor() {
               onDrop={(e) => {
                 e.preventDefault();
                 setDragOver(false);
-                handleFakeUpload();
+                handleFilesSelected(e.dataTransfer.files);
               }}
               onClick={() => fileInputRef.current?.click()}
               style={{
@@ -288,7 +300,7 @@ export default function KnowledgeEditor() {
               </div>
               <input
                 ref={fileInputRef} type="file" multiple style={{ display: 'none' }}
-                onChange={() => handleFakeUpload()}
+                onChange={(e) => handleFilesSelected(e.target.files ?? [])}
               />
             </div>
 

@@ -7,8 +7,10 @@ import {
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Surface, StatusPill, ViewToggle } from '@/components/ui';
+import { EmptyState, TableEmpty, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
 import { useViewMode } from '@/hooks/useViewMode';
-import { knowledgeBases } from '@/mock/knowledge';
+import { useApiQuery } from '@/hooks/useApi';
+import { knowledgeApi } from '@/api/knowledge';
 import type { KnowledgeBaseItem } from '@/types';
 
 const visConf = {
@@ -123,7 +125,7 @@ function KnowledgeCard({ kb }: { kb: KnowledgeBaseItem }) {
       }}>
         <Space size={6}>
           <Avatar size={20} style={{ background: cat.color, fontSize: 10 }}>
-            {kb.ownerName.charAt(0)}
+            {(kb.ownerName ?? '?').charAt(0)}
           </Avatar>
           <span style={{ color: '#475569' }}>{kb.ownerName}</span>
           <span style={{ color: '#cbd5e1' }}>·</span>
@@ -152,16 +154,17 @@ function MiniMetric({ label, value }: { label: string; value: string | number })
   );
 }
 
-function KnowledgeTable({ data }: { data: KnowledgeBaseItem[] }) {
+function KnowledgeTable({ data, emptyText }: { data: KnowledgeBaseItem[]; emptyText?: React.ReactNode }) {
   const navigate = useNavigate();
   return (
     <Surface padding={0}>
-      <Table
+      <Table loading={false}
         dataSource={data}
         rowKey="id"
         size="middle"
         pagination={{ pageSize: 20 }}
         scroll={{ x: 'max-content' }}
+        locale={emptyText ? { emptyText } : undefined}
         onRow={(kb) => ({ onClick: () => navigate('/knowledge/' + kb.id), style: { cursor: 'pointer' } })}
         columns={[
           {
@@ -206,7 +209,7 @@ function KnowledgeTable({ data }: { data: KnowledgeBaseItem[] }) {
           {
             title: '可见性', dataIndex: 'visibility', width: 80,
             render: (v: keyof typeof visConf) => (
-              <StatusPill tone={visConf[v].tone} dot>{visConf[v].label}</StatusPill>
+              <StatusPill tone={visConf[v]?.tone} dot>{visConf[v]?.label ?? '—'}</StatusPill>
             ),
           },
           { title: '文档', dataIndex: 'docs', width: 70, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v}</span> },
@@ -238,6 +241,12 @@ export default function Knowledge() {
   const [view, setView] = useViewMode('knowledge', 'cards');
   const [vis, setVis] = useState<string[]>([]);
   const [cat, setCat] = useState<string[]>([]);
+
+  const { data: kbPage, isLoading } = useApiQuery(['knowledge', 'bases'], () => knowledgeApi.list({ page: 1, size: 200 }));
+  const knowledgeBases: KnowledgeBaseItem[] = kbPage?.items ?? [];
+
+  const hasActiveFilter = vis.length > 0 || cat.length > 0;
+  const clearFilters = () => { setVis([]); setCat([]); };
 
   const visCount = (v: string) => knowledgeBases.filter((b) => b.visibility === v).length;
   const allCategories = Array.from(new Set(knowledgeBases.map((b) => b.category)));
@@ -300,11 +309,33 @@ export default function Knowledge() {
       </div>
 
       {view === 'cards' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 12 }}>
-          {filtered.map((kb) => <KnowledgeCard key={kb.id} kb={kb} />)}
-        </div>
+        filtered.length === 0
+          ? (
+            <Surface padding={0}>
+              <EmptyState
+                icon={hasActiveFilter ? 'filter' : 'knowledge'}
+                title={hasActiveFilter ? '没有匹配的知识库' : '知识库接入就绪'}
+                action={
+                  hasActiveFilter
+                    ? { label: '清空筛选', onClick: clearFilters, type: 'default' }
+                    : { label: '新建知识库', onClick: () => navigate('/knowledge/new'), type: 'primary' }
+                }
+              />
+            </Surface>
+          )
+          : (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(360px, 1fr))', gap: 12 }}>
+              {filtered.map((kb) => <KnowledgeCard key={kb.id} kb={kb} />)}
+            </div>
+          )
       )}
-      {view === 'list' && <KnowledgeTable data={filtered} />}
+      {view === 'list' && <KnowledgeTable data={filtered} emptyText={
+        <TableEmpty
+          icon={hasActiveFilter ? 'filter' : 'knowledge'}
+          title={hasActiveFilter ? '没有匹配的知识库' : '知识库接入就绪'}
+          action={hasActiveFilter ? { label: '清空筛选', onClick: clearFilters, type: 'default' } : undefined}
+        />
+      } />}
     </div>
   );
 }

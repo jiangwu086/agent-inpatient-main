@@ -13,6 +13,7 @@ public class AgentGroupCreateRequest {
     private String name;
     private String description;
     private String category;
+    private String status;
     private String triggerType;
     private String triggerDetail;
     private List<AgentGroupNodeDto> nodes;

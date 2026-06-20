@@ -19,4 +19,7 @@ public class SkillUpdateRequest {
     private String inputSchemaJson;
     private String outputSchemaJson;
     private String exampleJson;
+    private String authMethod;
+    private String authRef;
+    private Integer timeoutSeconds;
 }

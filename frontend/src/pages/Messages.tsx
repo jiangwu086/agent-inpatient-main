@@ -10,8 +10,10 @@ import {
   ArrowLeftOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { messages as allMessages } from '@/mock/messages';
+import { useApiQuery } from '@/hooks/useApi';
+import { messagesApi } from '@/api/message';
 import { StatusPill } from '@/components/ui';
+import { EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
 import type { MessageItem, MessageCategory, MessagePriority, MessageStatus } from '@/types';
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -53,7 +55,9 @@ export default function Messages() {
   const [params, setParams] = useSearchParams();
   const initialCat = (params.get('cat') as CatKey | null) ?? 'all';
 
-  const [list, setList] = useState<MessageItem[]>(allMessages);
+  const { data: msgPage, isLoading } = useApiQuery(['messages', 'list'], () => messagesApi.list({ page: 1, size: 500 }));
+  const [list, setList] = useState<MessageItem[]>([]);
+  useEffect(() => { if (msgPage?.items) setList(msgPage.items); }, [msgPage]);
   const [activeCat, setActiveCat] = useState<CatKey>(initialCat);
   const [statusFilter, setStatusFilter] = useState<MessageStatus | 'all'>('unread');
   const [timeRange, setTimeRange] = useState<'24h' | '7d' | '30d' | 'all'>('all');
@@ -272,7 +276,7 @@ export default function Messages() {
                     {cf.icon} {cf.label}
                   </span>
                   {m.priority !== 'normal' && (
-                    <StatusPill tone={prConf[m.priority].tone}>{prConf[m.priority].label}</StatusPill>
+                    <StatusPill tone={prConf[m.priority]?.tone}>{prConf[m.priority]?.label ?? '—'}</StatusPill>
                   )}
                   <span style={{ marginLeft: 'auto', fontSize: 10, color: '#a1a1aa', fontFamily: mono }}>
                     {fmtTime(m.sentAt)}
@@ -376,7 +380,7 @@ function DetailPane({ msg, onArchive, onMarkRead }: {
               {cf.icon} {cf.label}
             </span>
             {msg.priority !== 'normal' && (
-              <StatusPill tone={prConf[msg.priority].tone} dot>{prConf[msg.priority].label}</StatusPill>
+              <StatusPill tone={prConf[msg.priority]?.tone} dot>{prConf[msg.priority]?.label ?? '—'}</StatusPill>
             )}
             {msg.status === 'archived' && <StatusPill tone="neutral">已归档</StatusPill>}
           </div>
@@ -453,9 +457,9 @@ function DetailPane({ msg, onArchive, onMarkRead }: {
         {msg.status === 'unread' && (
           <Button icon={<CheckOutlined />} onClick={onMarkRead}>标为已读</Button>
         )}
-        <Button icon={<FormOutlined />} onClick={() => antdMessage.info('回复（mock）')}>回复</Button>
+        <Button icon={<FormOutlined />} onClick={() => antdMessage.warning('真实消息回复接口尚未接入，当前不能执行')}>回复</Button>
         <Button icon={<FolderOpenOutlined />} onClick={onArchive}>归档</Button>
-        <Button onClick={() => antdMessage.info('转发（mock）')}>转发</Button>
+        <Button onClick={() => antdMessage.warning('真实消息转发接口尚未接入，当前不能执行')}>转发</Button>
       </div>
     </div>
   );

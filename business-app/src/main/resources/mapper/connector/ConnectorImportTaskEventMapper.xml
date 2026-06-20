@@ -4,11 +4,11 @@
 
     <select id="selectEventPage" resultType="java.util.LinkedHashMap">
         SELECT e.id,
-               e.task_id   AS taskId,
+               e.task_id   AS "taskId",
                e.ts,
                e.level,
                e.message,
-               e.raw_payload::text AS rawPayload
+               e.raw_payload::text AS "rawPayload"
         FROM connector_import_task_event e
         <where>
             e.task_id = #{taskId}

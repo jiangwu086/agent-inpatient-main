@@ -400,6 +400,7 @@ public class AgentService {
         if (tc instanceof Number n) d.setToolCount(n.intValue());
         d.setStages(parsePgArray((String) row.get("stagesText")));
         d.setTriggerTypes(parsePgArray((String) row.get("triggerTypesText")));
+        d.setPriority((String) row.get("priority"));
         d.setModel((String) row.get("model"));
         Object cp = row.get("canaryPct");
         if (cp instanceof Number n) d.setCanaryPct(n.intValue());
@@ -407,6 +408,13 @@ public class AgentService {
         if (ca instanceof OffsetDateTime o) d.setCreatedAt(o);
         Object ua = row.get("lastModifiedAt");
         if (ua instanceof OffsetDateTime o) d.setLastModifiedAt(o);
+        // 7-day rollup (subqueries in selectAgentPage)
+        Object inv = row.get("invocations7d");
+        if (inv instanceof Number n) d.setInvocations7d(n.longValue());
+        Object ar = row.get("acceptanceRate");
+        if (ar instanceof Number n) d.setAcceptanceRate(n.doubleValue());
+        Object dur = row.get("avgDurationMs");
+        if (dur instanceof Number n) d.setAvgDurationMs(n.intValue());
         return d;
     }
 

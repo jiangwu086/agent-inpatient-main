@@ -123,12 +123,12 @@ public class ReportController {
     }
 
     @PostMapping("/{id}/_export")
-    @Operation(summary = "导出（占位）")
+    @Operation(summary = "导出")
     @RequiresPermission("report:view")
     @AuditLog(action = "report_export", resourceType = "report", module = "report", category = "data", risk = "low")
     public Result<Map<String, Object>> export(@PathVariable Long id,
                                               @RequestParam(defaultValue = "pdf") String format) {
-        return Result.ok(service.exportPlaceholder(id, format));
+        return Result.ok(service.export(id, format));
     }
 
     // 子资源：audit-events / sections / references

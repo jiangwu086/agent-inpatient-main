@@ -1,0 +1,893 @@
+{
+  "errors": [
+    {
+      "route": "/patients/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/cdr/patients/1001"
+    },
+    {
+      "route": "/patients/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/runs/new",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/cdr/patients/1001"
+    },
+    {
+      "route": "/runs/new",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/reports/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/report/reports/1001"
+    },
+    {
+      "route": "/reports/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/agents/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/agent/agents/1001"
+    },
+    {
+      "route": "/agents/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/agents/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/agent/agents/1"
+    },
+    {
+      "route": "/agents/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/agents/1001/edit",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/agent/agents/1001"
+    },
+    {
+      "route": "/agents/1001/edit",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/agent-groups/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/agent/groups/1001"
+    },
+    {
+      "route": "/agent-groups/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/agent-groups/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/agent/groups/30001"
+    },
+    {
+      "route": "/agent-groups/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/agent-groups/1001/edit",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/agent/groups/1001"
+    },
+    {
+      "route": "/agent-groups/1001/edit",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/prompts/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/prompt/templates/1001"
+    },
+    {
+      "route": "/prompts/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/prompts/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/prompt/templates/1"
+    },
+    {
+      "route": "/prompts/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/prompts/1001/edit",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/prompt/templates/1001"
+    },
+    {
+      "route": "/prompts/1001/edit",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/skills/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/skill/skills/1001"
+    },
+    {
+      "route": "/skills/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/skills/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/skill/skills/1"
+    },
+    {
+      "route": "/skills/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/skills/1001/edit",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/skill/skills/1001"
+    },
+    {
+      "route": "/skills/1001/edit",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/cohorts/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/cohort/cohorts/1001"
+    },
+    {
+      "route": "/cohorts/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/cohorts/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/cohort/cohorts/1001/members"
+    },
+    {
+      "route": "/cohorts/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/cohorts/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/cohort/cohorts/1001/agent-runs"
+    },
+    {
+      "route": "/cohorts/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/cohorts/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/cohort/cohorts/9001"
+    },
+    {
+      "route": "/cohorts/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/cohorts/1001/edit",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/cohort/cohorts/1001"
+    },
+    {
+      "route": "/cohorts/1001/edit",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/knowledge/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/knowledge/bases/1001"
+    },
+    {
+      "route": "/knowledge/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/knowledge/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/knowledge/bases/1"
+    },
+    {
+      "route": "/knowledge/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/knowledge/1001/edit",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/knowledge/bases/1001"
+    },
+    {
+      "route": "/knowledge/1001/edit",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/knowledge/1001/edit",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/knowledge/bases/1"
+    },
+    {
+      "route": "/knowledge/1001/edit",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/knowledge/1001/edit",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/knowledge/bases/1001"
+    },
+    {
+      "route": "/knowledge/1001/edit",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/prescription-review/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/workbench/prescription-reviews/1001"
+    },
+    {
+      "route": "/prescription-review/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/prescription-review/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/his/signoffs/5001"
+    },
+    {
+      "route": "/prescription-review/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/prescription-review/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/cdr/patients/1001"
+    },
+    {
+      "route": "/prescription-review/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/connectors/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/connector/connectors/1001"
+    },
+    {
+      "route": "/admin/connectors/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/connectors/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/connector/connectors/7001"
+    },
+    {
+      "route": "/admin/connectors/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/connectors/1001/edit",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/connector/connectors/1001"
+    },
+    {
+      "route": "/admin/connectors/1001/edit",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/connectors/1001/edit",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/connector/connectors/1001/_test"
+    },
+    {
+      "route": "/admin/connectors/1001/edit",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/mappings/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/connector/mappings/1001"
+    },
+    {
+      "route": "/admin/mappings/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/mappings/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/connector/mappings/9001"
+    },
+    {
+      "route": "/admin/mappings/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/mappings/1001/edit",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/connector/mappings/1001"
+    },
+    {
+      "route": "/admin/mappings/1001/edit",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/users/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/iam/users/1001"
+    },
+    {
+      "route": "/admin/users/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/users/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/iam/users/1001"
+    },
+    {
+      "route": "/admin/users/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/users/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/iam/users/1001"
+    },
+    {
+      "route": "/admin/users/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/users/1001/edit",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/iam/users/1001"
+    },
+    {
+      "route": "/admin/users/1001/edit",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/users/1001/edit",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/iam/users/1001"
+    },
+    {
+      "route": "/admin/users/1001/edit",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/users/1001/edit",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/iam/users/1001"
+    },
+    {
+      "route": "/admin/users/1001/edit",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/agent-executions/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/agent/executions/1001"
+    },
+    {
+      "route": "/admin/agent-executions/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/billing-charges/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/his/billing-charges/1001"
+    },
+    {
+      "route": "/admin/billing-charges/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/billing-charges/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/his/billing-charges/BC-2026-900000/_evidence-bundle"
+    },
+    {
+      "route": "/admin/billing-charges/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/billing-charges/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/his/billing-charges/BC-2026-900000/_manual-resolve"
+    },
+    {
+      "route": "/admin/billing-charges/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/billing-charges/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/workbench/prescription-reviews/6000"
+    },
+    {
+      "route": "/admin/billing-charges/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/billing-charges/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/cdr/patients/1001"
+    },
+    {
+      "route": "/admin/billing-charges/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/billing-charges/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/his/signoffs/5001"
+    },
+    {
+      "route": "/admin/billing-charges/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/his-integration/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/his/push-logs/1001"
+    },
+    {
+      "route": "/admin/his-integration/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/his-integration/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/his/push-logs/PUSH-700000/_mark-dead"
+    },
+    {
+      "route": "/admin/his-integration/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/his-integration/1001",
+      "type": "pageerror",
+      "msg": "Failed to execute 'writeText' on 'Clipboard': Write permission denied."
+    },
+    {
+      "route": "/admin/adr-submissions/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/his/adr-submissions/1001"
+    },
+    {
+      "route": "/admin/adr-submissions/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/adr-submissions/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/his/adr-submissions/ADR-2026-300/_resubmit"
+    },
+    {
+      "route": "/admin/adr-submissions/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/adr-submissions/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/his/adr-submissions/ADR-2026-300/_withdraw"
+    },
+    {
+      "route": "/admin/adr-submissions/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    },
+    {
+      "route": "/admin/adr-submissions/1001",
+      "type": "http",
+      "status": 404,
+      "url": "/api/v1/his/adr-submissions/ADR-2026-300/_query-ack"
+    },
+    {
+      "route": "/admin/adr-submissions/1001",
+      "type": "console",
+      "msg": "Failed to load resource: the server responded with a status of 404 ()"
+    }
+  ],
+  "interactions": [
+    {
+      "route": "/dashboard",
+      "count": 16
+    },
+    {
+      "route": "/patients",
+      "count": 9
+    },
+    {
+      "route": "/patients/1001",
+      "count": 18
+    },
+    {
+      "route": "/runs/new",
+      "count": 4
+    },
+    {
+      "route": "/reports",
+      "count": 8
+    },
+    {
+      "route": "/reports/1001",
+      "count": 11
+    },
+    {
+      "route": "/agents",
+      "count": 5
+    },
+    {
+      "route": "/agents/new",
+      "count": 7
+    },
+    {
+      "route": "/agents/1001",
+      "count": 13
+    },
+    {
+      "route": "/agents/1001/edit",
+      "count": 4
+    },
+    {
+      "route": "/agent-groups",
+      "count": 5
+    },
+    {
+      "route": "/agent-groups/new",
+      "count": 6
+    },
+    {
+      "route": "/agent-groups/1001",
+      "count": 11
+    },
+    {
+      "route": "/agent-groups/1001/edit",
+      "count": 3
+    },
+    {
+      "route": "/prompts",
+      "count": 4
+    },
+    {
+      "route": "/prompts/new",
+      "count": 3
+    },
+    {
+      "route": "/prompts/1001",
+      "count": 8
+    },
+    {
+      "route": "/prompts/1001/edit",
+      "count": 1
+    },
+    {
+      "route": "/skills",
+      "count": 7
+    },
+    {
+      "route": "/skills/new",
+      "count": 5
+    },
+    {
+      "route": "/skills/1001",
+      "count": 17
+    },
+    {
+      "route": "/skills/1001/edit",
+      "count": 1
+    },
+    {
+      "route": "/cohorts",
+      "count": 5
+    },
+    {
+      "route": "/cohorts/new",
+      "count": 5
+    },
+    {
+      "route": "/cohorts/1001",
+      "count": 10
+    },
+    {
+      "route": "/cohorts/1001/edit",
+      "count": 5
+    },
+    {
+      "route": "/knowledge",
+      "count": 6
+    },
+    {
+      "route": "/knowledge/new",
+      "count": 5
+    },
+    {
+      "route": "/knowledge/1001",
+      "count": 9
+    },
+    {
+      "route": "/knowledge/1001/edit",
+      "count": 4
+    },
+    {
+      "route": "/messages",
+      "count": 9
+    },
+    {
+      "route": "/profile",
+      "count": 11
+    },
+    {
+      "route": "/preferences",
+      "count": 18
+    },
+    {
+      "route": "/cockpit/director",
+      "count": 3
+    },
+    {
+      "route": "/cockpit/hospital",
+      "count": 3
+    },
+    {
+      "route": "/cockpit/operations",
+      "count": 3
+    },
+    {
+      "route": "/prescription-review",
+      "count": 9
+    },
+    {
+      "route": "/prescription-review/1001",
+      "count": 2
+    },
+    {
+      "route": "/monitoring",
+      "count": 6
+    },
+    {
+      "route": "/adverse-events",
+      "count": 15
+    },
+    {
+      "route": "/discharge-education",
+      "count": 18
+    },
+    {
+      "route": "/admin/connectors",
+      "count": 6
+    },
+    {
+      "route": "/admin/connectors/new",
+      "count": 12
+    },
+    {
+      "route": "/admin/connectors/1001",
+      "count": 16
+    },
+    {
+      "route": "/admin/connectors/1001/edit",
+      "count": 12
+    },
+    {
+      "route": "/admin/mappings",
+      "count": 1
+    },
+    {
+      "route": "/admin/mappings/new",
+      "count": 8
+    },
+    {
+      "route": "/admin/mappings/1001",
+      "count": 10
+    },
+    {
+      "route": "/admin/mappings/1001/edit",
+      "count": 8
+    },
+    {
+      "route": "/admin/dictionaries",
+      "count": 11
+    },
+    {
+      "route": "/admin/data-quality",
+      "count": 1
+    },
+    {
+      "route": "/admin/data-import",
+      "count": 6
+    },
+    {
+      "route": "/admin/users",
+      "count": 12
+    },
+    {
+      "route": "/admin/users/new",
+      "count": 11
+    },
+    {
+      "route": "/admin/users/1001",
+      "count": 5
+    },
+    {
+      "route": "/admin/users/1001/edit",
+      "count": 1
+    },
+    {
+      "route": "/admin/roles",
+      "count": 2
+    },
+    {
+      "route": "/admin/roles/new",
+      "count": 12
+    },
+    {
+      "route": "/admin/roles/super_admin",
+      "count": 6
+    },
+    {
+      "route": "/admin/roles/super_admin/edit",
+      "count": 10
+    },
+    {
+      "route": "/admin/depts",
+      "count": 5
+    },
+    {
+      "route": "/admin/audit-logs",
+      "count": 17
+    },
+    {
+      "route": "/admin/agent-executions",
+      "count": 13
+    },
+    {
+      "route": "/admin/agent-executions/1001",
+      "count": 8
+    },
+    {
+      "route": "/admin/settings",
+      "count": 16
+    },
+    {
+      "route": "/admin/monitoring",
+      "count": 12
+    },
+    {
+      "route": "/admin/billing-charges",
+      "count": 9
+    },
+    {
+      "route": "/admin/billing-charges/1001",
+      "count": 9
+    },
+    {
+      "route": "/admin/his-integration",
+      "count": 9
+    },
+    {
+      "route": "/admin/his-integration/1001",
+      "count": 7
+    },
+    {
+      "route": "/admin/adr-submissions",
+      "count": 9
+    },
+    {
+      "route": "/admin/adr-submissions/1001",
+      "count": 13
+    }
+  ]
+}

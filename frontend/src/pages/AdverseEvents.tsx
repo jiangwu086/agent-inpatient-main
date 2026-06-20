@@ -2,6 +2,7 @@ import { Space, Button, Select, Input, Table } from 'antd';
 import { PlusOutlined, ExportOutlined, SearchOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 import { Surface, StatusPill, ViewToggle } from '@/components/ui';
+import { EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
 import { useViewMode } from '@/hooks/useViewMode';
 import { useApiQuery } from '@/hooks/useApi';
 import { adrApi } from '@/api/workbench';
@@ -27,9 +28,12 @@ const severityConf = {
 };
 
 const statusConf = {
+  draft:               { tone: 'neutral' as const, label: '草稿' },
+  submitted:           { tone: 'success' as const, label: '已上报' },
   pending_followup:    { tone: 'warning' as const, label: '待跟踪' },
   submitted_national:  { tone: 'success' as const, label: '已上报国家' },
   closed:              { tone: 'neutral' as const, label: '已关闭' },
+  withdrawn:           { tone: 'neutral' as const, label: '已撤回' },
 };
 
 function fmt(s: string) {
@@ -45,7 +49,7 @@ function AdrCard({ r }: { r: AdrReport }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 4 }}>
             <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>ADR-{r.id}</code>
             <StatusPill tone={sc.tone} dot>{sc.label}</StatusPill>
-            <StatusPill tone={statusConf[r.status].tone}>{statusConf[r.status].label}</StatusPill>
+            <StatusPill tone={statusConf[r.status]?.tone}>{statusConf[r.status]?.label ?? '—'}</StatusPill>
           </div>
           <h3 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#09090b', letterSpacing: '-0.01em' }}>{r.drug}</h3>
           <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a', marginTop: 3 }}>
@@ -89,7 +93,7 @@ export default function AdverseEvents() {
   const [status, setStatus] = useState<string[]>([]);
   const [search, setSearch] = useState('');
 
-  const { data: adrPage } = useApiQuery(
+  const { data: adrPage, isLoading } = useApiQuery(
     ['adr-reports'],
     () => adrApi.list(),
   );
@@ -167,17 +171,17 @@ export default function AdverseEvents() {
 
       {view === 'list' && (
         <Surface padding={0}>
-          <Table dataSource={reports} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+          <Table loading={isLoading} dataSource={reports} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
             scroll={{ x: 'max-content' }}
             columns={[
               { title: '编号', dataIndex: 'id', width: 100, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb' }}>ADR-{v}</code> },
               { title: '患者', width: 140, render: (_, r: AdrReport) => <span><strong>{r.patient}</strong> <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 6 }}>{r.bed}</span></span> },
               { title: '可疑药品', dataIndex: 'drug', width: 140, render: (v) => <strong>{v}</strong> },
               { title: '反应描述', dataIndex: 'reaction', ellipsis: true, render: (v) => <span style={{ fontSize: 12, color: '#3f3f46' }}>{v}</span> },
-              { title: '严重度', dataIndex: 'severity', width: 90, render: (s: any) => <StatusPill tone={severityConf[s as keyof typeof severityConf].tone} dot>{severityConf[s as keyof typeof severityConf].label}</StatusPill> },
+              { title: '严重度', dataIndex: 'severity', width: 90, render: (s: any) => <StatusPill tone={severityConf[s as keyof typeof severityConf]?.tone} dot>{severityConf[s as keyof typeof severityConf]?.label ?? '—'}</StatusPill> },
               { title: '关联性', dataIndex: 'causality', width: 80 },
               { title: '上报人', dataIndex: 'reporter', width: 80 },
-              { title: '状态', dataIndex: 'status', width: 110, render: (s: any) => <StatusPill tone={statusConf[s as keyof typeof statusConf].tone}>{statusConf[s as keyof typeof statusConf].label}</StatusPill> },
+              { title: '状态', dataIndex: 'status', width: 110, render: (s: any) => <StatusPill tone={statusConf[s as keyof typeof statusConf]?.tone}>{statusConf[s as keyof typeof statusConf]?.label ?? '—'}</StatusPill> },
               { title: '上报时间', dataIndex: 'reportedAt', width: 130, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmt(v)}</span> },
               { title: '操作', width: 60, align: 'right' as const, render: () => <a style={{ color: '#2563eb' }}>查看</a> },
             ]}

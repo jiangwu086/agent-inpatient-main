@@ -1,13 +1,16 @@
 // 角色编辑器 (/admin/roles/new + /admin/roles/:id/edit)
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Input, Space, message, Modal } from 'antd';
 import {
   ArrowLeftOutlined, SaveOutlined, RocketOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { adminRoles, adminPermissions } from '@/mock';
+import { adminPermissions } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
+import { useApiQuery } from '@/hooks/useApi';
+import { useQueryClient } from '@tanstack/react-query';
+import { roleApi } from '@/api/iam';
 import type { RoleItem, PermissionCategory } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -47,11 +50,18 @@ export default function RoleEditor() {
   const navigate = useNavigate();
   const { id } = useParams<{ id?: string }>();
   const isEdit = !!id && id !== 'new';
-  const baseRole = useMemo(
-    () => (isEdit ? adminRoles.find((r) => r.id === id) : undefined),
-    [id, isEdit],
+  const { data: baseRole } = useApiQuery(
+    ['iam', 'role', id],
+    () => roleApi.get(id!),
+    { enabled: isEdit },
   );
-  const [draft, setDraft] = useState<DraftRole>(baseRole ? roleToDraft(baseRole) : emptyDraft);
+  const [draft, setDraft] = useState<DraftRole>(emptyDraft);
+  const [saving, setSaving] = useState(false);
+  const qc = useQueryClient();
+  // useMemo 不该用作 effect；baseRole 异步到达后用 useEffect 回填
+  useEffect(() => {
+    if (baseRole) setDraft(roleToDraft(baseRole));
+  }, [baseRole]);
   const [activeCat, setActiveCat] = useState<PermissionCategory>('data');
 
   const togglePerm = (code: string) => {
@@ -103,10 +113,35 @@ export default function RoleEditor() {
       content: isEdit
         ? `角色 ${draft.name} 的权限将立即生效，已绑定的 ${baseRole?.userCount ?? 0} 个用户在 5 分钟内同步`
         : `创建自定义角色 ${draft.name}，初始包含 ${draft.permissions.size} 个权限`,
-      okText: isEdit ? '保存' : '创建', cancelText: '取消',
-      onOk: () => {
-        message.success(isEdit ? '角色已更新' : '角色已创建');
-        navigate(isEdit ? `/admin/roles/${id}` : '/admin/roles');
+      okText: isEdit ? '保存' : '创建',
+      cancelText: '取消',
+      centered: true,
+      okButtonProps: { loading: saving },
+      onOk: async () => {
+        setSaving(true);
+        try {
+          const payload: Partial<RoleItem> = {
+            code: draft.code.trim(),
+            name: draft.name.trim(),
+            description: draft.description,
+            status: draft.status,
+            permissions: Array.from(draft.permissions),
+          };
+          if (isEdit) {
+            await roleApi.update(id!, payload);
+          } else {
+            await roleApi.create(payload);
+          }
+          message.success(isEdit ? '角色已更新' : '角色已创建');
+          qc.invalidateQueries({ queryKey: ['iam', 'roles'] });
+          qc.invalidateQueries({ queryKey: ['iam', 'role', id] });
+          navigate(isEdit ? `/admin/roles/${id}` : '/admin/roles');
+        } catch (e: any) {
+          message.error(e?.message || '保存失败');
+          throw e;  // Modal 保持打开
+        } finally {
+          setSaving(false);
+        }
       },
     });
   };

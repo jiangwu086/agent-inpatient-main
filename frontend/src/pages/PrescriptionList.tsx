@@ -8,8 +8,10 @@ import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { prescriptionReviews as mockPrescriptionReviews } from '@/mock';
 import { RiskBadge, Surface } from '@/components/ui';
+import { EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
 import { useApiQuery } from '@/hooks/useApi';
 import { prescriptionApi } from '@/api/workbench';
+import { billingChargeApi } from '@/api/his';
 import type { PrescriptionReview, SignoffStatus, HisPushStatus } from '@/types';
 
 const mono = "ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -89,6 +91,16 @@ function SignoffIcons({ r }: { r: PrescriptionReview }) {
   );
 }
 
+function medicationStatusInfo(status?: string, endedAt?: string, deletedAt?: string) {
+  const s = String(status ?? '').toLowerCase();
+  if (deletedAt) return { kind: 'deleted', label: '医嘱已删除', color: '#991b1b', bg: '#fee2e2', border: '#fecaca' };
+  if (s === 'cancelled') return { kind: 'cancelled', label: '医嘱已撤销', color: '#991b1b', bg: '#fee2e2', border: '#fecaca' };
+  if (s === 'completed' || endedAt) return { kind: 'completed', label: '医嘱已停用', color: '#9a3412', bg: '#ffedd5', border: '#fed7aa' };
+  if (s === 'on_hold') return { kind: 'on_hold', label: '医嘱暂停', color: '#854d0e', bg: '#fef3c7', border: '#fde68a' };
+  if (s === 'active') return { kind: 'active', label: '医嘱执行中', color: '#166534', bg: '#dcfce7', border: '#bbf7d0' };
+  return null;
+}
+
 function FlowProgress({ status }: { status?: SignoffStatus }) {
   const step = status ? STAGE_INDEX[status] : 0;
   const total = 5;
@@ -128,11 +140,11 @@ export default function PrescriptionList() {
   const navigate = useNavigate();
   const [filter, setFilter] = useState<SignoffStatus | 'all'>('all');
 
-  const { data: pageData } = useApiQuery(
+  const { data: pageData, isLoading } = useApiQuery(
     ['prescription-reviews', 'list'],
     () => prescriptionApi.list(),
   );
-  const prescriptionReviews: PrescriptionReview[] = pageData?.items ?? mockPrescriptionReviews;
+  const prescriptionReviews: PrescriptionReview[] = pageData?.items ?? [];
   const all = prescriptionReviews;
   const counts: Record<string, number> = { all: all.length };
   STATUS_LIST.forEach((s) => {
@@ -181,7 +193,7 @@ export default function PrescriptionList() {
       </div>
 
       <Surface padding={0}>
-        <Table
+        <Table loading={isLoading}
           dataSource={filtered}
           rowKey="id"
           size="middle"
@@ -208,12 +220,30 @@ export default function PrescriptionList() {
             },
             {
               title: '医嘱', width: 180,
-              render: (_, r: PrescriptionReview) => (
-                <div>
-                  <div style={{ fontWeight: 500 }}>{r.drugName}</div>
-                  <div style={{ fontFamily: mono, fontSize: 11, color: '#475569' }}>{r.dosageText}</div>
-                </div>
-              ),
+              render: (_, r: PrescriptionReview) => {
+                const medStatus = medicationStatusInfo(r.medicationStatus, r.medicationEndedAt, r.medicationDeletedAt);
+                return (
+                  <div>
+                    <div style={{ fontWeight: 500 }}>{r.drugName}</div>
+                    <div style={{ fontFamily: mono, fontSize: 11, color: '#475569' }}>{r.dosageText}</div>
+                    {medStatus && medStatus.kind !== 'active' && (
+                      <span style={{
+                        marginTop: 3,
+                        display: 'inline-flex',
+                        padding: '1px 6px',
+                        borderRadius: 4,
+                        border: `1px solid ${medStatus.border}`,
+                        background: medStatus.bg,
+                        color: medStatus.color,
+                        fontSize: 10,
+                        fontWeight: 700,
+                      }}>
+                        {medStatus.label}
+                      </span>
+                    )}
+                  </div>
+                );
+              },
             },
             {
               title: '流程状态', width: 200,
@@ -268,14 +298,20 @@ export default function PrescriptionList() {
                 return (
                   <Space size={4} onClick={(e) => e.stopPropagation()}>
                     {stale && (
-                      <Button size="small" icon={<BellOutlined />}
-                        onClick={() => message.info(`已向医生 ${r.signoff?.pharmacistDecided?.actorName ?? ''} 发送催办`)}>
-                        催办
-                      </Button>
+                      <Tooltip title="催办需 SMS/IM 通道，将在后台告警出口完成后启用">
+                        <Button size="small" icon={<BellOutlined />} disabled>催办</Button>
+                      </Tooltip>
                     )}
-                    {billingFailed && (
+                    {billingFailed && r.billingCharge && (
                       <Button size="small" type="primary" danger icon={<ReloadOutlined />}
-                        onClick={() => message.success(`已加入重试队列 · ${r.billingCharge?.id}`)}>
+                        onClick={async () => {
+                          try {
+                            await billingChargeApi.retry(r.billingCharge!.id);
+                            message.success(`已加入重试队列 · ${r.billingCharge!.id}`);
+                          } catch (e: any) {
+                            message.error(e?.message || '重试失败');
+                          }
+                        }}>
                         重试回写
                       </Button>
                     )}

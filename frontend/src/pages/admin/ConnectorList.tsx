@@ -6,8 +6,10 @@ import {
 } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { connectorsFull } from '@/mock';
 import { StatusPill, Surface, ViewToggle } from '@/components/ui';
+import { TableEmpty, EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { connectorApi, preflightApi, type PreflightIssue } from '@/api/connector';
 import { useViewMode } from '@/hooks/useViewMode';
 import type { ConnectorItem } from '@/types';
 
@@ -17,8 +19,9 @@ const statusConf = {
   error:  { tone: 'danger'  as const, label: '错误' },
 };
 
-const sourceTypeIcons = {
+const sourceTypeIcons: Record<ConnectorItem['sourceType'], { icon: React.ReactNode; label: string; short: string }> = {
   db_pull:           { icon: <DatabaseOutlined />, label: 'DB Pull',           short: 'DB' },
+  rest_api_pull:     { icon: <ApiOutlined />,      label: 'REST API Pull',     short: 'REST' },
   hl7_mllp:          { icon: <ApiOutlined />,      label: 'HL7 v2 MLLP',       short: 'HL7' },
   fhir_subscription: { icon: <ApiOutlined />,      label: 'FHIR Subscription', short: 'FHIR' },
   webhook:           { icon: <GlobalOutlined />,   label: 'REST Webhook',      short: 'WHK' },
@@ -35,11 +38,17 @@ export default function ConnectorList() {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<'all' | 'active' | 'paused' | 'error'>('all');
 
+  const { data: connectorPage, isLoading } = useApiQuery(['connector', 'connectors'], () => connectorApi.list({ page: 1, size: 200 }));
+  const { data: preflightIssues } = useApiQuery(['connector', 'preflight'], () => preflightApi.issues());
+  const connectorsFull: ConnectorItem[] = connectorPage?.items ?? [];
+  const hasActiveFilter = filter !== 'all' || !!search;
+  const clearFilters = () => { setFilter('all'); setSearch(''); };
+
   const filtered = useMemo(() => connectorsFull.filter((c) => {
     if (filter !== 'all' && c.status !== filter) return false;
     if (search && !(`${c.name}${c.code}${c.endpoint}${c.vendor ?? ''}`.toLowerCase().includes(search.toLowerCase()))) return false;
     return true;
-  }), [search, filter]);
+  }), [search, filter, connectorsFull]);
 
   const stats = useMemo(() => ({
     total: connectorsFull.length,
@@ -47,10 +56,11 @@ export default function ConnectorList() {
     paused: connectorsFull.filter((c) => c.status === 'paused').length,
     error: connectorsFull.filter((c) => c.status === 'error').length,
     todayEvents: connectorsFull.reduce((s, c) => s + c.todayEvents, 0),
-  }), []);
+  }), [connectorsFull]);
 
   return (
     <div>
+      <PreflightBanner issues={preflightIssues ?? []} />
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
         marginBottom: 16, gap: 12, flexWrap: 'wrap',
@@ -68,7 +78,7 @@ export default function ConnectorList() {
                 key={k}
                 type={filter === k ? 'primary' : 'default'}
                 onClick={() => setFilter(k)}
-              >{k === 'all' ? '全部' : statusConf[k].label}</Button>
+              >{k === 'all' ? '全部' : statusConf[k]?.label ?? '—'}</Button>
             ))}
           </Space.Compact>
           <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace' }}>
@@ -84,10 +94,15 @@ export default function ConnectorList() {
 
       {view === 'list' && (
         <Surface padding={0}>
-          <Table
+          <Table loading={isLoading}
             dataSource={filtered} rowKey="id" size="middle"
             pagination={false}
             scroll={{ x: 'max-content' }}
+            locale={{ emptyText: <TableEmpty
+              icon={hasActiveFilter ? 'filter' : 'connector'}
+              title={hasActiveFilter ? '没有匹配的 Connector' : '数据接入服务就绪'}
+              action={hasActiveFilter ? { label: '清空筛选', onClick: clearFilters, type: 'default' } : { label: '新建 Connector', onClick: () => navigate('/admin/connectors/new'), type: 'primary' }}
+            /> }}
             onRow={(r) => ({ onClick: () => navigate(`/admin/connectors/${r.id}`), style: { cursor: 'pointer' } })}
             columns={[
               {
@@ -131,7 +146,7 @@ export default function ConnectorList() {
               },
               {
                 title: '状态', dataIndex: 'status', width: 90,
-                render: (s: 'active' | 'paused' | 'error') => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill>,
+                render: (s: 'active' | 'paused' | 'error') => <StatusPill tone={statusConf[s]?.tone} dot>{statusConf[s]?.label ?? '—'}</StatusPill>,
               },
               {
                 title: '', width: 140, align: 'right' as const,
@@ -157,9 +172,21 @@ export default function ConnectorList() {
       )}
 
       {view === 'cards' && (
-        <div style={{ display: 'grid', gap: 10 }}>
-          {filtered.map((c) => <ConnectorCard key={c.id} c={c} />)}
-        </div>
+        filtered.length === 0
+          ? (
+            <Surface padding={0}>
+              <EmptyState
+                icon={hasActiveFilter ? 'filter' : 'connector'}
+                title={hasActiveFilter ? '没有匹配的 Connector' : '数据接入服务就绪'}
+                action={hasActiveFilter ? { label: '清空筛选', onClick: clearFilters, type: 'default' } : { label: '新建 Connector', onClick: () => navigate('/admin/connectors/new'), type: 'primary' }}
+              />
+            </Surface>
+          )
+          : (
+            <div style={{ display: 'grid', gap: 10 }}>
+              {filtered.map((c) => <ConnectorCard key={c.id} c={c} />)}
+            </div>
+          )
       )}
     </div>
   );
@@ -181,7 +208,7 @@ function ConnectorCard({ c }: { c: ConnectorItem }) {
               <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
                 <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#0f172a' }}>{c.name}</h3>
                 <code style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, color: '#64748b' }}>{c.code}</code>
-                <StatusPill tone={statusConf[c.status].tone} dot>{statusConf[c.status].label}</StatusPill>
+                <StatusPill tone={statusConf[c.status]?.tone} dot>{statusConf[c.status]?.label ?? '—'}</StatusPill>
                 <StatusPill tone="accent">{sourceTypeIcons[c.sourceType].label}</StatusPill>
               </div>
               <div style={{ marginTop: 3, fontSize: 11, color: '#94a3b8' }}>
@@ -197,7 +224,7 @@ function ConnectorCard({ c }: { c: ConnectorItem }) {
           }}>{c.endpoint}</div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 20 }}>
-            <KpiSmall label="最后同步" value={fmtDateTime(c.lastSyncAt)}
+            <KpiSmall label="最后同步" value={c.lastSyncAt ? fmtDateTime(c.lastSyncAt) : '未拉取过'}
               color={c.status === 'error' ? '#dc2626' : '#0f172a'} />
             <KpiSmall label="今日事件" value={c.todayEvents.toLocaleString('zh-CN')} color="#0f172a" />
             <KpiSmall label="成功率" value={`${(c.successRate * 100).toFixed(1)}%`}
@@ -245,6 +272,40 @@ function KpiSmall({ label, value, color, detail }: { label: string; value: strin
         fontSize: 13, fontWeight: 600, color, marginTop: 2, fontVariantNumeric: 'tabular-nums',
       }}>{value}</div>
       {detail && <div style={{ marginTop: 2, fontSize: 10, color: '#cbd5e1', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{detail}</div>}
+    </div>
+  );
+}
+
+
+function PreflightBanner({ issues }: { issues: PreflightIssue[] }) {
+  if (!issues || issues.length === 0) return null;
+  const critical = issues.filter((i) => i.level === 'critical');
+  const warnings = issues.filter((i) => i.level === 'warning');
+  const infos    = issues.filter((i) => i.level === 'info');
+  if (critical.length === 0 && warnings.length === 0 && infos.length === 0) return null;
+
+  const tone = critical.length > 0 ? 'danger' : warnings.length > 0 ? 'warning' : 'info';
+  const bg = tone === 'danger' ? '#fef2f2' : tone === 'warning' ? '#fff7ed' : '#eff6ff';
+  const fg = tone === 'danger' ? '#991b1b' : tone === 'warning' ? '#9a3412' : '#1e40af';
+  const bd = tone === 'danger' ? '#fecaca' : tone === 'warning' ? '#fed7aa' : '#dbeafe';
+
+  return (
+    <div style={{
+      marginBottom: 14, padding: '10px 14px',
+      background: bg, border: `1px solid ${bd}`, borderRadius: 6,
+      fontSize: 12, color: fg, lineHeight: 1.6,
+    }}>
+      <div style={{ fontWeight: 600, marginBottom: 4 }}>
+        部署前置检查：发现 {critical.length} 项严重 · {warnings.length} 项警告 · {infos.length} 项提示
+      </div>
+      <ul style={{ margin: 0, paddingLeft: 18 }}>
+        {[...critical, ...warnings, ...infos].map((i) => (
+          <li key={i.code}>
+            <code style={{ fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace', fontSize: 11, marginRight: 6 }}>{i.code}</code>
+            {i.message}
+          </li>
+        ))}
+      </ul>
     </div>
   );
 }

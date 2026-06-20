@@ -1,0 +1,66 @@
+# ───────────────────────────────────────────────────────────────
+# Dev-only compose overlay — bring up mock-his alongside the main stack.
+#
+# 用法：
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up -d
+#
+# **绝对不要把这份文件用于生产/医院部署**：mock-his 包含合成数据，
+# 部署到医院时只用 docker-compose.yml，本文件不引用。
+# ───────────────────────────────────────────────────────────────
+
+services:
+
+  # ─── mock-his PostgreSQL ────────────────────────────────────
+  inpatient-mock-his:
+    build:
+      context: ./mock-his/pg
+    image: local/inpatient-mock-his:latest
+    container_name: inpatient-mock-his
+    environment:
+      POSTGRES_USER: mockhis
+      POSTGRES_PASSWORD: mockhis_dev_only
+      POSTGRES_DB: mock_his
+      TZ: Asia/Shanghai
+    ports:
+      # 仅本机回环可达，避免开发机被公网扫到
+      - "127.0.0.1:5434:5432"
+    volumes:
+      - mock_his_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "mockhis", "-d", "mock_his"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  # ─── mock-his PostgREST（仅供 HIS UI 内部用，不暴露宿主）────
+  inpatient-mock-his-api:
+    build:
+      context: ./mock-his/api
+    image: local/inpatient-mock-his-api:latest
+    container_name: inpatient-mock-his-api
+    environment:
+      PGRST_DB_URI: "postgres://mockhis:mockhis_dev_only@inpatient-mock-his:5432/mock_his"
+      PGRST_DB_SCHEMA: "mock_his"
+      PGRST_DB_ANON_ROLE: "mock_anon"
+      PGRST_SERVER_PORT: "3000"
+      TZ: Asia/Shanghai
+    depends_on:
+      inpatient-mock-his:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ─── mock-his UI (nginx + 静态 HTML) ─────────────────────────
+  inpatient-mock-his-ui:
+    build:
+      context: ./mock-his/ui
+    image: local/inpatient-mock-his-ui:latest
+    container_name: inpatient-mock-his-ui
+    ports:
+      - "127.0.0.1:18099:80"      # 本地访问：http://localhost:18099
+    depends_on:
+      - inpatient-mock-his-api
+    restart: unless-stopped
+
+volumes:
+  mock_his_pgdata:

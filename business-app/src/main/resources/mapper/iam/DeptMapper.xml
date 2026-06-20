@@ -4,28 +4,28 @@
 
     <select id="listDeptsWithExt" resultType="java.util.LinkedHashMap">
         SELECT d.id,
-               d.parent_id          AS parentId,
+               d.parent_id          AS "parentId",
                d.code,
                d.name,
                d.level,
                d.path,
-               d.sort_order         AS sortOrder,
-               d.created_at         AS createdAt,
-               d.updated_at         AS lastModifiedAt,
+               d.sort_order         AS "sortOrder",
+               d.created_at         AS "createdAt",
+               d.updated_at         AS "lastModifiedAt",
                d.source,
-               d.source_system      AS sourceSystem,
-               d.source_id          AS sourceId,
+               d.source_system      AS "sourceSystem",
+               d.source_id          AS "sourceId",
                de.kind,
-               de.his_code          AS hisCode,
-               de.manager_user_id   AS managerUserId,
-               de.pharmacist_in_charge_user_id AS pharmacistInChargeUserId,
+               de.his_code          AS "hisCode",
+               de.manager_user_id   AS "managerUserId",
+               de.pharmacist_in_charge_user_id AS "pharmacistInChargeUserId",
                de.phone,
                de.location,
-               de.bed_count         AS bedCount,
+               de.bed_count         AS "bedCount",
                COALESCE(de.status, 'active') AS status,
-               mu.display_name      AS managerName,
-               pu.display_name      AS pharmacistInChargeName,
-               (SELECT COUNT(1) FROM iam_user_dept ud WHERE ud.dept_id = d.id) AS staffCount
+               mu.display_name      AS "managerName",
+               pu.display_name      AS "pharmacistInChargeName",
+               (SELECT COUNT(1) FROM iam_user_dept ud WHERE ud.dept_id = d.id) AS "staffCount"
         FROM iam_dept d
         LEFT JOIN iam_dept_ext de ON de.dept_id = d.id
         LEFT JOIN iam_user mu ON mu.id = de.manager_user_id
@@ -36,26 +36,26 @@
 
     <select id="selectDeptDetail" resultType="java.util.LinkedHashMap">
         SELECT d.id,
-               d.parent_id          AS parentId,
+               d.parent_id          AS "parentId",
                d.code,
                d.name,
                d.level,
                d.path,
-               d.created_at         AS createdAt,
-               d.updated_at         AS lastModifiedAt,
+               d.created_at         AS "createdAt",
+               d.updated_at         AS "lastModifiedAt",
                d.source,
-               d.source_system      AS sourceSystem,
-               d.source_id          AS sourceId,
+               d.source_system      AS "sourceSystem",
+               d.source_id          AS "sourceId",
                de.kind,
-               de.his_code          AS hisCode,
-               de.manager_user_id   AS managerUserId,
-               de.pharmacist_in_charge_user_id AS pharmacistInChargeUserId,
+               de.his_code          AS "hisCode",
+               de.manager_user_id   AS "managerUserId",
+               de.pharmacist_in_charge_user_id AS "pharmacistInChargeUserId",
                de.phone,
                de.location,
-               de.bed_count         AS bedCount,
+               de.bed_count         AS "bedCount",
                COALESCE(de.status, 'active') AS status,
-               mu.display_name      AS managerName,
-               pu.display_name      AS pharmacistInChargeName
+               mu.display_name      AS "managerName",
+               pu.display_name      AS "pharmacistInChargeName"
         FROM iam_dept d
         LEFT JOIN iam_dept_ext de ON de.dept_id = d.id
         LEFT JOIN iam_user mu ON mu.id = de.manager_user_id

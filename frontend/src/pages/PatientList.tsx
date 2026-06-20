@@ -6,15 +6,15 @@ import {
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { patients as mockPatients } from '@/mock';
 import { RiskBadge, StatusPill, Surface, PageTitle, ViewToggle } from '@/components/ui';
+import { EmptyState, TableEmpty, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
 import { useViewMode } from '@/hooks/useViewMode';
 import { useApiQuery } from '@/hooks/useApi';
 import { patientApi } from '@/api/cdr';
 import type { Patient } from '@/types';
 
 function PatientCard({ p, navigate }: { p: Patient; navigate: any }) {
-  const dayColor = p.lengthOfStayDays <= 1 ? '#2563eb' : p.lengthOfStayDays >= 7 ? '#d97706' : '#71717a';
+  const dayColor = (p.lengthOfStayDays ?? 0) <= 1 ? '#2563eb' : (p.lengthOfStayDays ?? 0) >= 7 ? '#d97706' : '#71717a';
   const medCount = (p.medications?.length ?? p.currentMedications?.length) ?? 0;
   return (
     <Surface hoverable onClick={() => navigate(`/patients/${p.id}`)} padding={12}>
@@ -22,7 +22,7 @@ function PatientCard({ p, navigate }: { p: Patient; navigate: any }) {
         <Avatar size={32} style={{
           background: p.gender === 'male' ? 'linear-gradient(135deg, #2563eb, #3b82f6)' : 'linear-gradient(135deg, #be185d, #ec4899)',
           fontSize: 13, fontWeight: 600, flexShrink: 0,
-        }}>{p.name.charAt(0)}</Avatar>
+        }}>{(p.name ?? '?').charAt(0)}</Avatar>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
             <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#09090b', letterSpacing: '-0.01em' }}>{p.name}</h3>
@@ -45,9 +45,9 @@ function PatientCard({ p, navigate }: { p: Patient; navigate: any }) {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: 11 }}>
         <Tooltip title="入院日期 · 住院天数">
           <span style={{ fontFamily: "'JetBrains Mono'", color: '#71717a' }}>
-            <span style={{ color: '#3f3f46' }}>{p.admittedAt.substring(5, 10)}</span>
+            <span style={{ color: '#3f3f46' }}>{p.admittedAt ? p.admittedAt.substring(5, 10) : '—'}</span>
             <span style={{ color: '#d4d4d8' }}> · </span>
-            <span style={{ color: dayColor, fontWeight: 500 }}>D{p.lengthOfStayDays}</span>
+            <span style={{ color: dayColor, fontWeight: 500 }}>D{p.lengthOfStayDays ?? '—'}</span>
           </span>
         </Tooltip>
         <Space size={10}>
@@ -88,31 +88,38 @@ export default function PatientList() {
   const [tag, setTag] = useState<string[]>([]);
   const [selected, setSelected] = useState<number[]>([]);
 
-  const { data: pPage } = useApiQuery(
+  const { data: pPage, isLoading } = useApiQuery(
     ['cdr', 'patients', { page: 1, size: 200, q: search }],
     () => patientApi.list({ page: 1, size: 200, q: search }),
   );
-  const patients: Patient[] = pPage?.items ?? mockPatients;
+  // 真接口优先：返回 {items: []} 时就是 0 条，不再用 mock 兜底
+  const patients: Patient[] = pPage?.items ?? [];
+
+  const hasActiveFilter = risk.length > 0 || dept.length > 0 || stage.length > 0 || tag.length > 0 || !!search;
+  const clearFilters = () => { setRisk([]); setDept([]); setStage([]); setTag([]); setSearch(''); };
 
   const filtered = patients.filter((p) => {
     if (search) {
       const s = search.toLowerCase();
-      if (!p.name.toLowerCase().includes(s) && !p.mrn.includes(search) && !p.bedNo.includes(search)) return false;
+      const inName = (p.name ?? '').toLowerCase().includes(s);
+      const inMrn  = (p.mrn ?? '').includes(search);
+      const inBed  = (p.bedNo ?? '').includes(search);
+      if (!inName && !inMrn && !inBed) return false;
     }
     if (risk.length > 0 && !risk.includes(p.riskLevel)) return false;
-    if (dept.length > 0 && !dept.some((d) => p.deptName.includes(d))) return false;
+    if (dept.length > 0 && !dept.some((d) => p.deptName?.includes(d))) return false;
     if (stage.length > 0) {
       const has = (k: string) => {
-        if (k === 'new')         return p.lengthOfStayDays <= 1;
-        if (k === 'long-stay')   return p.lengthOfStayDays >= 7;
-        if (k === 'discharge')   return p.tags.includes('待出院');
+        if (k === 'new')         return (p.lengthOfStayDays ?? 0) <= 1;
+        if (k === 'long-stay')   return (p.lengthOfStayDays ?? 0) >= 7;
+        if (k === 'discharge')   return p.tags?.includes('待出院');
         return false;
       };
       if (!stage.some(has)) return false;
     }
     if (tag.length > 0) {
       const has = (k: string) => {
-        if (k === 'with-alerts') return p.aiAlerts > 0;
+        if (k === 'with-alerts') return (p.aiAlerts ?? 0) > 0;
         if (k === 'allergic')    return (p.allergies?.length ?? 0) > 0;
         if (k === 'ckd')         return p.pastConditions?.some((c) => c.includes('CKD'));
         return false;
@@ -154,8 +161,8 @@ export default function PatientList() {
             mode="multiple" allowClear placeholder="科室" value={dept} onChange={setDept}
             style={{ minWidth: 140 }} maxTagCount="responsive"
             options={[
-              { value: '心血管内科', label: `心血管内科 (${patients.filter((p) => p.deptName.includes('心血管内科')).length})` },
-              { value: 'ICU', label: `ICU (${patients.filter((p) => p.deptName.includes('ICU')).length})` },
+              { value: '心血管内科', label: `心血管内科 (${patients.filter((p) => p.deptName?.includes('心血管内科')).length})` },
+              { value: 'ICU', label: `ICU (${patients.filter((p) => p.deptName?.includes('ICU')).length})` },
               { value: '肾内', label: '肾内 (0)' },
             ]}
           />
@@ -163,9 +170,9 @@ export default function PatientList() {
             mode="multiple" allowClear placeholder="阶段" value={stage} onChange={setStage}
             style={{ minWidth: 140 }} maxTagCount="responsive"
             options={[
-              { value: 'new',       label: `新入院 24h (${patients.filter((p) => p.lengthOfStayDays <= 1).length})` },
-              { value: 'long-stay', label: `长住院 ≥7天 (${patients.filter((p) => p.lengthOfStayDays >= 7).length})` },
-              { value: 'discharge', label: `待出院 (${patients.filter((p) => p.tags.includes('待出院')).length})` },
+              { value: 'new',       label: `新入院 24h (${patients.filter((p) => (p.lengthOfStayDays ?? 0) <= 1).length})` },
+              { value: 'long-stay', label: `长住院 ≥7天 (${patients.filter((p) => (p.lengthOfStayDays ?? 0) >= 7).length})` },
+              { value: 'discharge', label: `待出院 (${patients.filter((p) => p.tags?.includes('待出院')).length})` },
             ]}
           />
           <Select
@@ -214,19 +221,44 @@ export default function PatientList() {
       </div>
 
       {view === 'cards' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
-          {filtered.map((p) => <PatientCard key={p.id} p={p} navigate={navigate} />)}
-        </div>
+        isLoading && patients.length === 0
+          ? <CardListSkeleton count={9} />
+          : filtered.length === 0
+            ? (
+              <Surface padding={0}>
+                <EmptyState
+                  icon={hasActiveFilter ? 'filter' : 'patient'}
+                  title={hasActiveFilter ? '没有匹配的患者' : '暂无患者数据'}
+                  action={hasActiveFilter ? { label: '清空筛选', onClick: clearFilters, type: 'default' } : undefined}
+                />
+              </Surface>
+            )
+            : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
+                {filtered.map((p) => <PatientCard key={p.id} p={p} navigate={navigate} />)}
+              </div>
+            )
       )}
 
       {view === 'list' && (
-        <Surface padding={0}>
+        isLoading && patients.length === 0
+          ? <TableSkeleton rows={10} cols={9} />
+          : <Surface padding={0}>
           <Table
             dataSource={filtered}
             rowKey="id"
             size="middle"
             pagination={{ pageSize: 20 }}
             scroll={{ x: 'max-content' }}
+            locale={{
+              emptyText: (
+                <TableEmpty
+                  icon={hasActiveFilter ? 'filter' : 'patient'}
+                  title={hasActiveFilter ? '没有匹配的患者' : '暂无患者数据'}
+                  action={hasActiveFilter ? { label: '清空筛选', onClick: clearFilters, type: 'default' } : undefined}
+                />
+              ),
+            }}
             rowSelection={{ selectedRowKeys: selected, onChange: (keys) => setSelected(keys as number[]) }}
             onRow={(p) => ({ onClick: () => navigate(`/patients/${p.id}`), style: { cursor: 'pointer' } })}
             columns={[
@@ -235,7 +267,7 @@ export default function PatientList() {
                 title: '患者', width: 140,
                 render: (_, p: Patient) => (
                   <Space size={6}>
-                    <Avatar size={24} style={{ background: p.gender === 'male' ? 'linear-gradient(135deg, #2563eb, #3b82f6)' : 'linear-gradient(135deg, #be185d, #ec4899)', fontSize: 10, fontWeight: 600 }}>{p.name.charAt(0)}</Avatar>
+                    <Avatar size={24} style={{ background: p.gender === 'male' ? 'linear-gradient(135deg, #2563eb, #3b82f6)' : 'linear-gradient(135deg, #be185d, #ec4899)', fontSize: 10, fontWeight: 600 }}>{(p.name ?? '?').charAt(0)}</Avatar>
                     <div>
                       <div style={{ fontWeight: 500, fontSize: 13 }}>{p.name}</div>
                       <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>{p.age} · {p.gender === 'male' ? '男' : '女'}</div>
@@ -254,9 +286,9 @@ export default function PatientList() {
                 title: '入院 / 天数', width: 110,
                 render: (_, p: Patient) => (
                   <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11 }}>
-                    <span>{p.admittedAt.substring(5, 10)}</span>
+                    <span>{p.admittedAt ? p.admittedAt.substring(5, 10) : '—'}</span>
                     <span style={{ color: '#d4d4d8' }}> · </span>
-                    <span style={{ color: p.lengthOfStayDays >= 7 ? '#d97706' : '#71717a' }}>D{p.lengthOfStayDays}</span>
+                    <span style={{ color: (p.lengthOfStayDays ?? 0) >= 7 ? '#d97706' : '#71717a' }}>D{p.lengthOfStayDays ?? '—'}</span>
                   </span>
                 ),
               },

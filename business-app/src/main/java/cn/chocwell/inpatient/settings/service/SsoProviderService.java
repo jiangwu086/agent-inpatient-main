@@ -42,7 +42,7 @@ public class SsoProviderService {
         req.setCreatedAt(OffsetDateTime.now());
         req.setUpdatedAt(OffsetDateTime.now());
         req.setOrgId(1L);
-        mapper.insert(req);
+        mapper.insertProvider(req);
         return req;
     }
 
@@ -55,27 +55,18 @@ public class SsoProviderService {
         if (req.getDomain() != null) cur.setDomain(req.getDomain());
         if (req.getConfigJson() != null) cur.setConfigJson(req.getConfigJson());
         cur.setUpdatedAt(OffsetDateTime.now());
-        mapper.updateById(cur);
+        mapper.updateProvider(cur);
         return cur;
     }
 
     @Transactional
     public void delete(Long id) {
         SysSsoProvider cur = get(id);
-        cur.setDeletedAt(OffsetDateTime.now());
-        mapper.updateById(cur);
+        mapper.softDelete(id, OffsetDateTime.now());
     }
 
-    /** 测试连接占位 */
     public Map<String, Object> testConnection(Long id) {
         SysSsoProvider cur = get(id);
-        // B8 真接协议；B6 仅校验配置非空
-        boolean ok = cur.getDomain() != null && !cur.getDomain().isBlank();
-        return Map.of(
-                "id", id,
-                "code", cur.getCode(),
-                "ok", ok,
-                "message", ok ? "配置完整（未真正连接，B8 实现）" : "domain 未填"
-        );
+        throw new BusinessException(ErrorCode.BUSINESS, "SSO 真实连通性测试尚未接入，不能返回模拟成功");
     }
 }

@@ -21,6 +21,9 @@ export interface InpatientReviewListItem {
   id: string;
   patient_id: string;
   patient_name?: string;
+  bed_no?: string;
+  dept_name?: string;
+  attending?: string;
   encounter_id?: string;
   status: string;            // running / pending_review / approved / dismissed / failed
   current_step?: number;
@@ -29,6 +32,40 @@ export interface InpatientReviewListItem {
   reviewed_at?: string;
   created_at?: string;
   updated_at?: string;
+  finding_count?: number;
+  interaction_count?: number;
+  adverse_count?: number;
+  advice_count?: number;
+}
+
+export interface ReviewCandidate {
+  id: string;
+  name?: string;
+  gender?: string;
+  birthDate?: string;
+  bedNo?: string;
+  deptName?: string;
+  attending?: string;
+  admittedAt?: string;
+  dischargedAt?: string;
+  admitDiagnosis?: string;
+  diagnosesText?: string;
+  lastReviewStatus?: string;
+  lastReviewId?: string;
+  lastReviewAt?: string;
+}
+
+export interface CandidateFilter {
+  dept?: string;
+  doctor?: string;
+  admittedFrom?: string;
+  admittedTo?: string;
+  dischargedFrom?: string;
+  dischargedTo?: string;
+  diagnosis?: string;
+  drug?: string;
+  procedure?: string;
+  q?: string;
 }
 
 export interface InpatientReviewDetail extends InpatientReviewListItem {
@@ -60,6 +97,13 @@ export const inpatientReviewApi = {
     return call<{ id: string; status: string; doctorNotified?: boolean }>(
       `/api/v1/inpatient-review/reports/${id}/review`,
       { method: 'POST', data: body },
+    );
+  },
+  /** 发起诊查·候选患者多维筛选（科室/医生/出入院日期/疾病/药品/项目组合）。 */
+  candidates(params?: CandidateFilter): Promise<ReviewCandidate[]> {
+    return callList<ReviewCandidate>(
+      '/api/v1/inpatient-review/candidates',
+      { method: 'GET', params },
     );
   },
   /** 对某患者启动六步诊查（同步，约 30-60s，故单独放长超时）。返回执行结果。 */

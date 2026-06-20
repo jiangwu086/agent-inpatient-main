@@ -7,9 +7,11 @@ import {
   CheckCircleOutlined, ExclamationCircleOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { mappingRules } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
-import type { MappingRuleItem, MappingFieldRule } from '@/types';
+import { EmptyState } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { mappingApi } from '@/api/connector';
+import type { MappingRuleItem, MappingFieldRule, MappingRuleType } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
@@ -19,13 +21,14 @@ const statusConf = {
   archived: { tone: 'neutral' as const, label: '归档' },
 };
 
-const typeMeta = {
+const typeMeta: Record<MappingRuleType, { color: string; short: string; desc: string }> = {
   direct:      { color: '#2563eb', short: '直连',   desc: '原样拷贝' },
   value_map:   { color: '#0891b2', short: '值映射', desc: '枚举值翻译' },
   dictionary:  { color: '#0891b2', short: '字典',   desc: '查字典对齐到标准' },
   expression:  { color: '#7c3aed', short: '表达式', desc: 'DSL 表达式计算' },
   llm_extract: { color: '#dc2626', short: 'LLM',    desc: 'LLM 抽取/结构化' },
   constant:    { color: '#71717a', short: '常量',   desc: '固定值' },
+  filter:      { color: '#ea580c', short: '过滤',   desc: '行级开关：条件不满足则跳过整行' },
 };
 
 const fmtDateTime = (s?: string) => s ? new Date(s).toLocaleString('zh-CN', {
@@ -36,10 +39,23 @@ export default function MappingDetail() {
   useHideChromeOnMount();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const m: MappingRuleItem = useMemo(
-    () => mappingRules.find((x) => String(x.id) === id) ?? mappingRules[0],
-    [id],
+  const { data: mData, isLoading } = useApiQuery(
+    ['connector', 'mapping', id],
+    () => mappingApi.get(id!),
+    { enabled: !!id },
   );
+  if (!mData) {
+    return (
+      <div style={{ margin: -24, height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff' }}>
+        <EmptyState
+          icon="connector"
+          title={isLoading ? '加载中…' : 'Mapping 不存在'}
+          action={{ label: '返回列表', onClick: () => navigate('/admin/mappings'), type: 'default' }}
+        />
+      </div>
+    );
+  }
+  const m: MappingRuleItem = mData;
 
   return (
     <div style={{ margin: -24, height: '100vh', display: 'flex', flexDirection: 'column', background: '#ffffff' }}>
@@ -59,7 +75,7 @@ export default function MappingDetail() {
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <code style={{ fontFamily: MONO, fontSize: 14, color: '#0f172a', fontWeight: 600 }}>{m.code}</code>
                 <span style={{ fontFamily: MONO, fontSize: 12, color: '#94a3b8' }}>v{m.version}</span>
-                <StatusPill tone={statusConf[m.status].tone} dot>{statusConf[m.status].label}</StatusPill>
+                <StatusPill tone={statusConf[m.status]?.tone} dot>{statusConf[m.status]?.label ?? '—'}</StatusPill>
                 <StatusPill tone="accent">{m.resourceLabel}</StatusPill>
                 <code style={{ fontFamily: MONO, fontSize: 11, color: '#94a3b8' }}>{m.resourceType}</code>
               </div>
@@ -73,7 +89,7 @@ export default function MappingDetail() {
             </div>
           </Space>
           <Space size={6}>
-            <Button size="small" icon={<ThunderboltOutlined />} onClick={() => message.success('测试已运行（mock）')}>测试运行</Button>
+            <Button size="small" icon={<ThunderboltOutlined />} onClick={() => message.warning('真实 Mapping 测试接口尚未接入，当前不能执行')}>测试运行</Button>
             <Button size="small" type="primary" icon={<EditOutlined />} onClick={() => navigate(`/admin/mappings/${m.id}/edit`)}>编辑</Button>
           </Space>
         </div>
@@ -196,15 +212,15 @@ function TestTab({ m }: { m: MappingRuleItem }) {
 
   const runTest = () => {
     setRan(true);
-    setOutput(m.sampleOutput ?? '{\n  "status": "ok"\n}');
-    message.success('测试已运行（mock），耗时 142ms');
+    setOutput('真实 Mapping 测试接口尚未接入，当前不能执行。');
+    message.warning('真实 Mapping 测试接口尚未接入，当前不能执行');
   };
 
   return (
     <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
       <Surface padding={14}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-          <SectionHeader title="测试 Payload" subtitle="模拟一条原始记录，验证 mapping 输出" />
+          <SectionHeader title="测试 Payload" subtitle="输入一条原始记录，验证 mapping 输出" />
           <Space>
             <Button size="small" onClick={() => setInput(m.sampleInput ?? '{}')}>恢复示例</Button>
             <Button size="small" type="primary" icon={<ThunderboltOutlined />} onClick={runTest}>运行测试</Button>
@@ -301,7 +317,7 @@ function HistoryTab({ m }: { m: MappingRuleItem }) {
             },
             {
               title: '状态', dataIndex: 'status', width: 100,
-              render: (s) => <StatusPill tone={statusConf[s as keyof typeof statusConf].tone} dot>{statusConf[s as keyof typeof statusConf].label}</StatusPill>,
+              render: (s) => <StatusPill tone={statusConf[s as keyof typeof statusConf]?.tone} dot>{statusConf[s as keyof typeof statusConf]?.label ?? '—'}</StatusPill>,
             },
             {
               title: '改动', dataIndex: 'fieldDiff', width: 240,

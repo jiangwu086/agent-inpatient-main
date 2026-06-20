@@ -30,10 +30,11 @@ export function Section({ title, subtitle, action, children, style }:
 
 // ---------- Surface ----------
 
-export function Surface({ children, padding = 16, style, hoverable = false, onClick, inset = false }:
-  { children: ReactNode; padding?: number; style?: CSSProperties; hoverable?: boolean; onClick?: () => void; inset?: boolean }) {
+export function Surface({ children, padding = 16, style, hoverable = false, onClick, inset = false, id }:
+  { children: ReactNode; padding?: number; style?: CSSProperties; hoverable?: boolean; onClick?: () => void; inset?: boolean; id?: string }) {
   return (
     <div
+      id={id}
       onClick={onClick}
       style={{
         background: inset ? '#fafaf9' : '#ffffff',
@@ -121,7 +122,7 @@ export function StatusPill({ children, tone = 'neutral', dot }: {
   tone?: keyof typeof pillTones;
   dot?: boolean;
 }) {
-  const t = pillTones[tone];
+  const t = pillTones[tone] ?? pillTones.neutral;
   return (
     <span style={{
       display: 'inline-flex', alignItems: 'center', gap: 5,
@@ -139,14 +140,17 @@ export function StatusPill({ children, tone = 'neutral', dot }: {
 
 // ---------- RiskBadge ----------
 
-export function RiskBadge({ level }: { level: 'high' | 'medium' | 'low' | 'normal' }) {
-  const cfg = {
-    high:   { tone: 'danger',  label: '高危' },
-    medium: { tone: 'warning', label: '中危' },
-    low:    { tone: 'info',    label: '关注' },
-    normal: { tone: 'success', label: '正常' },
-  } as const;
-  const c = cfg[level];
+type RiskLevel = 'high' | 'medium' | 'low' | 'normal';
+const RISK_CFG: Record<RiskLevel, { tone: 'danger' | 'warning' | 'info' | 'success'; label: string }> = {
+  high:   { tone: 'danger',  label: '高危' },
+  medium: { tone: 'warning', label: '中危' },
+  low:    { tone: 'info',    label: '关注' },
+  normal: { tone: 'success', label: '正常' },
+};
+const RISK_UNKNOWN = { tone: 'neutral' as const, label: '—' };
+
+export function RiskBadge({ level }: { level?: RiskLevel | string | null }) {
+  const c = (level && RISK_CFG[level as RiskLevel]) || RISK_UNKNOWN;
   return <StatusPill tone={c.tone} dot>{c.label}</StatusPill>;
 }
 

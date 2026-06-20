@@ -7,11 +7,11 @@
                d.code,
                d.name,
                d.description,
-               COUNT(e.id)                                                        AS entryCount,
-               SUM(CASE WHEN e.match_status = 'unmatched'        THEN 1 ELSE 0 END) AS unmatchedCount,
-               SUM(CASE WHEN e.match_status = 'auto'             THEN 1 ELSE 0 END) AS autoCount,
-               SUM(CASE WHEN e.match_status = 'human_confirmed'  THEN 1 ELSE 0 END) AS confirmedCount,
-               SUM(CASE WHEN e.match_status = 'rejected'         THEN 1 ELSE 0 END) AS rejectedCount
+               COUNT(e.id)                                                        AS "entryCount",
+               SUM(CASE WHEN e.match_status = 'unmatched'        THEN 1 ELSE 0 END) AS "unmatchedCount",
+               SUM(CASE WHEN e.match_status = 'auto'             THEN 1 ELSE 0 END) AS "autoCount",
+               SUM(CASE WHEN e.match_status = 'human_confirmed'  THEN 1 ELSE 0 END) AS "confirmedCount",
+               SUM(CASE WHEN e.match_status = 'rejected'         THEN 1 ELSE 0 END) AS "rejectedCount"
         FROM connector_dictionary d
         LEFT JOIN connector_dictionary_entry e ON e.dict_id = d.id
         WHERE d.deleted_at IS NULL
@@ -21,11 +21,11 @@
 
     <select id="selectByCode" resultType="cn.chocwell.inpatient.connector.entity.ConnectorDictionary">
         SELECT id, code, name, description,
-               created_at AS createdAt,
-               created_by AS createdBy,
-               updated_at AS updatedAt,
-               updated_by AS updatedBy,
-               deleted_at AS deletedAt
+               created_at AS "createdAt",
+               created_by AS "createdBy",
+               updated_at AS "updatedAt",
+               updated_by AS "updatedBy",
+               deleted_at AS "deletedAt"
         FROM connector_dictionary
         WHERE code = #{code} AND deleted_at IS NULL
         LIMIT 1

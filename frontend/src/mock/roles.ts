@@ -33,10 +33,10 @@ export const roleProfiles: RoleProfile[] = [
     scope: { label: '我负责的患者', detail: '可在筛选器扩到全院' },
     layoutMode: 'inbox',
     quickAccess: [
-      { label: '我的患者',  link: '/patients', count: 8 },
-      { label: '我的群组',  link: '/cohorts',  count: 5 },
-      { label: '本周报告',  link: '/reports',  count: 12 },
-      { label: '知识库',    link: '/knowledge', count: 5 },
+      { label: '我的患者',  link: '/patients',  count: '—' },
+      { label: '我的群组',  link: '/cohorts',   count: '—' },
+      { label: '本周报告',  link: '/reports',   count: '—' },
+      { label: '知识库',    link: '/knowledge', count: '—' },
     ],
   },
   {
@@ -46,11 +46,11 @@ export const roleProfiles: RoleProfile[] = [
     description: '全院药事管理 · 指标看板 · 月度报表',
     defaultBucket: 'all',
     visibleBuckets: ['all', 'report'],
-    scope: { label: '全院', detail: '5 病区 · 8 药师' },
+    scope: { label: '全院', detail: '— 病区 · — 药师' },
     layoutMode: 'dashboard',
     quickAccess: [
       { label: '科室概览',   link: '/admin/overview', count: '—' },
-      { label: '月度报表',   link: '/reports',         count: 5 },
+      { label: '月度报表',   link: '/reports',         count: '—' },
       { label: '审计日志',   link: '/admin/audit',     count: '—' },
     ],
   },

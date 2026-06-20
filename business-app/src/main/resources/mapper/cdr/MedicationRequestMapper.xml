@@ -5,24 +5,24 @@
     <select id="selectByPatient" resultType="java.util.LinkedHashMap">
         SELECT
             id,
-            patient_id        AS patientId,
-            encounter_id      AS encounterId,
-            drug_code         AS drugCode,
-            drug_name         AS drugName,
-            atc_code          AS atcCode,
+            patient_id        AS "patientId",
+            encounter_id      AS "encounterId",
+            drug_code         AS "drugCode",
+            drug_name         AS "drugName",
+            atc_code          AS "atcCode",
             dosage,
-            dosage_unit       AS dosageUnit,
+            dosage_unit       AS "dosageUnit",
             frequency,
             route,
-            duration_days     AS durationDays,
-            start_at          AS startAt,
-            end_at            AS endAt,
+            duration_days     AS "durationDays",
+            start_at          AS "startAt",
+            end_at            AS "endAt",
             status,
-            prescriber_id     AS prescriberId,
-            prescriber_name   AS prescriberName,
-            review_status     AS reviewStatus,
+            prescriber_id     AS "prescriberId",
+            prescriber_name   AS "prescriberName",
+            review_status     AS "reviewStatus",
             note,
-            extension_json    AS extensionJson
+            extension_json    AS "extensionJson"
         FROM cdr_medication_request
         <where>
             deleted_at IS NULL

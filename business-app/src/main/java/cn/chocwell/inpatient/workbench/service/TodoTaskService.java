@@ -2,6 +2,7 @@ package cn.chocwell.inpatient.workbench.service;
 
 import cn.chocwell.inpatient.common.api.PageResult;
 import cn.chocwell.inpatient.common.util.IdGenerator;
+import cn.chocwell.inpatient.common.web.CurrentUser;
 import cn.chocwell.inpatient.common.web.CurrentUserHolder;
 import cn.chocwell.inpatient.workbench.dto.TodoTaskDto;
 import cn.chocwell.inpatient.workbench.entity.TodoTask;
@@ -62,10 +63,23 @@ public class TodoTaskService {
         return PageResult.of(items, res.getTotal(), res.getCurrent(), res.getSize());
     }
 
+    @Transactional
+    public void archive(String source, Long taskId) {
+        String resolvedSource = resolveSource(source);
+        CurrentUser u = CurrentUserHolder.get();
+        mapper.archiveTask(resolvedSource, taskId, u == null ? null : u.getId());
+    }
+
+    @Transactional
+    public void restore(String source, Long taskId) {
+        mapper.restoreTask(resolveSource(source), taskId);
+    }
+
     private TodoTaskDto toDto(Map<String, Object> row) {
         TodoTaskDto d = new TodoTaskDto();
         d.setId(asLong(row.get("id")));
         d.setType((String) row.get("type"));
+        d.setSource((String) row.get("source"));
         d.setTitle((String) row.get("title"));
         d.setDescription((String) row.get("description"));
         d.setRiskLevel((String) row.get("riskLevel"));
@@ -76,7 +90,27 @@ public class TodoTaskService {
         Object asg = row.get("assignedTo");
         if (asg != null) d.setAssignedTo(asg.toString());
         d.setOrigins(parseList(row.get("originsJson")));
+        // 患者上下文：UI 卡片必须有这些（截图反复抓到 7 条只剩药品名）
+        d.setPatientName((String) row.get("patientName"));
+        d.setPatientMrn((String) row.get("patientMrn"));
+        d.setBedNo((String) row.get("bedNo"));
+        d.setDeptName((String) row.get("deptName"));
+        d.setPrimaryDiagnosis((String) row.get("primaryDiagnosis"));
+        d.setAttendingPhysician((String) row.get("attendingPhysician"));
+        d.setMedicationRequestId(asLong(row.get("medicationRequestId")));
+        d.setMedicationStatus((String) row.get("medicationStatus"));
+        d.setMedicationEndedAt(asTs(row.get("medicationEndedAt")));
+        d.setMedicationDeletedAt(asTs(row.get("medicationDeletedAt")));
         return d;
+    }
+
+    private String resolveSource(String source) {
+        if (source == null || source.isBlank()) return "todo";
+        return switch (source) {
+            case "prescription_review", "monitoring_task", "todo" -> source;
+            case "monitoring" -> "monitoring_task";
+            default -> "todo";
+        };
     }
 
     private List<Map<String, Object>> parseList(Object raw) {
@@ -89,10 +123,15 @@ public class TodoTaskService {
     }
 
     private static Long asLong(Object o) {
-        return o == null ? null : ((Number) o).longValue();
+        if (o == null) return null;
+        if (o instanceof Number n) return n.longValue();
+        return Long.valueOf(o.toString());
     }
 
     private static OffsetDateTime asTs(Object o) {
-        return o instanceof OffsetDateTime t ? t : null;
+        if (o instanceof OffsetDateTime t) return t;
+        if (o instanceof java.sql.Timestamp t) return t.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        if (o instanceof java.time.Instant t) return t.atOffset(java.time.ZoneOffset.UTC);
+        return null;
     }
 }

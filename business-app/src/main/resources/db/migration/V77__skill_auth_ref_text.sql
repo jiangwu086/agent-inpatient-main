@@ -1,0 +1,2 @@
+ALTER TABLE skill
+ALTER COLUMN auth_ref TYPE TEXT;

@@ -5,6 +5,9 @@ import cn.chocwell.inpatient.common.api.PageResult;
 import cn.chocwell.inpatient.common.api.Result;
 import cn.chocwell.inpatient.common.web.RequiresPermission;
 import cn.chocwell.inpatient.connector.dto.*;
+import cn.chocwell.inpatient.connector.entity.ConnectorEndpoint;
+import cn.chocwell.inpatient.connector.runtime.EndpointExecutor;
+import cn.chocwell.inpatient.connector.service.ConnectorEndpointService;
 import cn.chocwell.inpatient.connector.service.ConnectorService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,9 +23,13 @@ import java.util.Map;
 @Tag(name = "Connector · 数据源")
 public class ConnectorController {
     private final ConnectorService service;
+    private final ConnectorEndpointService endpointService;
+    private final EndpointExecutor endpointExecutor;
 
-    public ConnectorController(ConnectorService service) {
+    public ConnectorController(ConnectorService service, ConnectorEndpointService endpointService, EndpointExecutor endpointExecutor) {
         this.service = service;
+        this.endpointService = endpointService;
+        this.endpointExecutor = endpointExecutor;
     }
 
     @GetMapping
@@ -119,6 +126,76 @@ public class ConnectorController {
     @RequiresPermission("connector:manage")
     public Result<Map<String, Object>> testByConfig(@RequestBody ConnectorCreateRequest body) {
         return Result.ok(service.testConnectionByConfig(body));
+    }
+
+    // ─── Endpoints（rest_api_pull / db_pull 共用）───
+    @GetMapping("/{id}/endpoints")
+    @Operation(summary = "列出 Connector 下的所有 endpoint（rest_api_pull 或 db_pull）")
+    @RequiresPermission("connector:manage")
+    public Result<java.util.List<ConnectorEndpoint>> listEndpoints(@PathVariable Long id) {
+        return Result.ok(endpointService.listByConnector(id));
+    }
+
+    @PostMapping("/{id}/endpoints")
+    @Operation(summary = "新增 endpoint")
+    @RequiresPermission("connector:manage")
+    @AuditLog(action = "connector_endpoint_create", resourceType = "connector_endpoint", module = "connector", category = "config_change")
+    public Result<ConnectorEndpoint> createEndpoint(@PathVariable Long id, @RequestBody ConnectorEndpoint body) {
+        if (body.getName() == null || body.getName().isBlank()) {
+            throw new cn.chocwell.inpatient.common.api.BusinessException(
+                cn.chocwell.inpatient.common.api.ErrorCode.VALIDATION, "endpoint name 必填");
+        }
+        body.setConnectorId(id);
+        return Result.ok(endpointService.create(body));
+    }
+
+    @PutMapping("/endpoints/{endpointId}")
+    @Operation(summary = "更新 endpoint")
+    @RequiresPermission("connector:manage")
+    @AuditLog(action = "connector_endpoint_update", resourceType = "connector_endpoint", module = "connector", category = "config_change")
+    public Result<ConnectorEndpoint> updateEndpoint(@PathVariable Long endpointId, @RequestBody ConnectorEndpoint body) {
+        return Result.ok(endpointService.update(endpointId, body));
+    }
+
+    @DeleteMapping("/endpoints/{endpointId}")
+    @Operation(summary = "删除 endpoint")
+    @RequiresPermission("connector:manage")
+    @AuditLog(action = "connector_endpoint_delete", resourceType = "connector_endpoint", module = "connector", category = "config_change", risk = "medium")
+    public Result<Void> deleteEndpoint(@PathVariable Long endpointId) {
+        endpointService.delete(endpointId);
+        return Result.ok();
+    }
+
+    @PostMapping("/endpoints/{endpointId}/_test")
+    @Operation(summary = "试拉一次（不入库），返回原始响应 + 映射预览")
+    @RequiresPermission("connector:manage")
+    public Result<Map<String, Object>> testEndpoint(@PathVariable Long endpointId,
+                                                    @RequestParam(defaultValue = "true") boolean dryRun) {
+        var r = endpointExecutor.execute(endpointId, dryRun);
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("ok", r.ok);
+        out.put("statusCode", r.statusCode);
+        out.put("durationMs", r.durationMs);
+        out.put("error", r.error);
+        out.put("rawSample", r.rawSample);
+        out.put("mappedSample", r.mappedSample);
+        out.put("rowsWritten", r.rowsWritten);
+        return Result.ok(out);
+    }
+
+    @PostMapping("/endpoints/{endpointId}/_run")
+    @Operation(summary = "立即拉取一次（入库 + 写 event log）")
+    @RequiresPermission("connector:manage")
+    @AuditLog(action = "connector_endpoint_run", resourceType = "connector_endpoint", module = "connector", category = "data_event")
+    public Result<Map<String, Object>> runEndpoint(@PathVariable Long endpointId) {
+        var r = endpointExecutor.execute(endpointId, false);
+        Map<String, Object> out = new java.util.LinkedHashMap<>();
+        out.put("ok", r.ok);
+        out.put("statusCode", r.statusCode);
+        out.put("durationMs", r.durationMs);
+        out.put("rowsWritten", r.rowsWritten);
+        out.put("error", r.error);
+        return Result.ok(out);
     }
 
     @GetMapping("/{id}/events")

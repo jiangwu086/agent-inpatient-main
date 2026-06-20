@@ -4,9 +4,11 @@ import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { cohorts as mockCohorts } from '@/mock';
 import { StatusPill, Surface, ViewToggle } from '@/components/ui';
+import { EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
 import { useViewMode } from '@/hooks/useViewMode';
 import { useApiQuery } from '@/hooks/useApi';
 import { cohortApi } from '@/api/cohort';
+import { useAuthStore } from '@/stores/auth';
 import type { Cohort } from '@/types';
 
 function CohortCard({ c }: { c: Cohort }) {
@@ -80,7 +82,7 @@ function CohortCard({ c }: { c: Cohort }) {
 
       <div style={{ marginTop: 10, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Space size={6} style={{ fontSize: 11, color: '#94a3b8' }}>
-          <Avatar size={20} style={{ background: '#2563eb', fontSize: 10 }}>{c.ownerName.charAt(0)}</Avatar>
+          <Avatar size={20} style={{ background: '#2563eb', fontSize: 10 }}>{(c.ownerName ?? '?').charAt(0)}</Avatar>
           <span>{c.ownerName}</span>
           <span>·</span>
           <span>{c.subscriberCount ?? 0} 人订阅</span>
@@ -94,7 +96,7 @@ function CohortTable({ data }: { data: Cohort[] }) {
   const navigate = useNavigate();
   return (
     <Surface padding={0}>
-      <Table dataSource={data} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+      <Table loading={false} dataSource={data} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
         scroll={{ x: 'max-content' }}
         onRow={(c) => ({ onClick: () => navigate('/cohorts/' + c.id), style: { cursor: 'pointer' } })}
         columns={[
@@ -129,17 +131,26 @@ export default function CohortList() {
   const [scope, setScope] = useState<string[]>(['mine']);
   const [type, setType] = useState<string[]>([]);
 
-  const { data } = useApiQuery(['cohort', 'list'], () => cohortApi.list());
-  const cohorts: Cohort[] = data ?? mockCohorts;
+  const { data, isLoading } = useApiQuery(['cohort', 'list'], () => cohortApi.list());
+  const cohorts: Cohort[] = data ?? [];
+  const hasActiveFilter = (scope && scope.length > 0) || type.length > 0;
+  const clearFilters = () => { setScope([]); setType([]); };
 
-  const mineCount = cohorts.filter((c) => c.ownerName === '张药师').length;
+  // 取当前登录用户作为"我创建的"过滤基准；硬编码 '张药师' 会让真实账号(陈延荣等)永远 0
+  const me = useAuthStore((s) => s.user);
+  const isMine = (c: Cohort) =>
+    (!!me?.id && String((c as any).ownerUserId ?? (c as any).ownerId ?? '') === String(me.id))
+    || (!!me?.displayName && c.ownerName === me.displayName)
+    || (!!me?.username    && c.ownerName === me.username);
+
+  const mineCount = cohorts.filter(isMine).length;
   const subCount  = cohorts.filter((c) => c.isSubscribed).length;
   const deptCount = cohorts.filter((c) => c.visibility !== 'private').length;
 
   const filtered = cohorts.filter((c) => {
     if (scope.length > 0) {
       const ok = scope.some((s) => {
-        if (s === 'mine') return c.ownerName === '张药师';
+        if (s === 'mine') return isMine(c);
         if (s === 'sub')  return c.isSubscribed;
         if (s === 'dept') return c.visibility !== 'private';
         if (s === 'all')  return true;

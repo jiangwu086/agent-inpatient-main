@@ -527,3 +527,20 @@ kbd {
   color: var(--text-2);
   line-height: 1;
 }
+
+/* ============================================================
+   AntD Modal · 全局居中
+   ============================================================
+   AntD 默认 top: 100px，长表单弹窗会贴顶部很难看。
+   统一改成 viewport 垂直居中。已显式传 centered={true} 的会双重生效但无副作用。
+   ============================================================ */
+.ant-modal-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ant-modal {
+  top: 0;
+  margin: 0;
+  padding-bottom: 0;
+}

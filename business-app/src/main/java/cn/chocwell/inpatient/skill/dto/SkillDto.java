@@ -17,9 +17,14 @@ public class SkillDto {
     private String status;
     private String source;
     private String version;
+    private String invocationMode;
+    private String endpointUrl;
+    private String authMethod;
     private Long invocations7d;
     private Integer avgDurationMs;
     private Integer timeoutMs;
+    private Integer timeoutSeconds;
+    private Integer retryCount;
     private String inputSchema;
     private String outputSchema;
     private String example;

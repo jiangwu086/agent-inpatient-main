@@ -20,7 +20,7 @@
     <select id="selectAuditPage" resultType="cn.chocwell.inpatient.audit.entity.AuditLogEntity">
         SELECT
             id, user_id, user_name, user_ip, user_agent, action, module,
-            resource_type, resource_id, patient_id, detail_json::text AS detailJson, result,
+            resource_type, resource_id, patient_id, detail_json::text AS "detailJson", result,
             error_message, trace_id, occurred_at, category, high_risk,
             session_id, duration_ms
         FROM audit_log

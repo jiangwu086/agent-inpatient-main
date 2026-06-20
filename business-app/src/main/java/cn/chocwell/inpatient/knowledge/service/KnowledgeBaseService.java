@@ -97,9 +97,8 @@ public class KnowledgeBaseService {
     }
 
     public Map<String, Object> reindex(Long id) {
-        // B4 占位：真实索引由 ai-engine 处理。B6 接 AiEngineClient。
         if (baseMapper.selectById(id) == null) throw new BusinessException(ErrorCode.NOT_FOUND);
-        return Map.of("kbId", id, "scheduled", true, "message", "已提交重建（占位）", "ts", OffsetDateTime.now());
+        throw new BusinessException(ErrorCode.BUSINESS, "知识库真实索引任务尚未接入，不能返回模拟重建成功");
     }
 
     // ---------- helpers ----------

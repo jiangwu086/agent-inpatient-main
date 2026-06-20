@@ -92,6 +92,104 @@ export const settingsApi = {
   },
 };
 
+/* ───────────────────────────── LLM Endpoint CRUD ─────────────────────────
+ * 真实表 sys_llm_endpoint 的增删改查 + 健康巡检 + 设默认。
+ * 后端：business-app /api/v1/settings/llm/endpoints
+ */
+
+export interface LlmEndpointView {
+  id: number;
+  code: string;
+  name: string;
+  provider: string;        // vllm / openai / mindie / deepseek / ...
+  endpoint: string;
+  model: string;
+  contextLen?: number;
+  gpuCount?: number;
+  gpuType?: string;
+  isDefault: boolean;
+  isEmbedding: boolean;
+  status: 'active' | 'standby' | 'inactive';
+  apiKey?: string;         // masked from backend (e.g. "sk-****abc")
+  rateLimitQpm?: number;
+  timeoutSeconds?: number;
+  unitPriceCentsPer1kIn?: number;
+  unitPriceCentsPer1kOut?: number;
+  healthCheckedAt?: string | null;
+  healthStatus?: 'healthy' | 'degraded' | 'down' | null;
+  avgLatencyMs?: number;
+  tps?: number;
+  qps7d?: number;
+}
+
+export interface LlmEndpointCreatePayload {
+  code: string;
+  name: string;
+  provider: string;
+  endpoint: string;
+  model: string;
+  contextLength?: number;  // 后端字段名为 contextLength，列表回显改 contextLen
+  gpuCount?: number;
+  gpuType?: string;
+  isDefault?: boolean;
+  isEmbedding?: boolean;
+  status?: 'active' | 'standby' | 'inactive';
+  apiKeyEncrypted?: string;  // 明文提交，后端加密
+  rateLimitQpm?: number;
+  timeoutSeconds?: number;
+  unitPriceCentsPer1kIn?: number;
+  unitPriceCentsPer1kOut?: number;
+}
+
+export type LlmEndpointUpdatePayload = Partial<LlmEndpointCreatePayload>;
+
+export const llmEndpointApi = {
+  list(embedding?: boolean): Promise<LlmEndpointView[]> {
+    const qs = embedding === undefined ? '' : `?embedding=${embedding}`;
+    return call<LlmEndpointView[]>(
+      `/api/v1/settings/llm/endpoints${qs}`,
+      { method: 'GET' },
+      () => [],
+    );
+  },
+  create(payload: LlmEndpointCreatePayload): Promise<LlmEndpointView> {
+    return call<LlmEndpointView>(
+      `/api/v1/settings/llm/endpoints`,
+      { method: 'POST', data: payload },
+    );
+  },
+  update(id: number, payload: LlmEndpointUpdatePayload): Promise<LlmEndpointView> {
+    return call<LlmEndpointView>(
+      `/api/v1/settings/llm/endpoints/${id}`,
+      { method: 'PUT', data: payload },
+    );
+  },
+  remove(id: number): Promise<void> {
+    return call<void>(
+      `/api/v1/settings/llm/endpoints/${id}`,
+      { method: 'DELETE' },
+    );
+  },
+  setDefault(id: number): Promise<LlmEndpointView> {
+    return call<LlmEndpointView>(
+      `/api/v1/settings/llm/endpoints/${id}/_set-default`,
+      { method: 'POST' },
+    );
+  },
+  test(id: number): Promise<{ id: number; status: string; checkedAt: string }> {
+    return call<{ id: number; status: string; checkedAt: string }>(
+      `/api/v1/settings/llm/_test`,
+      { method: 'POST', data: { id } },
+    );
+  },
+  testAll(): Promise<Array<{ id: number; status: string; checkedAt: string }>> {
+    return call<Array<{ id: number; status: string; checkedAt: string }>>(
+      `/api/v1/settings/llm/_test-all`,
+      { method: 'POST' },
+    );
+  },
+};
+
 /* ───────────────────────────── Alerts (跨设置 / 监控告警) ────────────── */
 
 export interface AlertQuery {

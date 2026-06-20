@@ -3,15 +3,15 @@
 <mapper namespace="cn.chocwell.inpatient.iam.mapper.UserPreferenceMapper">
 
     <select id="selectByUserId" resultType="cn.chocwell.inpatient.iam.entity.UserPreference">
-        SELECT user_id            AS userId,
-               appearance_json::text     AS appearanceJson,
-               work_scene_json::text     AS workSceneJson,
-               default_view_json::text   AS defaultViewJson,
-               shortcuts_json::text      AS shortcutsJson,
-               notifications_json::text  AS notificationsJson,
-               data_json::text           AS dataJson,
-               privacy_json::text        AS privacyJson,
-               updated_at         AS updatedAt
+        SELECT user_id            AS "userId",
+               appearance_json::text     AS "appearanceJson",
+               work_scene_json::text     AS "workSceneJson",
+               default_view_json::text   AS "defaultViewJson",
+               shortcuts_json::text      AS "shortcutsJson",
+               notifications_json::text  AS "notificationsJson",
+               data_json::text           AS "dataJson",
+               privacy_json::text        AS "privacyJson",
+               updated_at         AS "updatedAt"
         FROM iam_user_preference
         WHERE user_id = #{userId}
     </select>

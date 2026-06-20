@@ -2,22 +2,40 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="cn.chocwell.inpatient.skill.mapper.SkillInvocationMapper">
 
+    <insert id="insertFull">
+        INSERT INTO skill_invocation (
+            id, invocation_id, skill_id, agent_execution_id, execution_id, step_id, step_key,
+            status, input_json, output_json, invoked_at, callback_at, timeout_at,
+            retry_count, callback_signature, error_message, http_status, duration_ms
+        ) VALUES (
+            #{i.id}, #{i.invocationId}, #{i.skillId}, #{i.agentExecutionId}, #{i.executionId},
+            #{i.stepId}, #{i.stepKey}, #{i.status},
+            CAST(COALESCE(#{i.inputJson}, '{}') AS JSONB),
+            CAST(COALESCE(#{i.outputJson}, '{}') AS JSONB),
+            #{i.invokedAt}, #{i.callbackAt}, #{i.timeoutAt},
+            COALESCE(#{i.retryCount}, 0), #{i.callbackSignature}, #{i.errorMessage},
+            #{i.httpStatus}, #{i.durationMs}
+        )
+    </insert>
+
     <select id="selectInvocationPage" resultType="java.util.LinkedHashMap">
         SELECT
             i.id,
-            i.invocation_id    AS invocationId,
-            i.skill_id         AS skillId,
-            i.agent_execution_id AS agentExecutionId,
-            i.execution_id     AS executionId,
-            i.step_id          AS stepId,
+            i.invocation_id    AS "invocationId",
+            i.skill_id         AS "skillId",
+            i.agent_execution_id AS "agentExecutionId",
+            i.execution_id     AS "executionId",
+            i.step_id          AS "stepId",
             i.status,
-            i.invoked_at       AS invokedAt,
-            i.callback_at      AS callbackAt,
-            i.timeout_at       AS timeoutAt,
-            i.http_status      AS httpStatus,
-            i.duration_ms      AS durationMs,
-            i.error_message    AS errorMessage,
-            i.retry_count      AS retryCount
+            i.invoked_at       AS "invokedAt",
+            i.callback_at      AS "callbackAt",
+            i.timeout_at       AS "timeoutAt",
+            i.input_json        AS "inputJson",
+            i.output_json       AS "outputJson",
+            i.http_status      AS "httpStatus",
+            i.duration_ms      AS "durationMs",
+            i.error_message    AS "errorMessage",
+            i.retry_count      AS "retryCount"
         FROM skill_invocation i
         <where>
             <if test="skillId != null">AND i.skill_id = #{skillId}</if>

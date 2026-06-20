@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.LinkedHashMap;
 import java.util.Map;
 
 @RestController
@@ -38,7 +39,10 @@ public class SignoffController {
     @Operation(summary = "签字详情")
     @RequiresPermission("signoff:pharmacist")
     public Result<Map<String, Object>> detail(@PathVariable Long id) {
-        return Result.ok(service.detail(id));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("prescriptionId", id);
+        body.put("signoff", service.detailOrNull(id));
+        return Result.ok(body);
     }
 
     @PostMapping("/_pharmacist-decide")
@@ -49,7 +53,10 @@ public class SignoffController {
     public Result<Map<String, Object>> pharmacistDecide(@RequestBody PharmacistDecideRequest req) {
         var so = service.pharmacistDecide(req.getReviewId(), req.getSsoTicket(),
                 req.getDecision(), req.getComment());
-        return Result.ok(service.detail(so.getId()));
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("prescriptionId", so.getPrescriptionReviewId());
+        body.put("signoff", service.detail(so.getId()));
+        return Result.ok(body);
     }
 
     @GetMapping("/_pending-pharmacist")

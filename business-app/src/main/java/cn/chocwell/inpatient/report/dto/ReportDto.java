@@ -3,6 +3,8 @@ package cn.chocwell.inpatient.report.dto;
 import lombok.Data;
 
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 
 @Data
 public class ReportDto {
@@ -30,4 +32,7 @@ public class ReportDto {
     private Integer downloadCount;
     private OffsetDateTime createdAt;
     private OffsetDateTime publishedAt;
+    private List<Map<String, Object>> sections;
+    private List<Map<String, Object>> audit;
+    private List<Map<String, Object>> references;
 }

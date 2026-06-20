@@ -193,6 +193,9 @@ public class PrescriptionReviewService {
         d.setDeptName((String) row.get("deptName"));
         d.setDeptId(asLong(row.get("deptId")));
         d.setMedicationRequestId(asLong(row.get("medicationRequestId")));
+        d.setMedicationStatus((String) row.get("medicationStatus"));
+        d.setMedicationEndedAt(asTs(row.get("medicationEndedAt")));
+        d.setMedicationDeletedAt(asTs(row.get("medicationDeletedAt")));
         d.setDrugName((String) row.get("drugName"));
         d.setDosageText(formatDosage(row));
         d.setPrescriberName((String) row.get("prescriberName"));
@@ -238,10 +241,15 @@ public class PrescriptionReviewService {
     }
 
     private static Long asLong(Object o) {
-        return o == null ? null : ((Number) o).longValue();
+        if (o == null) return null;
+        if (o instanceof Number n) return n.longValue();
+        return Long.valueOf(o.toString());
     }
 
     private static OffsetDateTime asTs(Object o) {
-        return o instanceof OffsetDateTime t ? t : null;
+        if (o instanceof OffsetDateTime t) return t;
+        if (o instanceof java.sql.Timestamp t) return t.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        if (o instanceof java.time.Instant t) return t.atOffset(java.time.ZoneOffset.UTC);
+        return null;
     }
 }

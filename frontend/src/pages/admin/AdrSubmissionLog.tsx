@@ -6,8 +6,8 @@ import {
 } from '@ant-design/icons';
 import { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { adrSubmissions as fallbackAdr } from '@/mock';
 import { StatusPill } from '@/components/ui';
+import { EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
 import { adrSubmissionApi } from '@/api/his';
 import type { AdrSubmissionItem } from '@/types';
 
@@ -45,12 +45,12 @@ export default function AdrSubmissionLog() {
   const [systemFilter, setSystemFilter] = useState<string | undefined>();
   const [reloadKey, setReloadKey] = useState(0);
 
-  const [adrSubmissions, setAdrSubmissions] = useState<AdrSubmissionItem[]>(fallbackAdr);
+  const [adrSubmissions, setAdrSubmissions] = useState<AdrSubmissionItem[]>([]);
   useEffect(() => {
     let alive = true;
     adrSubmissionApi.list({ pageSize: 500 }).then((r) => {
-      if (alive && r.items?.length) setAdrSubmissions(r.items);
-    }).catch(() => { /* fallback 已设 */ });
+      if (alive) setAdrSubmissions(r.items ?? []);
+    }).catch(() => { /* 真错误 → 保持空列表 EmptyState */ });
     return () => { alive = false; };
   }, [reloadKey]);
 
@@ -65,18 +65,30 @@ export default function AdrSubmissionLog() {
 
   const stats = useMemo(() => ({
     total: adrSubmissions.length,
-    today: adrSubmissions.filter((a) => a.submittedAt.startsWith('2026-05-20')).length,
+    today: adrSubmissions.filter((a) => (a.submittedAt ?? '').startsWith('2026-05-20')).length,
     accepted: adrSubmissions.filter((a) => a.status === 'accepted').length,
     pending: adrSubmissions.filter((a) => a.status === 'pending' || a.status === 'submitted').length,
     rejected: adrSubmissions.filter((a) => a.status === 'rejected').length,
     serious: adrSubmissions.filter((a) => a.severity === 'serious').length,
   }), [adrSubmissions]);
 
-  /* 30 天上报趋势（简化：用 mock 数据生成） */
-  const trend30 = useMemo(() => Array.from({ length: 30 }).map((_, i) => ({
-    date: `5-${String(i + 1).padStart(2, '0')}`,
-    count: 1 + Math.round(Math.abs(Math.sin(i / 3)) * 4 + (i % 5 === 0 ? 2 : 0)),
-  })), []);
+  /* 30 天上报趋势：从真实 adrSubmissions 按 submittedAt 聚合（真后端数据驱动） */
+  const trend30 = useMemo(() => {
+    const today = new Date();
+    const buckets = new Map<string, number>();
+    for (let i = 29; i >= 0; i--) {
+      const d = new Date(today); d.setDate(today.getDate() - i);
+      const key = `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}`;
+      buckets.set(key, 0);
+    }
+    adrSubmissions.forEach((a) => {
+      if (!a.submittedAt) return;
+      const d = new Date(a.submittedAt);
+      const key = `${d.getMonth() + 1}-${String(d.getDate()).padStart(2, '0')}`;
+      if (buckets.has(key)) buckets.set(key, (buckets.get(key) ?? 0) + 1);
+    });
+    return Array.from(buckets.entries()).map(([date, count]) => ({ date, count }));
+  }, [adrSubmissions]);
 
   /* 反应类型分布 */
   const reactionDist = useMemo(() => {
@@ -120,7 +132,7 @@ export default function AdrSubmissionLog() {
         <Space size={8}>
           <Button size="small" icon={<ReloadOutlined />} onClick={() => setReloadKey((k) => k + 1)}>刷新</Button>
           <Button size="small" type="primary" icon={<ExportOutlined />}
-            onClick={() => message.success('CSV 已开始下载（mock）')}>导出 CSV</Button>
+            onClick={() => message.warning('真实 CSV 导出接口尚未接入，当前不能执行')}>导出 CSV</Button>
         </Space>
       </div>
 
@@ -141,7 +153,7 @@ export default function AdrSubmissionLog() {
       {/* 主表 */}
       <div style={{ border: '1px solid rgba(15,23,42,0.06)', borderRadius: 6, overflow: 'hidden' }}>
         <Table
-          dataSource={filtered} rowKey="id" size="middle"
+          loading={false} dataSource={filtered} rowKey="id" size="middle"
           pagination={{ pageSize: 20 }} scroll={{ x: 'max-content' }}
           onRow={(r) => ({
             onClick: () => r && navigate(`/admin/adr-submissions/${r.id}`),
@@ -320,8 +332,10 @@ function TrendChart({ data }: { data: Array<{ date: string; count: number }> }) 
   const W = 520, H = 160, pad = { l: 28, r: 12, t: 12, b: 26 };
   const innerW = W - pad.l - pad.r;
   const innerH = H - pad.t - pad.b;
-  const max = Math.max(...data.map((d) => d.count));
-  const barW = innerW / data.length * 0.6;
+  // 全 0 / 空数组时 max=0，避免 NaN；至少给 1 让坐标正常计算
+  const rawMax = Math.max(0, ...data.map((d) => d.count));
+  const max = rawMax > 0 ? rawMax : 1;
+  const barW = data.length > 0 ? innerW / data.length * 0.6 : 0;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" height={H}>
       {[0, 0.5, 1].map((r, i) => (
@@ -330,9 +344,10 @@ function TrendChart({ data }: { data: Array<{ date: string; count: number }> }) 
           stroke="#f1f5f9" strokeWidth={1} />
       ))}
       {data.map((d, i) => {
-        const h = (d.count / max) * innerH;
-        const x = pad.l + (i / data.length) * innerW + (innerW / data.length - barW) / 2;
+        const h = Math.max(0, (d.count / max) * innerH);
+        const x = pad.l + (i / Math.max(1, data.length)) * innerW + (innerW / Math.max(1, data.length) - barW) / 2;
         const y = pad.t + innerH - h;
+        if (!isFinite(x) || !isFinite(y) || !isFinite(h)) return null;
         return <rect key={i} x={x} y={y} width={barW} height={h} fill="#7c3aed" opacity={0.75} rx={1} />;
       })}
       {data.map((d, i) => i % 5 === 0 ? (

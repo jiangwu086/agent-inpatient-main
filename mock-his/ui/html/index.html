@@ -1,0 +1,503 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HIS 医生工作站（演示 · 合成数据）</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css">
+<style>
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:"Microsoft YaHei","微软雅黑",SimHei,sans-serif; font-size:12px; background:#c8d4e0; color:#111; user-select:none; height:100vh; overflow:hidden; }
+
+/* ── 顶栏 ── */
+.title-bar { background:linear-gradient(to bottom,#1a4a8c,#0d2d5e); color:#fff; display:flex; align-items:stretch; height:30px; border-bottom:2px solid #f4a800; }
+.title-bar-logo { background:#f4a800; padding:0 12px; display:flex; align-items:center; gap:6px; font-size:12px; font-weight:bold; color:#0d2d5e; letter-spacing:0.5px; }
+.title-bar-title { padding:0 20px; display:flex; align-items:center; font-size:13px; font-weight:bold; letter-spacing:1px; flex:1; }
+.title-bar-right { display:flex; align-items:center; padding:0 12px; gap:16px; font-size:11px; color:#cde; }
+
+/* ── 菜单栏 ── */
+.menu-bar { background:#2c5f9e; display:flex; align-items:center; height:26px; border-bottom:1px solid #1a3d6e; padding:0 4px; }
+.menu-item { padding:0 10px; height:100%; display:flex; align-items:center; color:#e8f0ff; font-size:12px; cursor:pointer; gap:4px; border-right:1px solid rgba(255,255,255,0.08); }
+.menu-item:hover { background:#1a4a8c; }
+
+/* ── 工具栏 ── */
+.toolbar { background:#e8edf5; border-bottom:1px solid #b0bed0; display:flex; align-items:center; height:32px; padding:0 8px; gap:4px; }
+.tb-btn { padding:3px 10px; height:24px; background:#fff; border:1px solid #9aaabf; border-radius:2px; font-size:11px; cursor:pointer; display:flex; align-items:center; gap:4px; color:#2a3a50; font-family:inherit; }
+.tb-btn:hover { background:#dce6f5; border-color:#4a7abf; }
+.tb-btn.primary { background:#1a6bbf; border-color:#0d4a8c; color:#fff; font-weight:bold; }
+.tb-btn.primary:hover { background:#1558a0; }
+.tb-sep { width:1px; background:#b0bed0; height:20px; margin:0 4px; }
+.tb-label { color:#3a5070; font-size:11px; margin-left:4px; }
+.tb-select { height:24px; border:1px solid #9aaabf; border-radius:2px; font-size:11px; padding:0 4px; font-family:inherit; background:#fff; }
+
+/* ── 患者头条 ── */
+.patient-bar { background:#1a4a8c; color:#fff; padding:5px 12px; display:flex; align-items:center; gap:0; border-bottom:2px solid #f4a800; min-height:40px; }
+.patient-field { display:flex; align-items:center; gap:4px; padding:0 14px; border-right:1px solid rgba(255,255,255,0.2); font-size:12px; }
+.patient-field:first-child { padding-left:0; }
+.patient-field:last-child { border-right:none; }
+.patient-label { color:#a8c4e0; font-size:11px; white-space:nowrap; }
+.patient-val { font-weight:bold; font-size:13px; color:#fff; white-space:nowrap; }
+.patient-val.highlight { color:#f4e080; }
+.badge-risk { background:#c0392b; color:#fff; font-size:11px; padding:1px 8px; border-radius:2px; font-weight:bold; margin-left:4px; }
+.badge-risk.mid { background:#d97706; }
+.badge-risk.low { background:#16a34a; }
+
+/* ── 主布局 ── */
+.main-layout { display:flex; height:calc(100vh - 30px - 26px - 32px - 40px - 24px); }
+
+/* ── 左导航 ── */
+.left-nav { width:140px; background:#2e4d7a; border-right:1px solid #1a3558; display:flex; flex-direction:column; flex-shrink:0; overflow-y:auto; }
+.nav-group-title { background:#1a3558; color:#7aa8d8; font-size:11px; padding:5px 10px; letter-spacing:0.5px; border-bottom:1px solid #132a47; display:flex; align-items:center; gap:5px; }
+.nav-item { padding:7px 10px; color:#b8d4ee; font-size:12px; cursor:pointer; display:flex; align-items:center; gap:6px; border-bottom:1px solid rgba(255,255,255,0.05); }
+.nav-item:hover { background:#1a4a8c; color:#fff; }
+.nav-item.active { background:#0d5cad; color:#fff; border-left:3px solid #f4a800; }
+
+/* ── 内容区 ── */
+.content-area { flex:1; display:flex; flex-direction:column; background:#f0f4f9; overflow:hidden; }
+.tab-bar { background:#d0dcea; display:flex; align-items:flex-end; padding:0 8px; border-bottom:2px solid #1a4a8c; gap:2px; }
+.tab { padding:5px 16px; font-size:12px; cursor:pointer; background:#b8c8da; border:1px solid #9aaabf; border-bottom:none; border-radius:3px 3px 0 0; color:#3a5070; display:flex; align-items:center; gap:5px; }
+.tab.active { background:#fff; color:#1a4a8c; font-weight:bold; border-color:#1a4a8c; border-bottom:2px solid #fff; margin-bottom:-2px; z-index:1; }
+
+.section-panel { padding:8px; overflow-y:auto; flex:1; }
+.section-box { background:#fff; border:1px solid #b0bece; border-radius:2px; margin-bottom:8px; }
+.section-header { background:linear-gradient(to bottom,#3a6aac,#2a5090); color:#fff; padding:5px 12px; font-size:12px; font-weight:bold; display:flex; align-items:center; gap:6px; border-bottom:1px solid #1a3d6e; }
+.section-header .right { margin-left:auto; font-size:11px; font-weight:normal; color:#cde; }
+.section-sub { background:#e0e8f4; border-bottom:1px solid #b0bece; padding:4px 12px; font-size:11px; color:#3a5070; display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+.tag { background:#fff; border:1px solid #9aaabf; border-radius:2px; padding:1px 8px; font-size:11px; color:#2a4060; }
+
+/* ── 表格 ── */
+.his-table { width:100%; border-collapse:collapse; font-size:12px; }
+.order-long-table { table-layout:fixed; }
+.his-table thead tr { background:#dae4f0; }
+.his-table th { padding:4px 6px; text-align:left; font-weight:bold; color:#1a3558; border:1px solid #b0bece; white-space:nowrap; font-size:11px; }
+.his-table td { padding:3px 6px; border:1px solid #d0dcea; color:#1a2a3a; font-size:12px; line-height:1.25; vertical-align:middle; }
+.order-long-table th, .order-long-table td { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.order-long-table td:last-child { overflow:visible; }
+.order-long-table .order-name-cell { min-width:0; }
+.order-name-main { display:block; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.his-table tbody tr:hover { background:#eaf0f8; }
+.his-table tbody tr:nth-child(even) { background:#f5f8fc; }
+.his-table tbody tr:nth-child(even):hover { background:#eaf0f8; }
+.drug-name { color:#0d3d7a; font-weight:bold; }
+.drug-spec { color:#5a6a7a; font-size:11px; }
+.status-active { color:#1a6a1a; font-weight:bold; }
+.status-paused { color:#b45309; font-weight:bold; }
+.status-stopped { color:#888; }
+.status-cancelled { color:#c0392b; text-decoration:line-through; }
+.col-no { width:36px; text-align:center; }
+.mark-chemo { display:inline-block; background:#8b1a1a; color:#fff; font-size:10px; padding:0 4px; border-radius:2px; margin-left:4px; vertical-align:middle; }
+.mark-abx { display:inline-block; background:#c06010; color:#fff; font-size:10px; padding:0 4px; border-radius:2px; margin-left:4px; vertical-align:middle; }
+.mark-crit { display:inline-block; background:#c0392b; color:#fff; font-size:10px; padding:0 4px; border-radius:2px; margin-left:4px; vertical-align:middle; }
+.mark-pharm { display:inline-block; background:#136f3a; color:#fff; font-size:10px; padding:0 5px; border-radius:2px; margin-left:4px; vertical-align:middle; }
+.mark-review-pending { display:inline-block; background:#fff7e6; color:#92400e; border:1px solid #f5c66b; font-size:10px; padding:0 5px; border-radius:2px; margin-left:4px; vertical-align:middle; }
+.mark-review-rejected { display:inline-block; background:#fff1f2; color:#be123c; border:1px solid #fda4af; font-size:10px; padding:0 5px; border-radius:2px; margin-left:4px; vertical-align:middle; }
+.mark-review-amend { display:inline-block; background:#fffbeb; color:#b45309; border:1px solid #fbbf24; font-size:10px; padding:0 5px; border-radius:2px; margin-left:4px; vertical-align:middle; }
+.mark-review-done { display:inline-block; background:#ecfdf3; color:#166534; border:1px solid #86efac; font-size:10px; padding:0 5px; border-radius:2px; margin-left:4px; vertical-align:middle; }
+.order-remark { margin-top:2px; color:#667085; font-size:10px; line-height:1.25; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.order-row { cursor:pointer; }
+.order-row:hover { background:#f4f8ff; }
+.order-paused td { background:#fffaf0; }
+.abn-H, .abn-HH { color:#c0392b; font-weight:bold; }
+.abn-L, .abn-LL { color:#1565c0; font-weight:bold; }
+.btn-small { font:inherit; font-size:11px; line-height:1.2; padding:2px 6px; border:1px solid #7fa7d8; border-radius:2px; background:#eef5ff; color:#0d4a8c; cursor:pointer; white-space:nowrap; }
+.btn-small:hover { background:#dcecff; }
+.btn-small.warn { border-color:#e8b65f; background:#fff7e6; color:#8a4b00; }
+.btn-small.warn:hover { background:#ffefc2; }
+.btn-small.ghost { border-color:#c5d0de; background:#fff; color:#334155; }
+.btn-small.ghost:hover { background:#f4f8ff; }
+.btn-danger-small { font:inherit; font-size:11px; line-height:1.2; padding:2px 6px; border:1px solid #d99; border-radius:2px; background:#fff5f5; color:#a12424; cursor:pointer; white-space:nowrap; }
+.btn-danger-small:hover { background:#ffe8e8; }
+.order-actions { display:flex; align-items:center; gap:3px; flex-wrap:nowrap; width:100%; min-width:0; white-space:nowrap; }
+.order-more { position:relative; display:inline-flex; }
+.order-more-menu { display:none; position:absolute; right:0; top:calc(100% + 2px); z-index:200; min-width:88px; padding:4px; background:#fff; border:1px solid #b0bece; box-shadow:0 4px 12px rgba(15,23,42,0.16); }
+.order-more:hover .order-more-menu { display:flex; }
+.his-table th:last-child, .his-table td:last-child { width:186px; min-width:186px; }
+.history-summary { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:10px; padding:8px 10px; background:#f4f8ff; border:1px solid #c7d7ed; color:#1a2a3a; }
+.history-summary span { color:#5a6a7a; font-size:12px; }
+
+/* ── 患者基础信息网格 ── */
+.info-grid { display:grid; grid-template-columns:repeat(4,1fr); gap:0; font-size:12px; }
+.info-label { background:#dae4f0; border:1px solid #b0bece; padding:4px 8px; color:#3a5070; font-weight:bold; white-space:nowrap; font-size:11px; }
+.info-value { background:#fff; border:1px solid #b0bece; padding:4px 8px; color:#1a2a3a; font-size:12px; }
+.text-block { background:#fff; padding:8px 12px; font-size:12px; line-height:1.7; color:#1a2a3a; border:1px solid #b0bece; border-top:none; }
+.text-block strong { color:#1a3558; }
+
+/* ── 病程 / 报告自由文本 ── */
+.note-list { padding:0; }
+.note-item { padding:8px 12px; border-bottom:1px solid #e0e8f4; font-size:12px; line-height:1.7; }
+.note-item:last-child { border-bottom:none; }
+.note-meta { color:#5a6a7a; font-size:11px; margin-bottom:4px; display:flex; gap:10px; }
+.note-type-tag { background:#1a4a8c; color:#fff; padding:1px 6px; border-radius:2px; font-weight:bold; font-size:10px; }
+.note-body { color:#1a2a3a; }
+
+/* ── 底部状态栏 ── */
+.status-bar { background:#2c5f9e; color:#b8d4ee; padding:3px 12px; font-size:11px; display:flex; align-items:center; gap:20px; border-top:2px solid #1a3558; flex-shrink:0; height:24px; }
+.status-bar .ok { color:#7ed87e; }
+
+/* ── CDS-Hook 建议队列 ── */
+.modal-overlay { display:none; position:fixed; top:0; left:0; right:0; bottom:0; background:rgba(0,0,30,0.6); z-index:9999; align-items:center; justify-content:center; }
+.modal-overlay.active { display:flex; }
+.modal-box { background:#fff; border:2px solid #1a6bbf; border-radius:3px; width:620px; max-height:80vh; overflow-y:auto; box-shadow:0 8px 32px rgba(0,0,0,0.5); }
+.modal-title-bar { background:linear-gradient(to bottom,#1a6bbf,#0d4a8c); color:#fff; padding:8px 14px; display:flex; align-items:center; gap:8px; font-size:14px; font-weight:bold; }
+.modal-body { padding:0; }
+.modal-alert-header { background:#fff9e6; border-bottom:1px solid #f0c060; padding:10px 16px; display:flex; align-items:center; gap:10px; font-size:13px; color:#7a4a00; }
+.modal-alert-header i { font-size:18px; color:#e0a000; }
+.modal-content-block { padding:14px 16px; }
+.modal-field-row { display:flex; gap:0; margin-bottom:6px; font-size:12px; border:1px solid #d0dcea; }
+.modal-field-label { background:#dae4f0; color:#1a3558; font-weight:bold; padding:5px 10px; min-width:100px; border-right:1px solid #b0bece; }
+.modal-field-val { padding:5px 10px; color:#1a2a3a; flex:1; }
+.modal-field-val.danger { color:#c0392b; font-weight:bold; }
+.modal-advice { background:#fff9e6; border:1px solid #f0c060; border-left:4px solid #e0a000; padding:10px 12px; margin:10px 0; font-size:12px; line-height:1.7; color:#3a2a00; }
+.modal-advice strong { color:#a05000; }
+.modal-doctor-action { background:#eef6ff; border:1px solid #a9c8ef; border-left:4px solid #1a6bbf; padding:10px 12px; margin:10px 0; font-size:12px; line-height:1.7; color:#15385f; }
+.modal-doctor-action strong { color:#0d4a8c; }
+.modal-footer { background:#e8edf5; border-top:1px solid #b0bece; padding:8px 16px; display:flex; align-items:center; justify-content:space-between; }
+.modal-footer-info { font-size:11px; color:#5a6a7a; }
+.modal-btn { padding:5px 18px; font-size:12px; font-family:inherit; border-radius:2px; cursor:pointer; border:1px solid; font-weight:bold; }
+.modal-btn.confirm { background:#1a6bbf; border-color:#0d4a8c; color:#fff; margin-left:6px; }
+.modal-btn.confirm.danger { background:#b42318; border-color:#8a1f17; color:#fff; }
+.modal-btn.cancel { background:#fff; border-color:#9aaabf; color:#3a5070; }
+.cds-suggest-btn { position:relative; padding-right:24px; }
+.cds-suggest-badge {
+  position:absolute; top:-8px; right:-8px; min-width:18px; height:18px;
+  border-radius:999px; background:#dc2626; color:#fff; border:2px solid #fff;
+  display:none; align-items:center; justify-content:center; padding:0 5px;
+  font-size:11px; line-height:14px; font-weight:bold; box-shadow:0 4px 10px rgba(220,38,38,.28);
+}
+.cds-suggest-badge.active { display:inline-flex; }
+.cds-suggest-badge.zero { background:#7a8699; box-shadow:none; }
+.cds-dock {
+  display:none; position:fixed; inset:0; z-index:9000;
+  align-items:center; justify-content:center; padding:36px;
+  background:rgba(10, 24, 54, .32);
+}
+.cds-dock.active { display:flex; animation:cdsDockIn .16s ease-out; }
+.cds-card-stack { position:relative; width:min(960px, calc(100vw - 96px)); padding:0 10px 10px 0; }
+.cds-card-stack::before,
+.cds-card-stack::after {
+  content:""; position:absolute; top:10px; left:10px; right:0; bottom:0;
+  border:1px solid #8fb6e8; background:#eef6ff; border-radius:5px;
+  box-shadow:0 10px 26px rgba(13,45,94,0.16); transform:translate(8px,8px); z-index:-1;
+}
+.cds-card-stack::after { top:20px; left:20px; transform:translate(7px,7px); opacity:.55; }
+.cds-card-stack.single { padding:0; }
+.cds-card-stack.single::before,
+.cds-card-stack.single::after { display:none; }
+.cds-card { background:#fff; border:2px solid #1a6bbf; border-radius:8px; box-shadow:0 28px 70px rgba(13,45,94,0.42); overflow:hidden; }
+.cds-card-head { background:linear-gradient(135deg,#0b3d78,#1d6fbd); color:#fff; padding:12px 16px; display:flex; align-items:center; gap:10px; }
+.cds-card-title { font-size:16px; font-weight:bold; letter-spacing:0; }
+.cds-card-meta { margin-left:auto; display:flex; align-items:center; gap:8px; font-size:11px; color:#d8e8ff; }
+.cds-card-count { background:#fff; color:#0d4a8c; border-radius:999px; padding:1px 8px; font-weight:bold; }
+.cds-status-pill { background:#fff7e6; color:#92400e; border:1px solid #f5c66b; border-radius:999px; padding:1px 8px; font-weight:bold; }
+.cds-status-pill.done { background:#e8fff1; color:#166534; border-color:#86efac; }
+.cds-status-pill.muted { background:#eef2f7; color:#475467; border-color:#cbd5e1; }
+.cds-card-close { border:0; background:transparent; color:#fff; cursor:pointer; font-size:14px; padding:2px 4px; }
+.cds-alert-strip { background:#fff7e6; border-bottom:1px solid #f0c060; padding:10px 16px; display:flex; align-items:center; gap:12px; color:#7a4a00; font-size:14px; }
+.cds-alert-strip i { font-size:18px; color:#e0a000; }
+.cds-alert-strip div { display:flex; flex-direction:column; gap:2px; }
+.cds-alert-strip span { font-size:12px; color:#5f4308; }
+.cds-card-body { padding:16px 18px; max-height:58vh; overflow:auto; background:#fff; }
+.cds-next-action { background:#eef6ff; border:1px solid #93c5fd; border-left:5px solid #1a6bbf; padding:11px 12px; margin-bottom:12px; color:#15385f; line-height:1.75; font-weight:bold; }
+.cds-next-action strong { color:#0d4a8c; }
+.cds-field { display:grid; grid-template-columns:120px minmax(0,1fr); border:1px solid #d0dcea; margin-bottom:8px; font-size:13px; }
+.cds-field-label { background:#dae4f0; color:#1a3558; font-weight:bold; padding:8px 10px; border-right:1px solid #b0bece; }
+.cds-field-val { padding:8px 10px; color:#1a2a3a; line-height:1.7; word-break:break-word; }
+.cds-field.compact { margin-bottom:6px; }
+.cds-field.compact .cds-field-label { padding:6px 10px; }
+.cds-field.compact .cds-field-val { padding:6px 10px; line-height:1.55; }
+.cds-field-val.muted { color:#64748b; }
+.cds-evidence-list { display:grid; gap:8px; }
+.cds-evidence-row { background:#f8fbff; border:1px solid #d6e4f6; border-left:4px solid #1a6bbf; padding:6px 10px; }
+.cds-evidence-name { color:#0d4a8c; font-weight:bold; }
+.cds-evidence-meta { color:#5a6a7a; font-size:12px; margin-top:2px; }
+.cds-evidence-quote { color:#1a2a3a; margin-top:4px; line-height:1.55; }
+.cds-pharm-opinion { background:#fff9e6; border:1px solid #f0c060; border-left:5px solid #e0a000; padding:10px 12px; margin:12px 0 0; color:#3a2a00; line-height:1.75; font-size:13px; }
+.cds-card-foot { background:#e8edf5; border-top:1px solid #b0bece; padding:12px 16px; display:flex; align-items:center; gap:10px; }
+.cds-evidence-id { color:#5a6a7a; font-size:11px; flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.cds-nav-btn { width:28px; height:28px; border:1px solid #9aaabf; background:#fff; color:#2a3a50; border-radius:3px; cursor:pointer; }
+.cds-nav-btn:disabled { opacity:.45; cursor:not-allowed; }
+.cds-action-btn { padding:8px 18px; border:1px solid #9aaabf; border-radius:4px; background:#fff; color:#2a3a50; font-weight:bold; cursor:pointer; font-family:inherit; }
+.cds-action-btn.primary { background:#1a6bbf; border-color:#0d4a8c; color:#fff; }
+.cds-action-btn:hover:not(:disabled), .cds-nav-btn:hover:not(:disabled) { filter:brightness(.96); }
+.cds-empty-history { padding:34px 28px; display:flex; flex-direction:column; gap:10px; color:#5a6a7a; background:#fff; font-size:13px; line-height:1.8; }
+.cds-empty-history strong { color:#1a3558; font-size:15px; }
+.cds-drawer {
+  display:none; position:fixed; inset:0; z-index:8800;
+  background:rgba(10,24,54,.22); justify-content:flex-end;
+}
+.cds-drawer.active { display:flex; animation:cdsDockIn .14s ease-out; }
+.cds-drawer-panel {
+  width:min(520px, 92vw); height:100%; background:#f4f8fd;
+  border-left:2px solid #1a6bbf; box-shadow:-18px 0 48px rgba(13,45,94,.26);
+  display:flex; flex-direction:column;
+}
+.cds-drawer-head {
+  background:linear-gradient(135deg,#0b3d78,#1d6fbd); color:#fff;
+  padding:14px 16px; display:flex; align-items:center; gap:10px;
+}
+.cds-drawer-title { font-size:15px; font-weight:bold; flex:1; }
+.cds-drawer-close { border:0; background:transparent; color:#fff; font-size:16px; cursor:pointer; padding:4px; }
+.cds-drawer-summary { padding:9px 16px; color:#3a5070; background:#e8f1ff; border-bottom:1px solid #b8cbe8; font-size:12px; }
+.cds-drawer-body { flex:1; overflow:auto; padding:12px; display:grid; gap:10px; align-content:start; }
+.cds-drawer-section-title { margin-top:2px; font-size:12px; font-weight:bold; color:#0d2d5e; }
+.cds-drawer-section-note { margin-top:-4px; padding:7px 9px; background:#fff7e6; border:1px solid #f5c66b; border-radius:6px; color:#7c4a03; font-size:11px; line-height:1.6; }
+.cds-drawer-item {
+  width:100%; border:1px solid #c8d6e8; background:#fff; border-radius:6px;
+  padding:12px; display:flex; gap:10px; align-items:center; text-align:left;
+  font:inherit; cursor:pointer; color:#1a2a3a; box-shadow:0 6px 18px rgba(13,45,94,.08);
+}
+.cds-drawer-item:hover { border-color:#1a6bbf; background:#f8fbff; }
+.cds-drawer-item-main { flex:1; min-width:0; }
+.cds-drawer-item-title { display:flex; align-items:center; gap:8px; font-weight:bold; font-size:13px; color:#0d2d5e; }
+.cds-drawer-item-title span:first-child { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.cds-drawer-item-desc { margin-top:6px; color:#3a5070; line-height:1.55; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+.cds-drawer-item-meta { margin-top:8px; display:flex; flex-wrap:wrap; gap:6px; color:#6b7c90; font-size:11px; }
+.cds-drawer-item-meta span { background:#eef4fb; border:1px solid #d7e3f1; border-radius:999px; padding:1px 7px; }
+.cds-drawer-status { margin-left:auto; border-radius:999px; padding:1px 7px; font-size:11px; white-space:nowrap; }
+.cds-drawer-status.pending { background:#fff7e6; color:#92400e; border:1px solid #f5c66b; }
+.cds-drawer-status.done { background:#e8fff1; color:#166534; border:1px solid #86efac; }
+.cds-drawer-status.muted { background:#eef2f7; color:#475467; border:1px solid #cbd5e1; }
+.cds-drawer-empty { padding:34px 20px; background:#fff; border:1px dashed #b8cbe8; border-radius:6px; display:grid; gap:8px; color:#5a6a7a; line-height:1.8; }
+.cds-drawer-empty strong { color:#1a3558; font-size:14px; }
+@keyframes cdsDockIn {
+  from { opacity:0; }
+  to { opacity:1; }
+}
+.confirm-body { padding:18px 20px; font-size:13px; line-height:1.8; color:#1a2a3a; }
+.order-form { padding:14px 16px; }
+.order-form-grid { display:grid; grid-template-columns:100px 1fr 100px 1fr; gap:6px 8px; align-items:center; }
+.order-form label { color:#1a3558; font-weight:bold; font-size:12px; }
+.order-form input, .order-form select, .order-form textarea {
+  width:100%; height:26px; border:1px solid #9aaabf; border-radius:2px; padding:3px 6px;
+  font-size:12px; font-family:inherit; background:#fff; color:#1a2a3a;
+}
+.order-form textarea { height:54px; resize:none; grid-column:2 / 5; }
+.order-form-hint { margin-top:10px; padding:8px 10px; background:#fff9e6; border:1px solid #f0c060; color:#7a4a00; line-height:1.6; }
+.his-toast {
+  position:fixed; right:16px; bottom:34px; z-index:10000; display:none;
+  max-width:420px; padding:10px 14px; border-radius:3px;
+  background:#123f72; color:#fff; border:1px solid #7fb2ea;
+  box-shadow:0 8px 28px rgba(0,0,0,0.28); font-size:12px; line-height:1.7;
+}
+.his-toast.active { display:block; animation:toastIn .18s ease-out; }
+.his-toast.ok { background:#14532d; border-color:#86efac; }
+.his-toast.warn { background:#7c2d12; border-color:#fed7aa; }
+@keyframes toastIn { from { transform:translateY(8px); opacity:0; } to { transform:translateY(0); opacity:1; } }
+
+/* ── 空态 ── */
+.empty { padding:40px; text-align:center; color:#9aaabf; font-size:12px; }
+
+/* ── 合成数据水印 ── */
+.synthetic-mark { position:fixed; bottom:32px; right:10px; font-size:10px; color:rgba(192,57,43,0.6); pointer-events:none; font-weight:bold; }
+</style>
+</head>
+<body>
+
+<!-- 顶栏 -->
+<div class="title-bar">
+  <div class="title-bar-logo"><i class="fa-solid fa-hospital"></i> MockHIS</div>
+  <div class="title-bar-title">HIS 医生工作站（演示 · 合成数据）— 住院医嘱系统</div>
+  <div class="title-bar-right">
+    <span><i class="fa-solid fa-user"></i> <span id="loginDoctor">测医师A（主治医师）</span></span>
+    <span><i class="fa-solid fa-clock"></i> <span id="nowTime">—</span></span>
+  </div>
+</div>
+
+<!-- 菜单栏 -->
+<div class="menu-bar">
+  <div class="menu-item"><i class="fa-solid fa-house"></i> 首页</div>
+  <div class="menu-item"><i class="fa-solid fa-file-medical"></i> 医嘱录入</div>
+  <div class="menu-item"><i class="fa-solid fa-notes-medical"></i> 病历书写</div>
+  <div class="menu-item"><i class="fa-solid fa-flask"></i> 检验申请</div>
+  <div class="menu-item"><i class="fa-solid fa-x-ray"></i> 检查申请</div>
+  <div class="menu-item"><i class="fa-solid fa-pills"></i> 药学服务</div>
+  <div class="menu-item"><i class="fa-solid fa-file-invoice"></i> 费用查询</div>
+  <div class="menu-item"><i class="fa-solid fa-gear"></i> 系统设置</div>
+</div>
+
+<!-- 工具栏 -->
+<div class="toolbar">
+  <span class="tb-label">当前患者：</span>
+  <select id="patientSelect" class="tb-select" style="min-width:200px"></select>
+  <div class="tb-sep"></div>
+  <button class="tb-btn" onclick="app.reload()"><i class="fa-solid fa-rotate"></i> 刷新</button>
+  <button class="tb-btn primary" onclick="app.openOrderEntry()"><i class="fa-solid fa-plus"></i> 新建医嘱</button>
+  <div class="tb-sep"></div>
+  <button class="tb-btn" onclick="alert('演示版未连接打印机')"><i class="fa-solid fa-print"></i> 打印</button>
+  <div style="margin-left:auto" class="tb-label" id="syntheticTag">⚠ 合成数据 · 仅供演示</div>
+</div>
+
+<!-- 患者头条 -->
+<div class="patient-bar" id="patientBar"></div>
+
+<!-- 主布局 -->
+<div class="main-layout">
+  <!-- 左导航 -->
+  <div class="left-nav">
+    <div class="nav-group-title"><i class="fa-solid fa-list"></i> 医嘱</div>
+    <div class="nav-item" data-tab="orders"><i class="fa-solid fa-file-medical"></i> 医嘱录入</div>
+    <div class="nav-item" data-tab="rx"><i class="fa-solid fa-pills"></i> 处方</div>
+    <div class="nav-group-title"><i class="fa-solid fa-folder-open"></i> 病历</div>
+    <div class="nav-item" data-tab="admit"><i class="fa-solid fa-notes-medical"></i> 入院记录</div>
+    <div class="nav-item" data-tab="progress"><i class="fa-solid fa-clipboard"></i> 病程记录</div>
+    <div class="nav-item" data-tab="consult"><i class="fa-solid fa-user-doctor"></i> 会诊记录</div>
+    <div class="nav-group-title"><i class="fa-solid fa-flask"></i> 检查检验</div>
+    <div class="nav-item" data-tab="lab"><i class="fa-solid fa-vials"></i> 检验报告</div>
+    <div class="nav-item" data-tab="exam"><i class="fa-solid fa-x-ray"></i> 影像报告</div>
+    <div class="nav-item" data-tab="vital"><i class="fa-solid fa-heart-pulse"></i> 体征记录</div>
+    <div class="nav-group-title"><i class="fa-solid fa-chart-pie"></i> 费用</div>
+    <div class="nav-item" data-tab="charge"><i class="fa-solid fa-file-invoice"></i> 费用明细</div>
+  </div>
+
+  <!-- 内容区 -->
+  <div class="content-area">
+    <div class="tab-bar" id="tabBar"></div>
+    <div class="section-panel" id="sectionPanel">
+      <div class="empty">加载中…</div>
+    </div>
+  </div>
+</div>
+
+<!-- 底部状态栏 -->
+<div class="status-bar">
+  <span><i class="fa-solid fa-circle ok"></i> 已连接 PostgREST</span>
+  <span class="sep">|</span>
+  <span id="statusInfo">就绪</span>
+  <span style="margin-left:auto" id="lastUpdate"></span>
+</div>
+
+<!-- CDS-Hook 建议队列 -->
+<div class="cds-dock" id="cdsDock">
+  <div class="cds-card-stack">
+    <div class="cds-card" id="cdsCardShell"></div>
+  </div>
+</div>
+
+<!-- 药师建议抽屉列表 -->
+<div class="cds-drawer" id="cdsDrawer" onclick="app.closeCdsDrawer()">
+  <div class="cds-drawer-panel" onclick="event.stopPropagation()">
+    <div class="cds-drawer-head">
+      <i class="fa-solid fa-list-check"></i>
+      <div class="cds-drawer-title">药师建议列表</div>
+      <button class="cds-drawer-close" onclick="app.closeCdsDrawer()" title="关闭"><i class="fa-solid fa-xmark"></i></button>
+    </div>
+    <div class="cds-drawer-summary" id="cdsDrawerSummary">正在读取建议记录…</div>
+    <div class="cds-drawer-body" id="cdsDrawerBody"></div>
+  </div>
+</div>
+
+<!-- 通用确认弹窗 -->
+<div class="modal-overlay" id="confirmModal">
+  <div class="modal-box" style="width:420px;">
+    <div class="modal-title-bar">
+      <i class="fa-solid fa-triangle-exclamation"></i>
+      <span id="confirmTitle">确认操作</span>
+    </div>
+    <div class="confirm-body" id="confirmBody"></div>
+    <div class="modal-footer">
+      <div class="modal-footer-info">Mock HIS · 操作确认</div>
+      <div>
+        <button class="modal-btn cancel" onclick="app.closeConfirm()">取消</button>
+        <button class="modal-btn confirm" id="confirmOkBtn" onclick="app.confirmModalOk()">确认</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 医嘱操作历史 -->
+<div class="modal-overlay" id="historyModal">
+  <div class="modal-box" style="width:720px;">
+    <div class="modal-title-bar">
+      <i class="fa-solid fa-clock-rotate-left"></i>
+      <span id="historyTitle">医嘱操作历史</span>
+    </div>
+    <div class="confirm-body" id="historyBody"></div>
+    <div class="modal-footer">
+      <div class="modal-footer-info">Mock HIS · order audit trail</div>
+      <div>
+        <button class="modal-btn confirm" onclick="app.closeHistory()">关闭</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 新建医嘱弹窗 -->
+<div class="modal-overlay" id="orderEntryModal">
+  <div class="modal-box">
+    <div class="modal-title-bar">
+      <i class="fa-solid fa-file-medical"></i>
+      <span>新建住院医嘱</span>
+      <span style="margin-left:auto; font-weight:normal; font-size:11px;">Mock HIS · order-entry</span>
+    </div>
+    <div class="modal-body">
+      <div class="modal-alert-header">
+        <i class="fa-solid fa-circle-info"></i>
+        <div>演示入口：保存医嘱后会写入 Mock HIS，并同步触发药学平台主动提醒。</div>
+      </div>
+      <div class="order-form">
+        <div class="order-form-grid">
+          <label>医嘱类型</label>
+          <select id="orderEntryType">
+            <option value="long">长期医嘱</option>
+          </select>
+          <label>类别</label>
+          <select id="orderEntryCategory">
+            <option value="药品">药品</option>
+          </select>
+
+          <label>药品名称</label>
+          <select id="orderEntryDrug">
+            <option value="注射用泮托拉唑钠">注射用泮托拉唑钠</option>
+            <option value="注射用奥美拉唑钠">注射用奥美拉唑钠</option>
+            <option value="艾司奥美拉唑钠肠溶片">艾司奥美拉唑钠肠溶片</option>
+          </select>
+          <label>规格</label>
+          <input id="orderEntrySpec" value="40mg" />
+
+          <label>单次剂量</label>
+          <input id="orderEntryDose" value="40" />
+          <label>单位</label>
+          <input id="orderEntryUnit" value="mg" />
+
+          <label>给药途径</label>
+          <select id="orderEntryRoute">
+            <option value="静脉滴注">静脉滴注</option>
+            <option value="静脉注射">静脉注射</option>
+            <option value="口服">口服</option>
+          </select>
+          <label>频次</label>
+          <select id="orderEntryFrequency">
+            <option value="qd">qd</option>
+            <option value="bid">bid</option>
+            <option value="q12h">q12h</option>
+          </select>
+
+          <label>开始时间</label>
+          <input id="orderEntryStartAt" type="datetime-local" />
+          <label>开立医师</label>
+          <input id="orderEntryDoctor" value="测医师A" />
+
+          <label>备注</label>
+          <textarea id="orderEntryRemark">演示：HIS 新开 PPI 医嘱，触发药学平台主动提醒。</textarea>
+        </div>
+        <div class="order-form-hint">
+          推荐直接使用默认的「注射用泮托拉唑钠 40mg 静脉滴注 qd」，保存后回到药学平台工作台查看弹窗提醒。
+        </div>
+      </div>
+    </div>
+    <div class="modal-footer">
+      <div class="modal-footer-info" id="orderEntryFooterInfo">当前患者医嘱录入</div>
+      <div>
+        <button class="modal-btn cancel" onclick="app.closeOrderEntry()">取消</button>
+        <button class="modal-btn confirm" id="orderEntrySubmitBtn" onclick="app.submitOrderEntry()"><i class="fa-solid fa-check"></i> 保存并提交</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="hisToast" class="his-toast"></div>
+<div class="synthetic-mark">SYNTHETIC · NOT REAL CASE</div>
+
+<script src="/app.js?v=20260531-cds-his-order-match"></script>
+</body>
+</html>

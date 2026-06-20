@@ -25,15 +25,65 @@ public class ConnectorService {
     private final ConnectorEventLogMapper eventLogMapper;
     private final IdGenerator idGen;
     private final ObjectMapper om;
+    private final cn.chocwell.inpatient.connector.runtime.CredentialVault vault;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
+    private final cn.chocwell.inpatient.connector.runtime.JdbcDataSourceManager jdbcPools;
 
     public ConnectorService(ConnectorSourceMapper sourceMapper,
                             ConnectorEventLogMapper eventLogMapper,
                             IdGenerator idGen,
-                            ObjectMapper om) {
+                            ObjectMapper om,
+                            cn.chocwell.inpatient.connector.runtime.CredentialVault vault,
+                            org.springframework.jdbc.core.JdbcTemplate jdbc,
+                            cn.chocwell.inpatient.connector.runtime.JdbcDataSourceManager jdbcPools) {
         this.sourceMapper = sourceMapper;
         this.eventLogMapper = eventLogMapper;
         this.idGen = idGen;
         this.om = om;
+        this.vault = vault;
+        this.jdbc = jdbc;
+        this.jdbcPools = jdbcPools;
+    }
+
+    /**
+     * 写入 config_json 前先加密敏感字段（authToken / clientSecret / 任何 *password / *secret），
+     * 防止明文落库。读出时由 {@link cn.chocwell.inpatient.connector.runtime.EndpointExecutor} 解密。
+     */
+    @SuppressWarnings("unchecked")
+    private Object encryptSecretsInConfig(Object config) {
+        if (config == null) return null;
+        // 类型化 DTO 先 Jackson 转 Map，再走加密
+        if (!(config instanceof java.util.Map)) {
+            try {
+                config = om.convertValue(config, java.util.Map.class);
+            } catch (Exception e) {
+                return config;
+            }
+        }
+        java.util.Map<String, Object> root = new java.util.LinkedHashMap<>((java.util.Map<String, Object>) config);
+        // 顶层 + restConfig 子对象 + dbConfig 子对象
+        encryptInMap(root);
+        for (String childKey : new String[]{"restConfig", "dbConfig", "fhirConfig", "webhookConfig"}) {
+            Object child = root.get(childKey);
+            if (child instanceof java.util.Map) {
+                java.util.Map<String, Object> m = new java.util.LinkedHashMap<>((java.util.Map<String, Object>) child);
+                encryptInMap(m);
+                root.put(childKey, m);
+            }
+        }
+        return root;
+    }
+    private void encryptInMap(java.util.Map<String, Object> m) {
+        for (var entry : m.entrySet()) {
+            String k = entry.getKey() == null ? "" : entry.getKey().toLowerCase();
+            Object v = entry.getValue();
+            if (v instanceof String s && !s.isEmpty()
+                && (k.contains("token") || k.contains("secret") || k.contains("password")
+                    || k.equals("apikey") || k.equals("clientsecret") || k.equals("authtoken")
+                    || k.contains("privatekey") || k.equals("mtlskeypem"))) {
+                entry.setValue(vault.encrypt(s));
+            }
+        }
     }
 
     public PageResult<ConnectorDto> page(long page, long size, String q, String vendorType,
@@ -56,8 +106,40 @@ public class ConnectorService {
         d.setConfig(parseConfig((String) row.get("configJson")));
         List<Map<String, Object>> events = eventLogMapper.selectRecentEvents(id, 20);
         d.setRecentEvents(events.stream().map(this::rowToEventDto).toList());
-        d.setLinkedMappingIds(Collections.emptyList());
+        // 真查关联 mapping ids（之前是写死 empty，导致详情页 "资源 Mapping" tab 永远 0）
+        try {
+            List<Long> mids = jdbc.queryForList(
+                "SELECT id FROM connector_mapping WHERE source_id = ? AND deleted_at IS NULL ORDER BY id",
+                Long.class, id);
+            d.setLinkedMappingIds(mids);
+        } catch (Exception e) {
+            d.setLinkedMappingIds(Collections.emptyList());
+        }
+        d.setSyncTrend7d(loadSyncTrend7d(id));
         return d;
+    }
+
+    private List<ConnectorDetailDto.SyncTrendPointDto> loadSyncTrend7d(Long connectorId) {
+        try {
+            List<Map<String, Object>> rows = jdbc.queryForList(
+                "WITH days AS (SELECT generate_series(date_trunc('day', now()) - interval '6 days', " +
+                "                                    date_trunc('day', now()), interval '1 day') AS d) " +
+                "SELECT to_char(d.d, 'YYYY-MM-DD') AS day, " +
+                "       COUNT(*) FILTER (WHERE l.level = 'info') AS ok, " +
+                "       COUNT(*) FILTER (WHERE l.level IN ('warning','critical')) AS fail " +
+                "FROM days d LEFT JOIN connector_event_log l " +
+                "  ON l.connector_id = ? AND l.ts >= d.d AND l.ts < d.d + interval '1 day' " +
+                "GROUP BY d.d ORDER BY d.d", connectorId);
+            return rows.stream().map(r -> {
+                ConnectorDetailDto.SyncTrendPointDto p = new ConnectorDetailDto.SyncTrendPointDto();
+                p.setDate((String) r.get("day"));
+                p.setOk(((Number) r.getOrDefault("ok", 0L)).longValue());
+                p.setFail(((Number) r.getOrDefault("fail", 0L)).longValue());
+                return p;
+            }).toList();
+        } catch (Exception e) {
+            return Collections.emptyList();
+        }
     }
 
     @Transactional
@@ -88,7 +170,7 @@ public class ConnectorService {
         sourceMapper.insert(s);
 
         if (req.getConfig() != null) {
-            sourceMapper.updateConfigJson(s.getId(), writeJson(req.getConfig()));
+            sourceMapper.updateConfigJson(s.getId(), writeJson(encryptSecretsInConfig(req.getConfig())));
         }
         if (req.getResourceTypes() != null) {
             sourceMapper.updateResourceTypesJson(s.getId(), writeJson(req.getResourceTypes()));
@@ -114,7 +196,7 @@ public class ConnectorService {
         sourceMapper.updateById(s);
 
         if (req.getConfig() != null) {
-            sourceMapper.updateConfigJson(id, writeJson(req.getConfig()));
+            sourceMapper.updateConfigJson(id, writeJson(encryptSecretsInConfig(req.getConfig())));
         }
         if (req.getResourceTypes() != null) {
             sourceMapper.updateResourceTypesJson(id, writeJson(req.getResourceTypes()));
@@ -139,29 +221,63 @@ public class ConnectorService {
     public Map<String, Object> testConnection(Long id) {
         ConnectorSource s = sourceMapper.selectById(id);
         if (s == null) throw new BusinessException(ErrorCode.NOT_FOUND);
-        // B4 阶段：mock 测试。真正的连通性测试待 B8。
+        if (!"db_pull".equalsIgnoreCase(s.getSourceType())) {
+            throw new BusinessException(ErrorCode.BUSINESS, "Connector 类型 " + s.getSourceType() + " 暂未接入真实连通性测试");
+        }
+        long start = System.currentTimeMillis();
+        Map<String, Object> cfg = loadConfigSection(id, "dbConfig");
+        Object pwd = cfg.get("password");
+        if (pwd instanceof String p) cfg.put("password", vault.decrypt(p));
+        try {
+            javax.sql.DataSource ds = jdbcPools.acquire(id, cfg);
+            String validationQuery = String.valueOf(cfg.getOrDefault("validationQuery", "select 1"));
+            try (java.sql.Connection conn = ds.getConnection();
+                 java.sql.Statement st = conn.createStatement()) {
+                st.setQueryTimeout(10);
+                st.execute(validationQuery == null || validationQuery.isBlank() ? "select 1" : validationQuery);
+            }
+        } catch (Exception e) {
+            recordEvent(id, "critical", "test_connection", null, null, "连通性测试失败: " + e.getMessage(), null);
+            throw new BusinessException(ErrorCode.BUSINESS, "Connector 连通性测试失败：" + e.getMessage());
+        }
         Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", true);
         out.put("connector", s.getCode());
         out.put("sourceType", s.getSourceType());
-        out.put("durationMs", 42);
-        out.put("message", "测试成功（mock）");
-        recordEvent(id, "info", "test_connection", null, null, "测试连通性成功（mock）", null);
+        out.put("durationMs", System.currentTimeMillis() - start);
+        out.put("message", "连通性测试成功");
+        recordEvent(id, "info", "test_connection", null, null, "连通性测试成功", null);
         return out;
     }
 
     public Map<String, Object> testConnectionByConfig(ConnectorCreateRequest body) {
-        // 新建态测试：只校验 config 形态合理
-        Map<String, Object> out = new LinkedHashMap<>();
         if (body == null || body.getSourceType() == null) {
-            out.put("ok", false);
-            out.put("message", "缺少 sourceType");
-            return out;
+            throw new BusinessException(ErrorCode.VALIDATION, "缺少 sourceType");
         }
+        if (!"db_pull".equalsIgnoreCase(body.getSourceType())) {
+            throw new BusinessException(ErrorCode.BUSINESS, "Connector 类型 " + body.getSourceType() + " 暂未接入真实连通性测试");
+        }
+        long start = System.currentTimeMillis();
+        Map<String, Object> cfg = configDtoToSection(body.getConfig(), "dbConfig");
+        try {
+            Long transientId = -Math.abs((long) Objects.hash(cfg.get("jdbcUrl"), cfg.get("username"), System.nanoTime()));
+            javax.sql.DataSource ds = jdbcPools.acquire(transientId, cfg);
+            String validationQuery = String.valueOf(cfg.getOrDefault("validationQuery", "select 1"));
+            try (java.sql.Connection conn = ds.getConnection();
+                 java.sql.Statement st = conn.createStatement()) {
+                st.setQueryTimeout(10);
+                st.execute(validationQuery == null || validationQuery.isBlank() ? "select 1" : validationQuery);
+            } finally {
+                jdbcPools.evict(transientId);
+            }
+        } catch (Exception e) {
+            throw new BusinessException(ErrorCode.BUSINESS, "Connector 连通性测试失败：" + e.getMessage());
+        }
+        Map<String, Object> out = new LinkedHashMap<>();
         out.put("ok", true);
         out.put("sourceType", body.getSourceType());
-        out.put("durationMs", 38);
-        out.put("message", "配置校验通过（mock）");
+        out.put("durationMs", System.currentTimeMillis() - start);
+        out.put("message", "连通性测试成功");
         return out;
     }
 
@@ -213,10 +329,8 @@ public class ConnectorService {
         Object sr = row.get("successRate");
         if (sr instanceof Number) d.setSuccessRate(((Number) sr).doubleValue());
         d.setErrorMessage((String) row.get("lastError"));
-        Object la = row.get("lastSyncAt");
-        if (la instanceof OffsetDateTime) d.setLastSyncAt((OffsetDateTime) la);
-        Object ca = row.get("createdAt");
-        if (ca instanceof OffsetDateTime) d.setCreatedAt((OffsetDateTime) ca);
+        d.setLastSyncAt(asOdt(row.get("lastSyncAt")));
+        d.setCreatedAt(asOdt(row.get("createdAt")));
         // resourceTypes
         String rtj = (String) row.get("resourceTypesJson");
         d.setResourceTypes(parseStringList(rtj));
@@ -246,6 +360,41 @@ public class ConnectorService {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> loadConfigSection(Long connectorId, String section) {
+        try {
+            String raw = jdbc.queryForObject(
+                "SELECT config_json::text FROM connector_source WHERE id = ?",
+                String.class, connectorId);
+            if (raw == null || raw.isBlank() || "null".equals(raw)) return new LinkedHashMap<>();
+            Map<String, Object> root = om.readValue(raw, Map.class);
+            Object child = root.get(section);
+            if (child instanceof Map<?, ?> m) {
+                Map<String, Object> out = new LinkedHashMap<>();
+                m.forEach((k, v) -> out.put(String.valueOf(k), v));
+                return out;
+            }
+            return root;
+        } catch (Exception e) {
+            return new LinkedHashMap<>();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> configDtoToSection(ConnectorConfigDto config, String section) {
+        if (config == null) return new LinkedHashMap<>();
+        Map<String, Object> root = om.convertValue(config, Map.class);
+        Object child = root.get(section);
+        if (child instanceof Map<?, ?> m) {
+            Map<String, Object> out = new LinkedHashMap<>();
+            m.forEach((k, v) -> {
+                if (v != null) out.put(String.valueOf(k), v);
+            });
+            return out;
+        }
+        return root;
+    }
+
     private String writeJson(Object o) {
         try {
             return om.writeValueAsString(o);
@@ -270,5 +419,21 @@ public class ConnectorService {
 
     private static Integer asInt(Object v) {
         return v == null ? null : ((Number) v).intValue();
+    }
+
+    /** 兼容 JDBC 驱动可能返回 Timestamp / OffsetDateTime / String 的时间字段。 */
+    private static OffsetDateTime asOdt(Object v) {
+        if (v == null) return null;
+        if (v instanceof OffsetDateTime o) return o;
+        if (v instanceof java.sql.Timestamp t)
+            return t.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        if (v instanceof java.util.Date d)
+            return d.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        if (v instanceof java.time.LocalDateTime ldt) return ldt.atOffset(java.time.ZoneOffset.UTC);
+        if (v instanceof String s) {
+            try { return OffsetDateTime.parse(s); }
+            catch (Exception e) { return null; }
+        }
+        return null;
     }
 }

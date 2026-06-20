@@ -4,13 +4,13 @@
 
     <sql id="cols">
         c.id,
-        c.template_id AS templateId,
+        c.template_id AS "templateId",
         c.name,
         c.description,
-        c.input_json::text AS inputJson,
-        c.expected_keywords::text AS expectedKeywordsJson,
-        c.created_at  AS createdAt,
-        c.updated_at  AS updatedAt
+        c.input_json::text AS "inputJson",
+        c.expected_keywords::text AS "expectedKeywordsJson",
+        c.created_at  AS "createdAt",
+        c.updated_at  AS "updatedAt"
     </sql>
 
     <select id="selectByTemplate" resultType="java.util.LinkedHashMap">

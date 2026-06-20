@@ -18,8 +18,14 @@ import java.util.List;
 @Tag(name = "Agent · 智能体")
 public class AgentController {
     private final AgentService agentService;
+    private final cn.chocwell.inpatient.agent.service.AgentRunner agentRunnerService;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
-    public AgentController(AgentService agentService) {
+    public AgentController(AgentService agentService,
+                           cn.chocwell.inpatient.agent.service.AgentRunner agentRunnerService,
+                           org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.agentRunnerService = agentRunnerService;
+        this.jdbc = jdbc;
         this.agentService = agentService;
     }
 
@@ -92,6 +98,70 @@ public class AgentController {
     public Result<Void> enable(@PathVariable Long id) {
         agentService.enable(id);
         return Result.ok();
+    }
+
+    @PostMapping("/{id}/_run")
+    @Operation(summary = "手工触发一次 agent 执行 — 真实调 ai-engine 写 prescription_review")
+    @RequiresPermission("agent:manage")
+    @AuditLog(action = "agent_run", resourceType = "agent", module = "agent", category = "operation", risk = "low")
+    public Result<java.util.Map<String, Object>> run(@PathVariable Long id,
+                                                     @RequestBody(required = false) java.util.Map<String, Object> req) {
+        var a = agentService.detail(id);
+        Long patientId = null;
+        if (req != null) {
+            Object pid = req.get("patientId");
+            if (pid instanceof Number n) patientId = n.longValue();
+            else if (pid != null) try { patientId = Long.parseLong(pid.toString()); } catch (Exception ignore) {}
+        }
+        if (patientId == null) {
+            throw new cn.chocwell.inpatient.common.api.BusinessException(
+                    cn.chocwell.inpatient.common.api.ErrorCode.VALIDATION,
+                    "手工运行智能体必须选择真实患者 patientId");
+        }
+        long t0 = System.currentTimeMillis();
+        int created = 0;
+        String error = null;
+        try {
+            // 同步跑 — 调 ai-engine /v1/prescription/review，写 prescription_review
+            created = agentRunnerService.runForOnePatient(id, a.getCategory(), patientId);
+        } catch (Exception e) {
+            error = e.getMessage();
+        }
+        long duration = System.currentTimeMillis() - t0;
+        // 拿最近一条 agent_execution 的真实 id + LLM 输出 (chat 类) 回前端
+        String llmContent = null;
+        Long realExecutionId = null;
+        try {
+            java.util.Map<String, Object> row = jdbc.queryForMap(
+                "SELECT id, output_json::text AS oj FROM agent_execution WHERE agent_id = ? AND patient_id = ? AND deleted_at IS NULL ORDER BY started_at DESC LIMIT 1",
+                id, patientId);
+            Object ridO = row.get("id");
+            if (ridO instanceof Number n) realExecutionId = n.longValue();
+            String oj = (String) row.get("oj");
+            if (oj != null) {
+                var node = new com.fasterxml.jackson.databind.ObjectMapper().readTree(oj);
+                llmContent = node.path("llmContent").asText("");
+            }
+        } catch (Exception ignore) {}
+
+        java.util.Map<String, Object> out = new java.util.LinkedHashMap<>();
+        // 真实 agent_execution.id（前端用此去重 runningRuns vs historyExecs）
+        if (realExecutionId == null) {
+            throw new cn.chocwell.inpatient.common.api.BusinessException(
+                    cn.chocwell.inpatient.common.api.ErrorCode.BUSINESS,
+                    error == null ? "智能体运行未生成真实执行记录" : "智能体运行失败：" + error);
+        }
+        out.put("executionId", String.valueOf(realExecutionId));
+        out.put("agentId", id);
+        out.put("agentName", a.getName());
+        out.put("patientId", patientId);
+        out.put("status", error == null ? "completed" : "failed");
+        out.put("createdReviewCount", created);
+        out.put("durationMs", duration);
+        out.put("modelCalled", patientId != null && error == null && created > 0);
+        if (llmContent != null && !llmContent.isBlank()) out.put("llmContent", llmContent);
+        if (error != null) out.put("errorMessage", error);
+        return Result.ok(out);
     }
 
     // ---- versions ----

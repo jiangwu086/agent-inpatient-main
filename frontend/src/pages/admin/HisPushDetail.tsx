@@ -7,8 +7,8 @@ import {
   CopyOutlined, EditOutlined, ApiOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { hisPushLogs as fallbackPushes } from '@/mock';
 import { HisStatusBadge } from '@/components/clinical/his';
+import { EmptyState } from '@/components/EmptyState';
 import { hisPushApi } from '@/api/his';
 import type { ConnectorPushLog } from '@/types';
 
@@ -38,16 +38,29 @@ export default function HisPushDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [reloadKey, setReloadKey] = useState(0);
-  const [p, setP] = useState<ConnectorPushLog>(() =>
-    fallbackPushes.find((x) => x.id === id) ?? fallbackPushes[0],
-  );
+  const [p, setP] = useState<ConnectorPushLog | null>(null);
+  const [loading, setLoading] = useState(true);
   useEffect(() => {
     if (!id) return;
     let alive = true;
-    hisPushApi.detail(id).then((r) => { if (alive) setP(r); })
-      .catch(() => { /* fallback 已设 */ });
+    setLoading(true);
+    hisPushApi.detail(id)
+      .then((r) => { if (alive) { setP(r); setLoading(false); } })
+      .catch(() => { if (alive) { setP(null); setLoading(false); } });
     return () => { alive = false; };
   }, [id, reloadKey]);
+
+  if (!p) {
+    return (
+      <div style={{ margin: -24, height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff' }}>
+        <EmptyState
+          icon="connector"
+          title={loading ? '加载中…' : 'HIS Push 记录不存在'}
+          action={{ label: '返回列表', onClick: () => navigate('/admin/his-integration'), type: 'default' }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div style={{ margin: -24, height: '100vh', display: 'flex', flexDirection: 'column', background: '#ffffff' }}>
@@ -113,7 +126,7 @@ export default function HisPushDetail() {
               复制
             </Button>
             <Button size="small" icon={<EditOutlined />}
-              onClick={() => message.info('打开 payload 编辑器（mock）')}>
+              onClick={() => message.warning('真实 payload 编辑接口尚未接入，当前不能执行')}>
               修改后重发
             </Button>
           </Space>
@@ -152,7 +165,7 @@ function OverviewTab({ p }: { p: ConnectorPushLog }) {
         <SectionHeader title="endpoint" />
         <KV k="method" v={p.method ?? 'POST'} mono />
         <KV k="endpoint" v={p.targetEndpoint} mono />
-        <KV k="auth" v="Bearer Token (mock)" mono />
+        <KV k="auth" v="由 Connector 凭据配置决定" mono />
         <KV k="幂等键" v="X-Idempotency-Key" mono />
       </div>
       <div>

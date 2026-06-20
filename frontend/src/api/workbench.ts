@@ -1,4 +1,5 @@
 import { call } from './client';
+import { downloadBlob } from './download';
 import type { PageResult } from './types';
 import type {
   TodoTask,
@@ -29,12 +30,25 @@ export interface WorkbenchPageParams {
 }
 
 // ─── Dashboard ────────────────────────────────────────────────
+export interface QuickCounts {
+  myPatients: number;
+  myCohorts: number;
+  weeklyReports: number;
+  kbCount: number;
+}
+
 export const dashboardApi = {
   summary(): Promise<DashboardSummary> {
     return call<DashboardSummary>(
       '/api/v1/workbench/dashboard/summary',
       { method: 'GET' },
       () => mockDashboardSummary,
+    );
+  },
+  quickCounts(): Promise<QuickCounts> {
+    return call<QuickCounts>(
+      '/api/v1/workbench/quick-counts',
+      { method: 'GET' },
     );
   },
 };
@@ -52,6 +66,18 @@ export const taskApi = {
         size: mockTodoTasks.length,
         totalPages: 1,
       }),
+    );
+  },
+  archive(task: TodoTask): Promise<void> {
+    return call<void>(
+      `/api/v1/workbench/todo-tasks/${task.id}/_archive`,
+      { method: 'POST', params: { source: task.source ?? task.type } },
+    );
+  },
+  restore(task: TodoTask): Promise<void> {
+    return call<void>(
+      `/api/v1/workbench/todo-tasks/${task.id}/_restore`,
+      { method: 'POST', params: { source: task.source ?? task.type } },
     );
   },
 };
@@ -77,11 +103,11 @@ export const prescriptionApi = {
       }),
     );
   },
-  detail(id: number): Promise<PrescriptionReview> {
+  detail(id: number | string): Promise<PrescriptionReview> {
     return call<PrescriptionReview>(
       `/api/v1/workbench/prescription-reviews/${id}`,
       { method: 'GET' },
-      () => mockPrescriptionReviews.find((r) => r.id === id) ?? mockPrescriptionReviews[0],
+      () => mockPrescriptionReviews.find((r) => String(r.id) === String(id)) ?? mockPrescriptionReviews[0],
     );
   },
   approve(id: number, body?: { note?: string }): Promise<void> {
@@ -105,6 +131,48 @@ export const prescriptionApi = {
       () => undefined,
     );
   },
+  ppiWorkflow(id: number): Promise<PpiWorkflowResponse> {
+    return call<PpiWorkflowResponse>(
+      `/api/v1/workbench/prescription-reviews/${id}/ppi-workflow`,
+      { method: 'GET' },
+    );
+  },
+  runPpiSkill(id: number): Promise<PpiWorkflowResponse> {
+    return call<PpiWorkflowResponse>(
+      `/api/v1/workbench/prescription-reviews/${id}/_run-ppi-skill`,
+      { method: 'POST' },
+    );
+  },
+  createPpiServiceRecord(id: number, body?: { conclusion?: string; advice?: string; decision?: 'approve' | 'amend' | 'reject'; reviewerNote?: string }): Promise<PpiWorkflowResponse> {
+    return call<PpiWorkflowResponse>(
+      `/api/v1/workbench/prescription-reviews/${id}/_ppi-service-record`,
+      { method: 'POST', data: body },
+    );
+  },
+  createPpiFeeCandidate(id: number): Promise<PpiWorkflowResponse> {
+    return call<PpiWorkflowResponse>(
+      `/api/v1/workbench/prescription-reviews/${id}/_ppi-fee-candidate`,
+      { method: 'POST' },
+    );
+  },
+  pushPpiHis(id: number): Promise<PpiWorkflowResponse> {
+    return call<PpiWorkflowResponse>(
+      `/api/v1/workbench/prescription-reviews/${id}/_ppi-push-his`,
+      { method: 'POST' },
+    );
+  },
+  ppiEvidenceBundle(id: number): Promise<PpiWorkflowResponse> {
+    return call<PpiWorkflowResponse>(
+      `/api/v1/workbench/prescription-reviews/${id}/_ppi-evidence-bundle`,
+      { method: 'GET' },
+    );
+  },
+  downloadPpiEvidenceZip(id: number): Promise<void> {
+    return downloadBlob(
+      `/api/v1/workbench/prescription-reviews/${id}/_ppi-evidence-zip`,
+      `PPI-evidence-${id}.zip`,
+    );
+  },
   batchApprove(ids: number[]): Promise<void> {
     return call<void>(
       '/api/v1/workbench/prescription-reviews/_batch-approve',
@@ -120,6 +188,34 @@ export const prescriptionApi = {
     );
   },
 };
+
+export interface PpiWorkflowResponse {
+  reviewId: number;
+  skillCode: string;
+  workflow: {
+    id?: number;
+    reviewId?: number;
+    skillId?: number;
+    skillInvocationId?: number;
+    externalRunId?: string;
+    workflowStatus?: string;
+    inputJson?: string;
+    outputJson?: string;
+    ppiFindingsJson?: string;
+    serviceRecordJson?: string;
+    feeCandidateJson?: string;
+    hisWritebackJson?: string;
+    evidenceBundleJson?: string;
+    evidenceHash?: string;
+    serviceRecordSignedAt?: string;
+    feeCandidateCreatedAt?: string;
+    hisPushedAt?: string;
+    createdAt?: string;
+    updatedAt?: string;
+  };
+  evidenceBundle?: Record<string, unknown>;
+  actions?: Record<string, boolean>;
+}
 
 // ─── Monitoring ───────────────────────────────────────────────
 export interface MonitoringTaskDto {

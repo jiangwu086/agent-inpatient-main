@@ -16,6 +16,9 @@ public class PrescriptionReviewDto {
     private String deptName;
     private Long deptId;
     private Long medicationRequestId;
+    private String medicationStatus;
+    private OffsetDateTime medicationEndedAt;
+    private OffsetDateTime medicationDeletedAt;
     private String drugName;
     private String dosageText;
     private String prescriberName;

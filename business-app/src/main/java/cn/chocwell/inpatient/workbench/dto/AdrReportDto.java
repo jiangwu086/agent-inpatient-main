@@ -1,5 +1,6 @@
 package cn.chocwell.inpatient.workbench.dto;
 
+import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
 import java.time.OffsetDateTime;
@@ -7,6 +8,7 @@ import java.time.OffsetDateTime;
 @Data
 public class AdrReportDto {
     private Long id;
+    @NotNull(message = "patientId 必填")
     private Long patientId;
     private Long medicationRequestId;
     private Long drugId;

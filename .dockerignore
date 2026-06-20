@@ -1,0 +1,22 @@
+# 全局 .dockerignore — 业务镜像 build 时严格排除 dev-only / 模拟数据 / 测试构件
+# 一旦把生产部署包递交给医院 IT，他们不允许任何 mock / 测试痕迹
+
+# 模拟 HIS（仅本地开发）
+mock-his/
+docker-compose.dev.yml
+
+# 测试 / QA 工具
+qa-e2e/
+qa-*.py
+qa.sh
+qa-*.json
+
+# IDE / 系统
+.idea/
+.vscode/
+.DS_Store
+
+# 日志 / 临时
+*.log
+.cache/
+tmp/

@@ -100,7 +100,23 @@ wait_http business-app "http://localhost:18080/api/healthz" 120
 wait_http ai-engine    "http://localhost:18000/health"     60
 wait_http frontend     "http://localhost:18800/"           30
 
-# ============ 7. 输出 ============
+# ============ 7. 自动安装 crontab ============
+if [ "${INSTALL_CRON:-1}" = "1" ]; then
+    log "安装定时任务 (备份 / 日志归档 / 分区滚动)..."
+    EXAMPLE="${SCRIPT_DIR}/crontab.example"
+    if [ -f "$EXAMPLE" ]; then
+        # 用绝对路径替换 INPATIENT_HOME
+        sed "s|/opt/agent-inpatient|${PROJECT_ROOT}|g" "$EXAMPLE" > /tmp/inpatient-cron.tmp
+        # 取现有 crontab 去掉旧 inpatient 行，再 append 新的
+        (crontab -l 2>/dev/null | grep -v "inpatient" || true; cat /tmp/inpatient-cron.tmp) | crontab -
+        rm /tmp/inpatient-cron.tmp
+        log "  cron 装完，crontab -l 可查"
+    else
+        log "  [WARN] crontab.example 不存在，跳过"
+    fi
+fi
+
+# ============ 8. 输出 ============
 log "部署完成 ✓"
 cat <<EOF
 
@@ -111,9 +127,15 @@ cat <<EOF
     PostgreSQL:  <host>:15432
     Redis:       <host>:16379
 
+  已自动安装：
+    - 每日 02:00 PostgreSQL 全量备份
+    - 每日 03:30 容器日志归档
+    - 每月 25 号 04:00 audit_log 分区滚动
+    - 每月 1 号 05:00 备份恢复演练
+
   下一步：
-    1. 安装定时任务：crontab -e（参考 deploy/crontab.example）
-    2. 配置 nginx TLS 终端（deploy/nginx/nginx.conf）
-    3. 首次跑一次备份：./deploy/backup/pg-backup.sh
+    1. 配置 nginx TLS 终端（deploy/nginx/nginx.conf）
+    2. 立即跑一次备份验证：./deploy/backup/pg-backup.sh
+    3. 配 LLM endpoint（系统设置 → LLM 模型）
 
 EOF

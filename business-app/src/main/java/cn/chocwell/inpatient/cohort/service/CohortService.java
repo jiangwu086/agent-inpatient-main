@@ -32,6 +32,7 @@ public class CohortService {
     private final CohortSnapshotService snapshotService;
     private final IdGenerator idGen;
     private final ObjectMapper json = new ObjectMapper();
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     public CohortService(CohortMapper mapper,
                          CohortRuleConditionMapper ruleMapper,
@@ -39,7 +40,8 @@ public class CohortService {
                          CohortMemberMapper memberMapper,
                          CohortSnapshotMapper snapshotMapper,
                          CohortSnapshotService snapshotService,
-                         IdGenerator idGen) {
+                         IdGenerator idGen,
+                         org.springframework.jdbc.core.JdbcTemplate jdbc) {
         this.mapper = mapper;
         this.ruleMapper = ruleMapper;
         this.subMapper = subMapper;
@@ -47,6 +49,124 @@ public class CohortService {
         this.snapshotMapper = snapshotMapper;
         this.snapshotService = snapshotService;
         this.idGen = idGen;
+        this.jdbc = jdbc;
+    }
+
+    /**
+     * 群组统计分析 — 含 Top 5 智能体执行频次 + Top 5 预警类型
+     * 频次 = cohort_run × agent_id 聚合
+     * 预警类型 = agent_execution.output_json->summary.categories 聚合（仅本群组成员的执行）
+     */
+    public Map<String, Object> stats(Long cohortId) {
+        if (mapper.selectById(cohortId) == null) throw new BusinessException(ErrorCode.NOT_FOUND);
+
+        // Top 5 智能体执行频次
+        List<Map<String, Object>> agentFreq = jdbc.queryForList(
+            "SELECT cr.agent_id AS \"agentId\", " +
+            "       COALESCE(a.name, '智能体#' || cr.agent_id) AS \"agentName\", " +
+            "       a.category AS \"agentCategory\", " +
+            "       COUNT(*) AS \"count\" " +
+            "FROM cohort_run cr " +
+            "LEFT JOIN agent a ON a.id = cr.agent_id " +
+            "WHERE cr.cohort_id = ? " +
+            "GROUP BY cr.agent_id, a.name, a.category " +
+            "ORDER BY COUNT(*) DESC LIMIT 5",
+            cohortId);
+
+        // Top 5 预警类型 — 从所有成员的 agent_execution.output_json.summary.categories[] 数 词频
+        // 注意：Postgres `?` 是 JSONB 的"键存在"运算符，但 Spring JDBC 把 `?` 看成参数占位符 → 冲突
+        // 改用 `(jsonb -> 'summary') IS NOT NULL` 等价检查
+        List<Map<String, Object>> alertTypes = jdbc.queryForList(
+            "SELECT cat AS \"category\", COUNT(*) AS \"count\" " +
+            "FROM (" +
+            "  SELECT jsonb_array_elements_text(e.output_json->'summary'->'categories') AS cat " +
+            "  FROM agent_execution e " +
+            "  WHERE e.deleted_at IS NULL " +
+            "    AND e.patient_id IN (SELECT patient_id FROM cohort_member WHERE cohort_id = ? AND removed_at IS NULL)" +
+            "    AND (e.output_json -> 'summary') IS NOT NULL" +
+            ") t " +
+            "GROUP BY cat " +
+            "ORDER BY COUNT(*) DESC LIMIT 5",
+            cohortId);
+
+        // 历史成员变化趋势 — 30 天每日 cohort_snapshot.member_count（用最近 30 天每天一条快照）
+        List<Map<String, Object>> memberTrend = jdbc.queryForList(
+            "SELECT DATE(snapshot_at) AS \"date\", MAX(member_count) AS \"count\" " +
+            "FROM cohort_snapshot " +
+            "WHERE cohort_id = ? AND snapshot_at >= NOW() - INTERVAL '30 days' " +
+            "GROUP BY DATE(snapshot_at) ORDER BY DATE(snapshot_at)",
+            cohortId);
+
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("agentFreqTop5", agentFreq);
+        out.put("alertTypeTop5", alertTypes);
+        out.put("memberTrend30d", memberTrend);
+        return out;
+    }
+
+    /** 群组订阅者列表（含用户名/角色信息）*/
+    public List<Map<String, Object>> listSubscribers(Long cohortId) {
+        return jdbc.queryForList(
+            "SELECT s.id, s.user_id AS \"userId\", s.subscribed_at AS \"subscribedAt\", " +
+            "       COALESCE(u.display_name, u.username, '用户#' || s.user_id) AS \"name\", " +
+            "       u.username, u.email " +
+            "FROM cohort_subscription s " +
+            "LEFT JOIN iam_user u ON u.id = s.user_id " +
+            "WHERE s.cohort_id = ? " +
+            "ORDER BY s.subscribed_at DESC",
+            cohortId);
+    }
+
+    // ── 定时任务（cohort_schedule） ────────────────────────────
+    public List<Map<String, Object>> listSchedules(Long cohortId) {
+        // agent_ids 是 bigint[] —— Jackson 不会直接序列化 java.sql.Array，
+        // 用 SELECT … as text 后手动拆成 List<Long>
+        List<Map<String, Object>> rows = jdbc.queryForList(
+            "SELECT id, name, cron, " +
+            "       array_to_string(agent_ids, ',') AS \"agentIdsCsv\", " +
+            "       enabled, " +
+            "       last_run_at AS \"lastRunAt\", created_at AS \"createdAt\" " +
+            "FROM cohort_schedule WHERE cohort_id = ? AND deleted_at IS NULL ORDER BY id DESC",
+            cohortId);
+        for (Map<String, Object> r : rows) {
+            String csv = (String) r.remove("agentIdsCsv");
+            List<Long> ids = (csv == null || csv.isBlank())
+                ? List.of()
+                : Arrays.stream(csv.split(",")).map(String::trim).filter(s -> !s.isEmpty()).map(Long::valueOf).toList();
+            r.put("agentIds", ids);
+        }
+        return rows;
+    }
+
+    @Transactional
+    public Map<String, Object> createSchedule(Long cohortId, Map<String, Object> req) {
+        if (mapper.selectById(cohortId) == null) throw new BusinessException(ErrorCode.NOT_FOUND);
+        String name = (String) req.get("name");
+        String cron = (String) req.get("cron");
+        Object aidsObj = req.get("agentIds");
+        if (name == null || cron == null || !(aidsObj instanceof List<?> ai) || ai.isEmpty()) {
+            throw new BusinessException(ErrorCode.VALIDATION, "name / cron / agentIds 必填");
+        }
+        Long[] aids = ai.stream().map(o -> ((Number) o).longValue()).toArray(Long[]::new);
+        var u = cn.chocwell.inpatient.common.web.CurrentUserHolder.get();
+        Long uid = u == null ? null : u.getId();
+
+        Long newId = jdbc.queryForObject(
+            "INSERT INTO cohort_schedule (cohort_id, name, cron, agent_ids, enabled, created_by, updated_by) " +
+            "VALUES (?, ?, ?, ?, true, ?, ?) RETURNING id",
+            Long.class, cohortId, name, cron, aids, uid, uid);
+        return Map.of("id", newId, "cohortId", cohortId, "name", name, "cron", cron,
+                      "agentIds", Arrays.asList(aids), "enabled", true);
+    }
+
+    @Transactional
+    public void deleteSchedule(Long cohortId, Long sid) {
+        jdbc.update("UPDATE cohort_schedule SET deleted_at = now() WHERE id = ? AND cohort_id = ?", sid, cohortId);
+    }
+
+    @Transactional
+    public void toggleSchedule(Long cohortId, Long sid, boolean enabled) {
+        jdbc.update("UPDATE cohort_schedule SET enabled = ? WHERE id = ? AND cohort_id = ?", enabled, sid, cohortId);
     }
 
     public PageResult<CohortDto> page(long page, long size, String type, String visibility, Long ownerId, String q) {
@@ -228,8 +348,8 @@ public class CohortService {
         d.setSubscriberCount(asInt(row.get("subscriberCount")));
         d.setAgentRunCount(asInt(row.get("agentRunCount")));
         d.setAlertCount(asInt(row.get("alertCount")));
-        if (row.get("lastRefreshedAt") instanceof OffsetDateTime t) d.setLastRefreshedAt(t);
-        if (row.get("createdAt") instanceof OffsetDateTime t) d.setCreatedAt(t);
+        d.setLastRefreshedAt(asOdt(row.get("lastRefreshedAt")));
+        d.setCreatedAt(asOdt(row.get("createdAt")));
         Object rd = row.get("riskDistributionJson");
         if (rd != null) {
             try {
@@ -290,4 +410,11 @@ public class CohortService {
 
     private static Long asLong(Object o) { return o == null ? null : ((Number) o).longValue(); }
     private static Integer asInt(Object o) { return o == null ? null : ((Number) o).intValue(); }
+    private static OffsetDateTime asOdt(Object o) {
+        if (o == null) return null;
+        if (o instanceof OffsetDateTime t) return t;
+        if (o instanceof java.sql.Timestamp ts) return ts.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        if (o instanceof java.util.Date d) return d.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        return null;
+    }
 }

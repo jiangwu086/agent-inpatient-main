@@ -2,37 +2,60 @@ import { Space, Button, Select, Input, DatePicker, Table, Modal, message, Toolti
 import {
   ExportOutlined, FileTextOutlined, PlusOutlined, SearchOutlined,
   DownloadOutlined, EditOutlined, DeleteOutlined, EyeOutlined,
-  CheckOutlined, ShareAltOutlined, FileSearchOutlined,
+  CheckOutlined, ShareAltOutlined,
 } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { reports } from '@/mock';
 import { StatusPill, Surface, ViewToggle } from '@/components/ui';
+import { EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { reportApi } from '@/api/report';
 import { useViewMode } from '@/hooks/useViewMode';
 import type { ReportItem } from '@/types';
 
 const { RangePicker } = DatePicker;
 
-const typeConf: Record<ReportItem['type'], { label: string; tone: any; color: string; desc: string }> = {
-  prescription_review_summary: { label: '审方汇总', tone: 'info',    color: '#2563eb', desc: '医嘱审方批次汇总报告' },
-  drug_evaluation:             { label: '药品评价', tone: 'accent',  color: '#2563eb', desc: '新药引进 / 药品综合评价' },
-  adr_signal:                  { label: 'ADR 信号', tone: 'danger',  color: '#dc2626', desc: '不良反应风险信号挖掘' },
-  chronic_disease_followup:    { label: '慢病随访', tone: 'info',    color: '#2563eb', desc: '慢病患者周期随访汇总' },
-  mtm_plan:                    { label: 'MTM',     tone: 'success', color: '#16a34a', desc: '药物治疗管理计划' },
-  discharge_education:         { label: '出院教育', tone: 'neutral', color: '#71717a', desc: '出院用药宣教材料' },
-  special_review:              { label: '专项点评', tone: 'warning', color: '#d97706', desc: '抗菌药 / 麻精药专项点评' },
-  pharmacy_consultation:       { label: '药学会诊', tone: 'accent',  color: '#2563eb', desc: '单患者多学科药学会诊' },
+// 后端 rpt_report.ck_rpt_type 约束的全部 12 个枚举 — 必须一致，否则进入 undefined.tone 崩页
+const typeConf: Record<string, { label: string; tone: any; color: string; desc: string }> = {
+  pharmacy_round:      { label: '药学查房',  tone: 'info',    color: '#2563eb', desc: '医嘱与查房记录汇总' },
+  consultation:        { label: '药学会诊',  tone: 'accent',  color: '#2563eb', desc: '单患者多学科药学会诊' },
+  discharge_education: { label: '出院教育',  tone: 'neutral', color: '#71717a', desc: '出院用药宣教材料' },
+  adr_signal:          { label: 'ADR 信号',  tone: 'danger',  color: '#dc2626', desc: '不良反应风险信号挖掘' },
+  mtm:                 { label: 'MTM',        tone: 'success', color: '#16a34a', desc: '药物治疗管理计划' },
+  antibiotic_review:   { label: '抗菌药点评', tone: 'warning', color: '#d97706', desc: '抗菌药使用专项点评' },
+  drug_safety:         { label: '用药差错',  tone: 'danger',  color: '#dc2626', desc: '用药差错 / 安全事件复盘' },
+  individualized:      { label: '个体化方案', tone: 'info',    color: '#2563eb', desc: '个体化给药方案制定' },
+  chronic_followup:    { label: '慢病随访',  tone: 'info',    color: '#2563eb', desc: '慢病患者周期随访汇总' },
+  tdm_interpretation:  { label: 'TDM 解读',   tone: 'accent',  color: '#2563eb', desc: '血药浓度监测结果解读' },
+  reconciliation:      { label: '用药重整',  tone: 'info',    color: '#2563eb', desc: '住院 / 出院用药重整' },
+  custom:              { label: '自定义',    tone: 'neutral', color: '#71717a', desc: '自定义报告' },
+  群组执行:             { label: '群组执行',  tone: 'info',    color: '#2563eb', desc: '群组智能体批次执行汇总' },
 };
 
-const statusConf: Record<ReportItem['status'], { label: string; tone: any }> = {
+const statusConf: Record<string, { label: string; tone: any }> = {
   draft:          { label: '草稿',   tone: 'neutral' },
-  pending_review: { label: '待审',   tone: 'warning' },
+  submitted:      { label: '已提交', tone: 'info' },
+  reviewing:      { label: '审核中', tone: 'warning' },
+  approved:       { label: '已批准', tone: 'success' },
+  rejected:       { label: '已驳回', tone: 'danger' },
   published:      { label: '已发布', tone: 'success' },
   archived:       { label: '归档',   tone: 'neutral' },
+  pending_review: { label: '待审',   tone: 'warning' }, // 老枚举兼容
+  running:        { label: '执行中', tone: 'info' },
 };
 
-function fmt(s: string) {
-  return new Date(s).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+function fmt(s?: string | null) {
+  if (!s) return '—';
+  const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+}
+
+function reportHref(r: ReportItem) {
+  if (String(r.type) === '群组执行' && r.cohortId) {
+    return `/cohorts/${r.cohortId}/runs/${Math.abs(Number(r.id))}`;
+  }
+  return `/reports/${r.id}`;
 }
 
 // ----- Action Buttons -----
@@ -45,7 +68,7 @@ function ActionButtons({
   size?: 'small' | 'middle';
   onAction: (msg: string) => void;
 }) {
-  const open = (e: React.MouseEvent) => { e.stopPropagation(); navigate(`/reports/${r.id}`); };
+  const open = (e: React.MouseEvent) => { e.stopPropagation(); navigate(reportHref(r)); };
   const stop = (fn: () => void) => (e: React.MouseEvent) => { e.stopPropagation(); fn(); };
 
   if (r.status === 'draft') {
@@ -87,10 +110,10 @@ function ReportCard({ r, navigate, onAction }: {
   navigate: ReturnType<typeof useNavigate>;
   onAction: (msg: string) => void;
 }) {
-  const tc = typeConf[r.type];
-  const sc = statusConf[r.status];
+  const tc = typeConf[r.type] ?? { label: r.type, tone: 'neutral', color: '#71717a', desc: '未知类型' };
+  const sc = statusConf[r.status] ?? { label: r.status ?? '—', tone: 'neutral' };
   return (
-    <Surface hoverable onClick={() => navigate(`/reports/${r.id}`)} padding={14}>
+    <Surface hoverable onClick={() => navigate(reportHref(r))} padding={14}>
       {/* Top: 类型徽章 + 状态徽章 + 编号 */}
       <div style={{
         display: 'flex', alignItems: 'center', justifyContent: 'space-between',
@@ -151,7 +174,7 @@ function ReportCard({ r, navigate, onAction }: {
         paddingTop: 10, borderTop: '1px solid rgba(9,9,11,0.04)', gap: 8,
       }}>
         <Space size={8} style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>
-          <span>v{r.version.toFixed(1)}</span>
+          <span>{typeof r.version === 'number' ? `v${r.version.toFixed(1)}` : (r.version ?? 'v1.0')}</span>
           {r.viewCount !== undefined && (
             <>
               <span style={{ color: '#e4e4e7' }}>·</span>
@@ -203,9 +226,8 @@ function NewReportModal({ open, onClose }: { open: boolean; onClose: () => void 
           <div
             key={key}
             onClick={() => {
-              message.info(`已选择模板：${cfg.label}（/reports/new?type=${key} 路由暂未实现）`);
+              message.info(`新建报告功能开发中（模板：${cfg.label}）`);
               onClose();
-              navigate(`/reports/new?type=${key}`);
             }}
             style={{
               padding: 12, borderRadius: 8, cursor: 'pointer',
@@ -253,7 +275,9 @@ export default function ReportList() {
   const [search, setSearch] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
 
-  const onAction = (msg: string) => message.info(`${msg}：演示中未接后端`);
+  const onAction = (msg: string) => message.warning(`${msg}：真实后端接口尚未接入，当前不能执行`);
+  const { data: reportPage, isLoading } = useApiQuery(['reports', 'list'], () => reportApi.list({ page: 1, size: 500 }));
+  const reports: ReportItem[] = (reportPage as { items?: ReportItem[] } | undefined)?.items ?? [];
 
   const filtered = reports.filter((r) => {
     if (status.length > 0 && !status.includes(r.status)) return false;
@@ -269,6 +293,8 @@ export default function ReportList() {
   });
 
   const stCount = (s: string) => reports.filter((r) => r.status === s).length;
+  const reviewCount = stCount('pending_review') + stCount('submitted') + stCount('reviewing') + stCount('running');
+  const reportTypeOptions = Object.entries(typeConf).map(([v, c]) => ({ value: v, label: c.label }));
 
   return (
     <div>
@@ -291,7 +317,7 @@ export default function ReportList() {
           <Select
             mode="multiple" allowClear placeholder="类型" value={types} onChange={setTypes}
             style={{ minWidth: 170 }} maxTagCount="responsive"
-            options={Object.entries(typeConf).map(([v, c]) => ({ value: v, label: c.label }))}
+            options={reportTypeOptions}
           />
           <RangePicker placeholder={['开始', '结束']} />
         </Space>
@@ -314,7 +340,7 @@ export default function ReportList() {
         <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
         <span style={{ color: '#16a34a' }}>{stCount('published')} 已发布</span>
         <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
-        <span style={{ color: '#d97706' }}>{stCount('pending_review')} 待审</span>
+        <span style={{ color: '#d97706' }}>{reviewCount} 待审/执行中</span>
         <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
         <span style={{ color: '#71717a' }}>{stCount('draft')} 草稿</span>
         <span style={{ color: '#d4d4d8', margin: '0 6px' }}>·</span>
@@ -329,10 +355,10 @@ export default function ReportList() {
 
       {view === 'list' && (
         <Surface padding={0}>
-          <Table
+          <Table loading={isLoading}
             dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
             scroll={{ x: 'max-content' }}
-            onRow={(r) => ({ onClick: () => navigate(`/reports/${r.id}`), style: { cursor: 'pointer' } })}
+            onRow={(r) => ({ onClick: () => navigate(reportHref(r)), style: { cursor: 'pointer' } })}
             columns={[
               {
                 title: '编号', dataIndex: 'reportNo', width: 130, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }),
@@ -343,7 +369,7 @@ export default function ReportList() {
                   <div>
                     <div style={{ fontWeight: 500, display: 'flex', alignItems: 'center', gap: 6 }}>
                       {r.title}
-                      <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>v{r.version.toFixed(1)}</span>
+                      <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>{typeof r.version === 'number' ? `v${r.version.toFixed(1)}` : (r.version ?? 'v1.0')}</span>
                     </div>
                     {r.summary && (
                       <div style={{
@@ -356,7 +382,7 @@ export default function ReportList() {
               },
               {
                 title: '类型', dataIndex: 'type', width: 100, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }),
-                render: (t: ReportItem['type']) => <StatusPill tone={typeConf[t].tone}>{typeConf[t].label}</StatusPill>,
+                render: (t: ReportItem['type']) => <StatusPill tone={typeConf[t]?.tone}>{typeConf[t]?.label ?? '—'}</StatusPill>,
               },
               { title: '智能体', dataIndex: 'agentName', width: 140, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }) },
               {
@@ -369,7 +395,7 @@ export default function ReportList() {
               { title: '创建人', dataIndex: 'creatorName', width: 80, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }) },
               {
                 title: '状态', dataIndex: 'status', width: 90, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }),
-                render: (s: ReportItem['status']) => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill>,
+                render: (s: ReportItem['status']) => <StatusPill tone={statusConf[s]?.tone} dot>{statusConf[s]?.label ?? '—'}</StatusPill>,
               },
               {
                 title: '阅读', width: 70, onCell: () => ({ style: { whiteSpace: 'nowrap' as const } }),
@@ -393,15 +419,6 @@ export default function ReportList() {
               },
             ]}
           />
-        </Surface>
-      )}
-
-      {filtered.length === 0 && (
-        <Surface padding={48}>
-          <div style={{ textAlign: 'center', color: '#a1a1aa' }}>
-            <FileSearchOutlined style={{ fontSize: 32, marginBottom: 12 }} />
-            <div style={{ fontSize: 13 }}>没有符合条件的报告</div>
-          </div>
         </Surface>
       )}
 

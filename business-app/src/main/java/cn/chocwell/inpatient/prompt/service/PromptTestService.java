@@ -2,6 +2,7 @@ package cn.chocwell.inpatient.prompt.service;
 
 import cn.chocwell.inpatient.common.api.BusinessException;
 import cn.chocwell.inpatient.common.api.ErrorCode;
+import cn.chocwell.inpatient.aiengine.AiEngineClient;
 import cn.chocwell.inpatient.common.web.CurrentUser;
 import cn.chocwell.inpatient.common.web.CurrentUserHolder;
 import cn.chocwell.inpatient.prompt.dto.PromptTestCaseDto;
@@ -22,11 +23,13 @@ import java.util.Map;
 public class PromptTestService {
     private final PromptTestCaseMapper caseMapper;
     private final PromptTemplateMapper templateMapper;
+    private final AiEngineClient aiEngine;
     private final ObjectMapper om = new ObjectMapper();
 
-    public PromptTestService(PromptTestCaseMapper caseMapper, PromptTemplateMapper templateMapper) {
+    public PromptTestService(PromptTestCaseMapper caseMapper, PromptTemplateMapper templateMapper, AiEngineClient aiEngine) {
         this.caseMapper = caseMapper;
         this.templateMapper = templateMapper;
+        this.aiEngine = aiEngine;
     }
 
     public List<PromptTestCaseDto> list(Long templateId) {
@@ -59,15 +62,92 @@ public class PromptTestService {
     }
 
     public Map<String, Object> run(Long templateId, Long caseId) {
-        // 占位：真实测试调用 ai-engine，B6 接入
-        if (caseMapper.selectDetail(caseId) == null) throw new BusinessException(ErrorCode.NOT_FOUND);
+        Map<String, Object> row = caseMapper.selectDetail(caseId);
+        if (row == null) throw new BusinessException(ErrorCode.NOT_FOUND);
+        Object tid = row.get("templateId");
+        if (tid instanceof Number n && !templateId.equals(n.longValue())) {
+            throw new BusinessException(ErrorCode.NOT_FOUND);
+        }
+        Map<String, Object> version = templateMapper.selectCurrentVersionForTest(templateId);
+        if (version == null) {
+            throw new BusinessException(ErrorCode.VALIDATION, "Prompt 未发布当前版本，无法运行测试");
+        }
+        Map<String, String> input = readStringMap((String) row.get("inputJson"));
+        List<String> expectedKeywords = readStringList((String) row.get("expectedKeywordsJson"));
+        String rendered = render((String) version.get("content"), input);
+        String systemPrompt = (String) version.get("systemPrompt");
+        long start = System.currentTimeMillis();
+        AiEngineClient.ReviewResult result = aiEngine.chat(systemPrompt, rendered, 1200);
+        if (!result.ok()) {
+            throw new BusinessException(ErrorCode.BUSINESS, "Prompt 测试调用 ai-engine 失败：" + result.error());
+        }
+        String output = extractChatOutput(result.rawJson());
+        List<String> matched = expectedKeywords.stream()
+            .filter(k -> k != null && !k.isBlank() && output.contains(k))
+            .toList();
         return Map.of(
                 "templateId", templateId,
                 "caseId", caseId,
-                "passed", true,
-                "rendered", "<placeholder rendered output>",
+                "passed", matched.size() == expectedKeywords.size(),
+                "rendered", rendered,
+                "output", output,
+                "matchedKeywords", matched,
+                "durationMs", System.currentTimeMillis() - start,
                 "ts", OffsetDateTime.now()
         );
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, String> readStringMap(String raw) {
+        if (raw == null || raw.isBlank()) return Map.of();
+        try {
+            Map<String, Object> parsed = om.readValue(raw, Map.class);
+            java.util.LinkedHashMap<String, String> out = new java.util.LinkedHashMap<>();
+            parsed.forEach((k, v) -> out.put(k, v == null ? "" : String.valueOf(v)));
+            return out;
+        } catch (Exception e) {
+            return Map.of();
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private List<String> readStringList(String raw) {
+        if (raw == null || raw.isBlank()) return List.of();
+        try {
+            return ((List<Object>) om.readValue(raw, List.class)).stream()
+                .map(v -> v == null ? "" : String.valueOf(v))
+                .filter(v -> !v.isBlank())
+                .toList();
+        } catch (Exception e) {
+            return List.of();
+        }
+    }
+
+    private String render(String template, Map<String, String> input) {
+        String out = template == null ? "" : template;
+        for (Map.Entry<String, String> e : input.entrySet()) {
+            out = out.replace("{{" + e.getKey() + "}}", e.getValue() == null ? "" : e.getValue());
+        }
+        return out;
+    }
+
+    private String extractChatOutput(String raw) {
+        if (raw == null || raw.isBlank()) return "";
+        try {
+            var node = om.readTree(raw);
+            for (String key : List.of("content", "output", "text", "message", "raw")) {
+                String v = node.path(key).asText("");
+                if (!v.isBlank()) return v;
+            }
+            var choices = node.path("choices");
+            if (choices.isArray() && choices.size() > 0) {
+                String v = choices.get(0).path("message").path("content").asText("");
+                if (!v.isBlank()) return v;
+            }
+        } catch (Exception ignored) {
+            return raw;
+        }
+        return raw;
     }
 
     @SuppressWarnings("unchecked")

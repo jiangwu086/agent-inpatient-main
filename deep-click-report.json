@@ -1,0 +1,12 @@
+{
+  "startedAt": "2026-05-22T18:55:09.699173",
+  "total_problems": 1,
+  "results": [
+    {
+      "path": "/admin/mappings",
+      "text": "预览",
+      "toast": "实时预览已刷新",
+      "verdict": "fake-action (toast without API)"
+    }
+  ]
+}

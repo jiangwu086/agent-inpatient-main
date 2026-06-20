@@ -18,6 +18,15 @@ public interface ConnectorEventLogMapper extends BaseMapper<ConnectorEventLog> {
                                                @Param("from") OffsetDateTime from,
                                                @Param("to") OffsetDateTime to);
 
+    /** 全局事件浏览（connector_id 可为 null）+ 关键词 + 事件类型 */
+    IPage<Map<String, Object>> selectGlobalEventPage(IPage<Map<String, Object>> page,
+                                                     @Param("connectorId") Long connectorId,
+                                                     @Param("level") String level,
+                                                     @Param("eventType") String eventType,
+                                                     @Param("q") String q,
+                                                     @Param("from") OffsetDateTime from,
+                                                     @Param("to") OffsetDateTime to);
+
     List<Map<String, Object>> selectRecentEvents(@Param("connectorId") Long connectorId,
                                                  @Param("limit") int limit);
 

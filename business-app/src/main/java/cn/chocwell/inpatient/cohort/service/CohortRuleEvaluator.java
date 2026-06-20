@@ -22,7 +22,7 @@ public class CohortRuleEvaluator {
 
     /** 首版支持的 field 集合 */
     public static final Set<String> SUPPORTED_FIELDS = Set.of(
-            "dept", "lab", "med", "age", "gender"
+            "dept", "lab", "med", "age", "gender", "diagnosis"
     );
 
     private final JdbcTemplate jdbc;
@@ -113,6 +113,20 @@ public class CohortRuleEvaluator {
                 );
                 params.add(detail);
                 params.add(toBigDecimal(value));
+            }
+            case "diagnosis" -> {
+                // 诊断匹配：cdr_condition.icd10_label / source_label 或 cdr_encounter.admit_diagnosis
+                // 默认 contains/eq → ILIKE %v%；不区分大小写，匹配中文/英文别名（如 CAP ↔ 社区获得性肺炎）
+                String like = "%" + value + "%";
+                wheres.add(
+                        "(EXISTS (SELECT 1 FROM cdr_condition cc WHERE cc.patient_id = p.id " +
+                                "  AND cc.status = 'active' " +
+                                "  AND (cc.icd10_label ILIKE ? OR cc.source_label ILIKE ?)) " +
+                                "OR e.admit_diagnosis ILIKE ?)"
+                );
+                params.add(like);
+                params.add(like);
+                params.add(like);
             }
             case "med" -> {
                 // contains '抗菌药' → 关联 sys_atc_dict.is_antibiotic；其他 op 退化为 drug_name LIKE

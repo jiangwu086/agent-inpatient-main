@@ -30,12 +30,22 @@ public class ConnectorConfigDto {
 
     @Data
     public static class DbConfig {
+        /** 完整 JDBC URL，例如 jdbc:postgresql://host:port/db 或 jdbc:oracle:thin:@//host:port/SID */
+        private String jdbcUrl;
+        /** 可选：JDBC driver class（按 jdbcUrl 前缀自动推断时可不填） */
+        private String driverClassName;
+        private String username;
+        /** 明文密码 - 保存时由 ConnectorService.encryptSecretsInConfig 加密 */
+        private String password;
+        // 以下字段保留向后兼容，与 jdbcUrl 二选一即可
         private String host;
         private Integer port;
         private String database;
         private String schema;
-        private String username;
-        private String sslMode;     // disable / require / verify-ca
+        private String sslMode;
+        private Integer maxPoolSize;
+        private Integer connectionTimeoutMs;
+        private String validationQuery;
     }
 
     @Data

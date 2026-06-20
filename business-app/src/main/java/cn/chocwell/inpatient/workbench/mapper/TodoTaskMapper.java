@@ -22,4 +22,11 @@ public interface TodoTaskMapper extends BaseMapper<TodoTask> {
 
     /** 自带 JSONB CAST 的插入 */
     int insertWithJson(@Param("t") TodoTask t);
+
+    int archiveTask(@Param("source") String source,
+                    @Param("taskId") Long taskId,
+                    @Param("archivedBy") Long archivedBy);
+
+    int restoreTask(@Param("source") String source,
+                    @Param("taskId") Long taskId);
 }

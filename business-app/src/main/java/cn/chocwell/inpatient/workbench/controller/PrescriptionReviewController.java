@@ -6,9 +6,14 @@ import cn.chocwell.inpatient.common.api.Result;
 import cn.chocwell.inpatient.common.web.RequiresPermission;
 import cn.chocwell.inpatient.workbench.dto.PrescriptionDecisionRequest;
 import cn.chocwell.inpatient.workbench.dto.PrescriptionReviewDto;
+import cn.chocwell.inpatient.workbench.service.PpiReviewWorkflowService;
 import cn.chocwell.inpatient.workbench.service.PrescriptionReviewService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import org.springframework.http.ContentDisposition;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.http.ResponseEntity;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.*;
 
@@ -21,9 +26,12 @@ import java.util.Map;
 public class PrescriptionReviewController {
 
     private final PrescriptionReviewService service;
+    private final PpiReviewWorkflowService ppiWorkflowService;
 
-    public PrescriptionReviewController(PrescriptionReviewService service) {
+    public PrescriptionReviewController(PrescriptionReviewService service,
+                                        PpiReviewWorkflowService ppiWorkflowService) {
         this.service = service;
+        this.ppiWorkflowService = ppiWorkflowService;
     }
 
     @GetMapping
@@ -46,6 +54,72 @@ public class PrescriptionReviewController {
     @RequiresPermission("prescription:review")
     public Result<PrescriptionReviewDto> detail(@PathVariable Long id) {
         return Result.ok(service.detail(id));
+    }
+
+    @GetMapping("/{id}/ppi-workflow")
+    @Operation(summary = "PPI-Single 药学服务闭环状态")
+    @RequiresPermission("prescription:review")
+    public Result<Map<String, Object>> ppiWorkflow(@PathVariable Long id) {
+        return Result.ok(ppiWorkflowService.detail(id));
+    }
+
+    @PostMapping("/{id}/_run-ppi-skill")
+    @Operation(summary = "运行 PPI-Single 外部 Skill")
+    @RequiresPermission("prescription:review")
+    @AuditLog(action = "ppi_skill_run", resourceType = "prescription_review",
+              module = "workbench", category = "data_event", risk = "high")
+    public Result<Map<String, Object>> runPpiSkill(@PathVariable Long id) {
+        return Result.ok(ppiWorkflowService.runSkill(id));
+    }
+
+    @PostMapping("/{id}/_ppi-service-record")
+    @Operation(summary = "生成并签署 PPI 药学服务记录")
+    @RequiresPermission("prescription:review")
+    @AuditLog(action = "ppi_service_record", resourceType = "prescription_review",
+              module = "workbench", category = "data", risk = "high")
+    public Result<Map<String, Object>> ppiServiceRecord(@PathVariable Long id,
+                                                        @RequestBody(required = false) Map<String, Object> body) {
+        return Result.ok(ppiWorkflowService.createServiceRecord(id, body));
+    }
+
+    @PostMapping("/{id}/_ppi-fee-candidate")
+    @Operation(summary = "生成 PPI 药学服务收费候选")
+    @RequiresPermission("prescription:review")
+    @AuditLog(action = "ppi_fee_candidate", resourceType = "prescription_review",
+              module = "workbench", category = "fee", risk = "high")
+    public Result<Map<String, Object>> ppiFeeCandidate(@PathVariable Long id) {
+        return Result.ok(ppiWorkflowService.createFeeCandidate(id));
+    }
+
+    @PostMapping("/{id}/_ppi-push-his")
+    @Operation(summary = "推送 PPI 收费候选到 HIS")
+    @RequiresPermission("prescription:review")
+    @AuditLog(action = "ppi_push_his", resourceType = "prescription_review",
+              module = "workbench", category = "external_push", risk = "high")
+    public Result<Map<String, Object>> ppiPushHis(@PathVariable Long id) {
+        return Result.ok(ppiWorkflowService.pushHis(id));
+    }
+
+    @GetMapping("/{id}/_ppi-evidence-bundle")
+    @Operation(summary = "生成 / 查看 PPI 医保检查证据包")
+    @RequiresPermission("prescription:review")
+    public Result<Map<String, Object>> ppiEvidenceBundle(@PathVariable Long id) {
+        return Result.ok(ppiWorkflowService.evidenceBundle(id));
+    }
+
+    @GetMapping(value = "/{id}/_ppi-evidence-zip", produces = "application/zip")
+    @Operation(summary = "下载 PPI 医保检查证据 ZIP")
+    @RequiresPermission("evidence:export")
+    @AuditLog(action = "ppi_evidence_zip_download", resourceType = "prescription_review",
+              module = "workbench", category = "export", risk = "high")
+    public ResponseEntity<byte[]> ppiEvidenceZip(@PathVariable Long id) {
+        byte[] zip = ppiWorkflowService.evidenceZip(id);
+        String filename = "ppi-evidence-" + id + ".zip";
+        return ResponseEntity.ok()
+            .contentType(MediaType.parseMediaType("application/zip"))
+            .header(HttpHeaders.CONTENT_DISPOSITION,
+                ContentDisposition.attachment().filename(filename).build().toString())
+            .body(zip);
     }
 
     @PostMapping("/{id}/_approve")

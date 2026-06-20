@@ -58,6 +58,15 @@ public class PatientDetailDto {
     private List<DiagnosisDto> currentDiagnoses;
     private List<DiagnosisDto> dischargeDiagnoses;
 
+    // 子资源（按 patient_id 跨 encounter 聚合，前端右栏统计/列表用）
+    private List<Map<String, Object>> medications;
+    private List<Map<String, Object>> labResults;
+    private List<Map<String, Object>> imagings;
+    private List<Map<String, Object>> microbiology;
+    private List<Map<String, Object>> progressNotes;
+    private List<Map<String, Object>> intakeOutput;
+    private List<Map<String, Object>> surgeries;
+
     // AI 评估
     private String riskLevel;
     private Integer aiAlerts;

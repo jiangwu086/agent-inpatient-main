@@ -36,6 +36,7 @@ public class User extends BaseEntity {
     private String staffNo;
     private Boolean mfaEnabled;
     private String mfaMethod;
+    private String mfaSecretEncrypted;
     private OffsetDateTime passwordChangedAt;
     private Boolean mustChangePassword;
 }

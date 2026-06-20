@@ -11,6 +11,8 @@ import java.util.Map;
 
 @Mapper
 public interface SkillInvocationMapper extends BaseMapper<SkillInvocation> {
+    int insertFull(@Param("i") SkillInvocation invocation);
+
     IPage<Map<String, Object>> selectInvocationPage(IPage<Map<String, Object>> page,
                                                     @Param("skillId") Long skillId,
                                                     @Param("status") String status,

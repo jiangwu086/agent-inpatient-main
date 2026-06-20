@@ -5,17 +5,17 @@
     <select id="selectByTemplate" resultType="java.util.LinkedHashMap">
         SELECT
             v.id,
-            v.template_id   AS templateId,
+            v.template_id   AS "templateId",
             v.version,
             v.content,
-            v.system_prompt AS systemPrompt,
+            v.system_prompt AS "systemPrompt",
             v.changelog,
             v.status,
-            v.canary_pct    AS canaryPct,
-            v.variables_json::text AS variablesJson,
-            v.published_at  AS publishedAt,
-            v.created_at    AS createdAt,
-            v.created_by    AS createdBy
+            v.canary_pct    AS "canaryPct",
+            v.variables_json::text AS "variablesJson",
+            v.published_at  AS "publishedAt",
+            v.created_at    AS "createdAt",
+            v.created_by    AS "createdBy"
         FROM prompt_template_version v
         WHERE v.template_id = #{templateId}
         ORDER BY v.version DESC

@@ -8,6 +8,8 @@ import {
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { monitoringData, connectorSyncRates } from '@/mock';
+import { useApiQuery } from '@/hooks/useApi';
+import { sysMonitoringApi as monitoringApi } from '@/api/monitoring';
 import { Surface, StatusPill } from '@/components/ui';
 import { SectionNav, useSectionSpy } from '@/components/clinical/his';
 import type {
@@ -43,7 +45,11 @@ export default function Monitoring() {
     return () => clearInterval(id);
   }, [autoRefresh]);
 
-  const data = monitoringData;
+  // 后端 /monitoring/snapshot 真实指标，未到达时用 mock 骨架占位（保持 dashboard 完整布局）
+  const { data: realSnapshot, refetch } = useApiQuery(['monitoring', 'snapshot', range], () => monitoringApi.snapshot({ range: range as '1h' | '6h' | '24h' | '7d' }));
+  const data = (realSnapshot && Object.keys(realSnapshot).length > 0)
+    ? { ...monitoringData, ...(realSnapshot as Partial<typeof monitoringData>) }
+    : monitoringData;
   const scrollRef = useRef<HTMLDivElement>(null);
   const [activeId] = useSectionSpy(scrollRef, 'sec-system', range);
 
@@ -101,7 +107,10 @@ export default function Monitoring() {
             <Switch size="small" checked={autoRefresh} onChange={setAutoRefresh} />
           </div>
           <Button size="small" icon={<ReloadOutlined />}
-            onClick={() => { setLastRefresh(new Date()); message.success('已刷新'); }}>刷新</Button>
+            onClick={async () => {
+              try { await refetch(); setLastRefresh(new Date()); message.success('已刷新'); }
+              catch (e: any) { message.error(e?.message || '刷新失败'); }
+            }}>刷新</Button>
         </Space>
       </div>
 

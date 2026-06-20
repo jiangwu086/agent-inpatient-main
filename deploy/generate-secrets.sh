@@ -35,6 +35,7 @@ echo "[INFO] generating secrets via openssl rand ..."
 
 JWT_SECRET="$(openssl rand -hex 64)"
 CRYPTO_MASTER_KEY="$(openssl rand -hex 32)"
+CONNECTOR_VAULT_KEY="$(openssl rand -hex 32)"
 DB_PASSWORD="$(openssl rand -hex 24)"
 REDIS_PASSWORD="$(openssl rand -hex 24)"
 MINIO_ROOT_PASSWORD="$(openssl rand -hex 24)"
@@ -46,12 +47,14 @@ trap 'rm -f "${TMP}"' EXIT
 
 awk -v jwt="${JWT_SECRET}" \
     -v crypto="${CRYPTO_MASTER_KEY}" \
+    -v connector_vault="${CONNECTOR_VAULT_KEY}" \
     -v db="${DB_PASSWORD}" \
     -v redis="${REDIS_PASSWORD}" \
     -v minio="${MINIO_ROOT_PASSWORD}" \
     -v alert="${ALERT_WEBHOOK_SECRET}" '
   /^JWT_SECRET=/             { print "JWT_SECRET=" jwt;             next }
   /^CRYPTO_MASTER_KEY=/      { print "CRYPTO_MASTER_KEY=" crypto;   next }
+  /^CONNECTOR_VAULT_KEY=/    { print "CONNECTOR_VAULT_KEY=" connector_vault; next }
   /^DB_PASSWORD=/            { print "DB_PASSWORD=" db;             next }
   /^REDIS_PASSWORD=/         { print "REDIS_PASSWORD=" redis;       next }
   /^MINIO_ROOT_PASSWORD=/    { print "MINIO_ROOT_PASSWORD=" minio;  next }

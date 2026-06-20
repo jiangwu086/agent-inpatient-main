@@ -13,7 +13,9 @@ import {
   SearchOutlined, LoadingOutlined, ReloadOutlined,
 } from '@ant-design/icons';
 import { Surface, StatusPill } from '@/components/ui';
-import { knowledgeBases, knowledgeSearchHistory } from '@/mock/knowledge';
+import { EmptyState } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { knowledgeApi } from '@/api/knowledge';
 import type { KnowledgeBaseItem, KnowledgeDocument } from '@/types';
 
 const visConf = {
@@ -57,11 +59,20 @@ export default function KnowledgeDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  const kb = useMemo<KnowledgeBaseItem>(
-    () => knowledgeBases.find((k) => String(k.id) === id) ?? knowledgeBases[0],
-    [id],
-  );
+  const { data: kbData, isLoading } = useApiQuery(['knowledge', id], () => knowledgeApi.detail(Number(id!)), { enabled: !!id });
+  const kb = kbData as KnowledgeBaseItem | undefined;
 
+  if (!kb) {
+    return (
+      <div style={{ margin: -24, height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff' }}>
+        <EmptyState
+          icon="knowledge"
+          title={isLoading ? '加载中…' : '知识库不存在'}
+          action={{ label: '返回列表', onClick: () => navigate('/knowledge'), type: 'default' }}
+        />
+      </div>
+    );
+  }
   const cat = catOf(kb.category);
   const vis = visConf[kb.visibility];
 
@@ -110,7 +121,7 @@ export default function KnowledgeDetail() {
           </div>
         </Space>
         <Space size={6}>
-          <Button size="small" icon={<UploadOutlined />} onClick={() => message.info('上传文档（mock）')}>
+          <Button size="small" icon={<UploadOutlined />} onClick={() => message.warning('真实文档上传接口尚未接入，当前不能执行')}>
             上传文档
           </Button>
           <Button size="small" icon={<EditOutlined />} onClick={() => navigate(`/knowledge/${kb.id}/edit`)}>
@@ -118,8 +129,10 @@ export default function KnowledgeDetail() {
           </Button>
           <Popconfirm
             title="确认删除该知识库？"
-            description="切片向量会一并删除，无法恢复。"
-            onConfirm={() => { message.success('已删除（mock）'); navigate('/knowledge'); }}
+            onConfirm={async () => {
+              try { await knowledgeApi.remove(kb.id); message.success('已删除'); navigate('/knowledge'); }
+              catch (e: any) { message.error(e?.message ?? '删除失败'); }
+            }}
             okText="删除" cancelText="取消" okButtonProps={{ danger: true }}
           >
             <Button size="small" danger icon={<DeleteOutlined />}>删除</Button>
@@ -202,7 +215,7 @@ function DocsTab({ kb }: { kb: KnowledgeBaseItem }) {
           <StatusPill tone="info" dot>处理中 {docs.filter((d) => d.status === 'processing').length}</StatusPill>
           <StatusPill tone="danger" dot>失败 {docs.filter((d) => d.status === 'failed').length}</StatusPill>
         </Space>
-        <Button size="small" type="primary" icon={<UploadOutlined />} onClick={() => message.info('上传文档（mock）')}>
+        <Button size="small" type="primary" icon={<UploadOutlined />} onClick={() => message.warning('真实文档上传接口尚未接入，当前不能执行')}>
           上传文档
         </Button>
       </div>
@@ -263,9 +276,9 @@ function DocsTab({ kb }: { kb: KnowledgeBaseItem }) {
               title: '操作', width: 110, align: 'right' as const,
               render: () => (
                 <Space size={4}>
-                  <a style={{ color: '#2563eb' }} onClick={() => message.info('预览（mock）')}>预览</a>
+                  <a style={{ color: '#2563eb' }} onClick={() => message.warning('真实文档预览接口尚未接入，当前不能执行')}>预览</a>
                   <span style={{ color: '#e2e8f0' }}>|</span>
-                  <a style={{ color: '#dc2626' }} onClick={() => message.info('删除（mock）')}>删除</a>
+                  <a style={{ color: '#dc2626' }} onClick={() => message.warning('真实文档删除接口尚未接入，当前不能执行')}>删除</a>
                 </Space>
               ),
             },
@@ -283,35 +296,33 @@ function SearchTab({ kb }: { kb: KnowledgeBaseItem }) {
   const [results, setResults] = useState<{ chunk: string; score: number; source: string; page?: number }[]>([]);
   const [loading, setLoading] = useState(false);
 
-  const history = knowledgeSearchHistory.filter((h) => h.kbId === kb.id).slice(0, 5);
-  const allHistory = knowledgeSearchHistory.slice(0, 5);
+  // 搜索历史：等真后端接入 /knowledge/bases/_search/history 后填充
+  const history: { kbId: number | string; query: string; ts: string; topScore: number }[] = [];
+  const allHistory: typeof history = [];
   const displayHistory = history.length > 0 ? history : allHistory;
 
-  const doSearch = () => {
+  const doSearch = async () => {
     if (!query.trim()) {
       message.warning('请输入检索词');
       return;
     }
     setLoading(true);
-    setTimeout(() => {
-      const fakeChunks = [
-        `针对"${query}"的检索结果：根据指南建议，应当综合考虑患者的肝肾功能、基础疾病及合并用药情况。临床实践中常以谷浓度 15-20 mg/L 为目标范围，剂量调整需结合 TDM 监测结果。`,
-        `相关文献指出，对于 CKD 3-5 期患者，初始剂量应按 eGFR 分层给予，推荐每日剂量减半并延长给药间隔。注意监测血肌酐变化和耳毒性风险。`,
-        `专家共识建议：对于危重感染患者，可采用负荷剂量 25-30 mg/kg 快速达到目标浓度，随后根据 TDM 结果个体化调整维持剂量。`,
-        `根据院内规范，所有特殊使用级抗菌药物需经主任医师审批，并由药学部审核后方可发药。审方系统会自动校验适应症与剂量。`,
-        `不良反应监测要点：使用期间应每周复查血常规、肝肾功能；出现皮疹、发热、肝酶升高时立即停药并对症处理。`,
-      ];
-      const fakeSources = kb.documents ?? [];
+    try {
+      const passages = await knowledgeApi.preview(kb.id, { query, topK });
       setResults(
-        Array.from({ length: topK }, (_, i) => ({
-          chunk: fakeChunks[i % fakeChunks.length],
-          score: 0.95 - i * 0.06 - Math.random() * 0.02,
-          source: fakeSources[i % Math.max(fakeSources.length, 1)]?.filename ?? '文档片段',
-          page: 12 + i * 3,
+        passages.map((p) => ({
+          chunk: p.text,
+          score: p.score,
+          source: p.filename,
+          page: p.chunkIndex + 1,
         })),
       );
+    } catch (e: any) {
+      setResults([]);
+      message.error(e?.message ?? '真实知识库检索接口不可用');
+    } finally {
       setLoading(false);
-    }, 600);
+    }
   };
 
   return (
@@ -577,7 +588,10 @@ function SettingsTab({ kb, navigate }: { kb: KnowledgeBaseItem; navigate: Return
           <Switch checked={autoSync} onChange={setAutoSync} />
         </SettingRow>
         <SettingRow label="最近重建" desc="重新生成所有切片的向量">
-          <Button size="small" icon={<ReloadOutlined />} onClick={() => message.success('已加入重建队列（mock）')}>
+          <Button size="small" icon={<ReloadOutlined />} onClick={async () => {
+            try { await knowledgeApi.reindex(kb.id); message.success('重建索引已启动'); }
+            catch (e: any) { message.error(e?.message ?? '操作失败'); }
+          }}>
             重建索引
           </Button>
         </SettingRow>
@@ -593,8 +607,10 @@ function SettingsTab({ kb, navigate }: { kb: KnowledgeBaseItem; navigate: Return
         </div>
         <Popconfirm
           title="确认删除该知识库？"
-          description="切片向量会一并删除，无法恢复。"
-          onConfirm={() => { message.success('已删除（mock）'); navigate('/knowledge'); }}
+          onConfirm={async () => {
+            try { await knowledgeApi.remove(kb.id); message.success('已删除'); navigate('/knowledge'); }
+            catch (e: any) { message.error(e?.message ?? '删除失败'); }
+          }}
           okText="删除" cancelText="取消" okButtonProps={{ danger: true }}
         >
           <Button danger icon={<DeleteOutlined />}>删除知识库</Button>

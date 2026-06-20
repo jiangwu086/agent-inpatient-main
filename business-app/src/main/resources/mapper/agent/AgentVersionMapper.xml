@@ -9,12 +9,12 @@
             v.change_note     AS changelog,
             v.model,
             v.temperature,
-            v.max_tokens      AS maxTokens,
-            v.canary_pct      AS canaryPct,
-            v.prompt_template_id AS promptTemplateId,
-            v.published_at    AS publishedAt,
-            v.created_at      AS createdAt,
-            v.created_by      AS createdBy,
+            v.max_tokens      AS "maxTokens",
+            v.canary_pct      AS "canaryPct",
+            v.prompt_template_id AS "promptTemplateId",
+            v.published_at    AS "publishedAt",
+            v.created_at      AS "createdAt",
+            v.created_by      AS "createdBy",
             CASE
                 WHEN v.id = (SELECT current_version_id FROM agent WHERE id = v.agent_id) THEN 'active'
                 WHEN v.canary_pct > 0 THEN 'canary'

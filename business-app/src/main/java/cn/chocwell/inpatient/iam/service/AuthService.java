@@ -50,6 +50,7 @@ public class AuthService {
     private final IdGenerator idGen;
     private final StringRedisTemplate redis;
     private final SysAlertMapper sysAlertMapper;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
     @Value("${chocwell.auth.lockout.max-failures:5}")
     private int lockoutMaxFailures;
@@ -60,11 +61,16 @@ public class AuthService {
     @Value("${chocwell.auth.lockout.duration-seconds:1800}")
     private long lockoutDurationSeconds;
 
+    private final CaptchaService captcha;
+
     public AuthService(UserMapper userMapper, UserSessionMapper sessionMapper,
                        UserLoginHistoryMapper loginHistoryMapper, UserService userService,
                        PasswordEncoder pwd, JwtService jwt, PermissionCache cache,
                        TokenBlacklist blacklist, IdGenerator idGen,
-                       StringRedisTemplate redis, SysAlertMapper sysAlertMapper) {
+                       StringRedisTemplate redis, SysAlertMapper sysAlertMapper,
+                       org.springframework.jdbc.core.JdbcTemplate jdbc,
+                       CaptchaService captcha) {
+        this.jdbc = jdbc;
         this.userMapper = userMapper;
         this.sessionMapper = sessionMapper;
         this.loginHistoryMapper = loginHistoryMapper;
@@ -76,11 +82,17 @@ public class AuthService {
         this.idGen = idGen;
         this.redis = redis;
         this.sysAlertMapper = sysAlertMapper;
+        this.captcha = captcha;
     }
 
     @Transactional
     public LoginResponse login(LoginRequest req, HttpServletRequest http) {
         String username = req.getUsername() == null ? "" : req.getUsername().trim();
+        // 图形验证码先校验：通不过直接拒，避免拿来当撞库通道
+        if (req.getCaptchaId() == null || req.getCaptcha() == null ||
+                !captcha.verifyAndConsume(req.getCaptchaId(), req.getCaptcha())) {
+            throw new BusinessException(ErrorCode.IAM_BAD_CREDENTIALS, "验证码错误或已过期");
+        }
         // 锁定检查（按用户名，对不存在用户也计数，防枚举）
         if (isLocked(username)) {
             long remain = lockoutRemainSeconds(username);
@@ -99,7 +111,97 @@ public class AuthService {
         }
         // 登录成功，清失败计数
         clearFailureCounter(username);
+
+        // MFA 第二步：如果用户启用了 MFA，先签发短期 mfaSessionToken，
+        // 让前端跳到 TOTP 输入页。
+        if (Boolean.TRUE.equals(u.getMfaEnabled()) &&
+                u.getMfaSecretEncrypted() != null && !u.getMfaSecretEncrypted().isBlank()) {
+            String mfaToken = "mfa_" + java.util.UUID.randomUUID().toString().replace("-", "");
+            try {
+                redis.opsForValue().set("iam:mfa:session:" + mfaToken,
+                        String.valueOf(u.getId()), java.time.Duration.ofMinutes(5));
+            } catch (Exception ignore) {
+                // Redis 挂了仍允许走主流程降级（也可改成拒绝登录，更安全）
+            }
+            LoginResponse out = new LoginResponse();
+            out.setMfaRequired(true);
+            out.setMfaSessionToken(mfaToken);
+            return out;
+        }
+
         return finalizeLogin(u, http);
+    }
+
+    /**
+     * MFA 第二步：用 mfaSessionToken + (6 位 TOTP code 或 备份码) 换 access token。
+     */
+    @Transactional
+    public LoginResponse verifyMfa(String mfaSessionToken, String code,
+                                    HttpServletRequest http, TotpService totp,
+                                    cn.chocwell.inpatient.settings.util.CryptoUtil crypto) {
+        if (mfaSessionToken == null || code == null) {
+            throw new BusinessException(ErrorCode.IAM_BAD_CREDENTIALS, "缺 mfaSessionToken 或 code");
+        }
+        String key = "iam:mfa:session:" + mfaSessionToken;
+        String userIdStr;
+        try {
+            userIdStr = redis.opsForValue().get(key);
+        } catch (Exception e) {
+            throw new BusinessException(ErrorCode.IAM_BAD_CREDENTIALS, "MFA session 不可用");
+        }
+        if (userIdStr == null) {
+            throw new BusinessException(ErrorCode.IAM_BAD_CREDENTIALS, "MFA session 已过期，请重新登录");
+        }
+        Long userId = Long.valueOf(userIdStr);
+        User u = userService.findById(userId);
+        if (u == null) throw new BusinessException(ErrorCode.IAM_BAD_CREDENTIALS, "用户不存在");
+
+        String trimmed = code.trim();
+        boolean ok = false;
+
+        // 6 位纯数字 → TOTP 路径
+        if (trimmed.length() == 6 && trimmed.chars().allMatch(Character::isDigit)) {
+            try {
+                String secret = crypto.decrypt(u.getMfaSecretEncrypted());
+                ok = totp.verify(secret, trimmed);
+            } catch (Exception ignore) {}
+        } else {
+            // 否则当作备份码：sha256 后查 iam_user_mfa_recovery 且 used_at 为空
+            String hash;
+            try {
+                hash = java.util.Base64.getEncoder().encodeToString(
+                    java.security.MessageDigest.getInstance("SHA-256")
+                        .digest(trimmed.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+            } catch (Exception e) {
+                throw new BusinessException(ErrorCode.IAM_BAD_CREDENTIALS, "无效备份码");
+            }
+            Integer rcId = jdbc.query(
+                "SELECT id FROM iam_user_mfa_recovery WHERE user_id = ? AND code_hash = ? AND used_at IS NULL LIMIT 1",
+                rs -> rs.next() ? rs.getInt(1) : null,
+                userId, hash);
+            if (rcId != null) {
+                jdbc.update("UPDATE iam_user_mfa_recovery SET used_at = now() WHERE id = ?", rcId);
+                ok = true;
+            }
+        }
+
+        if (!ok) {
+            recordFailure(u.getUsername(), userId, http, "mfa_bad_code");
+            throw new BusinessException(ErrorCode.IAM_BAD_CREDENTIALS, "MFA 验证码或备份码错误");
+        }
+        try { redis.delete(key); } catch (Exception ignore) {}
+        return finalizeLogin(u, http);
+    }
+
+    /** 管理员清掉某用户 MFA（用户手机丢了 + 备份码也丢了的兜底）。 */
+    @Transactional
+    public void adminResetMfa(Long targetUserId) {
+        User u = userService.findById(targetUserId);
+        if (u == null) throw new BusinessException(ErrorCode.NOT_FOUND, "用户不存在");
+        u.setMfaEnabled(false);
+        u.setMfaSecretEncrypted(null);
+        userMapper.updateById(u);
+        jdbc.update("DELETE FROM iam_user_mfa_recovery WHERE user_id = ?", targetUserId);
     }
 
     // -------- 账号失败锁定 --------
@@ -152,24 +254,20 @@ public class AuthService {
     }
 
     private void writeLockAlert(String username, Long userId, HttpServletRequest http, String reason, long count) {
+        // 用原生 JDBC 写 sys_alert，labels_json 是 jsonb 必须用 ?::jsonb 转换
         try {
-            SysAlert a = new SysAlert();
-            a.setAlertName("UserLoginLocked");
-            a.setSource("application");
-            a.setLevel("warning");
-            a.setComponent("iam");
-            a.setMessage("账号连续 " + count + " 次登录失败，已锁定 "
+            String labelsJson = "{\"username\":\"" + username.replace("\"", "\\\"")
+                    + "\",\"userId\":" + (userId == null ? "null" : userId)
+                    + ",\"reason\":\"" + reason + "\"}";
+            String msg = "账号连续 " + count + " 次登录失败，已锁定 "
                     + (lockoutDurationSeconds / 60) + " 分钟，username=" + username
                     + ", reason=" + reason
-                    + (http == null ? "" : ", ip=" + http.getRemoteAddr()));
-            a.setStatus("active");
-            a.setFiredAt(OffsetDateTime.now());
-            a.setNotifyCount(1);
-            a.setOrgId(1L);
-            a.setLabelsJson("{\"username\":\"" + username.replace("\"", "\\\"")
-                    + "\",\"userId\":" + (userId == null ? "null" : userId)
-                    + ",\"reason\":\"" + reason + "\"}");
-            sysAlertMapper.insert(a);
+                    + (http == null ? "" : ", ip=" + http.getRemoteAddr());
+            jdbc.update(
+                "INSERT INTO sys_alert (id, alert_name, source, level, component, message, " +
+                "labels_json, fired_at, status, notify_count, org_id) " +
+                "VALUES (?, 'UserLoginLocked', 'application', 'warning', 'iam', ?, ?::jsonb, now(), 'active', 1, 1)",
+                idGen.nextId(), msg, labelsJson);
         } catch (Exception e) {
             log.warn("[lockout] sys_alert 写入失败: {}", e.getMessage());
         }
@@ -189,9 +287,48 @@ public class AuthService {
         return finalizeLogin(u, http);
     }
 
+    /** 强制 MFA 的角色（合规：高权限账号必须开二步验证）。 */
+    @Value("${chocwell.auth.mfa-required-roles:super_admin,admin,chief_pharmacist,auditor}")
+    private String mfaRequiredRolesStr;
+
     private LoginResponse finalizeLogin(User u, HttpServletRequest http) {
         if ("disabled".equals(u.getStatus())) throw new BusinessException(ErrorCode.IAM_USER_DISABLED);
         if ("locked".equals(u.getStatus())) throw new BusinessException(ErrorCode.IAM_USER_LOCKED);
+
+        // 强制 MFA 策略：高权限角色但未开 MFA → 给个有 "mustEnableMfa" 标记的临时 token，前端跳启用页
+        if (!Boolean.TRUE.equals(u.getMfaEnabled())) {
+            List<String> roles = userMapper.selectRoleCodesByUserId(u.getId());
+            Set<String> required = java.util.Arrays.stream(mfaRequiredRolesStr.split(","))
+                .map(String::trim).filter(s -> !s.isEmpty()).collect(java.util.stream.Collectors.toSet());
+            boolean mustEnable = roles != null && roles.stream().anyMatch(required::contains);
+            if (mustEnable) {
+                // 发一个临时 token，前端只能访问 MFA setup endpoint
+                String sid2 = UUID.randomUUID().toString().replace("-", "");
+                UserSession ts = new UserSession();
+                ts.setId(sid2);
+                ts.setUserId(u.getId());
+                ts.setIp(http == null ? null : http.getRemoteAddr());
+                ts.setLoggedInAt(OffsetDateTime.now());
+                ts.setLastActiveAt(OffsetDateTime.now());
+                ts.setExpiresAt(OffsetDateTime.now().plusMinutes(15));
+                sessionMapper.insert(ts);
+                cache.put(u.getId(), java.util.Set.of(), new java.util.HashSet<>(roles));
+                String tmpToken = jwt.issue(u.getId(), u.getUsername(), sid2, null);
+                LoginResponse out = new LoginResponse();
+                out.setAccessToken(tmpToken);
+                out.setTokenType("Bearer");
+                out.setExpiresIn((long) 15 * 60);
+                out.setSessionId(sid2);
+                // 用一个 boolean field 表示必须设 MFA
+                cn.chocwell.inpatient.iam.dto.UserDto ud = new cn.chocwell.inpatient.iam.dto.UserDto();
+                ud.setId(u.getId());
+                ud.setUsername(u.getUsername());
+                ud.setDisplayName(u.getDisplayName());
+                ud.setMustEnableMfa(true);
+                out.setUser(ud);
+                return out;
+            }
+        }
 
         // create session
         String sid = UUID.randomUUID().toString().replace("-", "");

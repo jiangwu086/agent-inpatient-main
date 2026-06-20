@@ -2,8 +2,10 @@ import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Table, Space, Button, Select, Input, DatePicker, message } from 'antd';
 import { ExportOutlined, SearchOutlined, ReloadOutlined, FilterOutlined } from '@ant-design/icons';
-import { agentExecutions } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
+import { TableEmpty, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { agentExecutionApi } from '@/api/agent';
 import type { AgentExecutionItem, AgentExecutionStatus, AgentExecutionTrigger } from '@/types';
 
 const { RangePicker } = DatePicker;
@@ -12,10 +14,13 @@ const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
 const statusConf: Record<AgentExecutionStatus, { tone: 'success' | 'info' | 'warning' | 'danger' | 'neutral'; label: string }> = {
   success: { tone: 'success', label: '成功' },
+  completed: { tone: 'success', label: '完成' },
   partial: { tone: 'warning', label: '部分成功' },
   failed:  { tone: 'danger',  label: '失败' },
   timeout: { tone: 'danger',  label: '超时' },
   running: { tone: 'info',    label: '运行中' },
+  cancelled: { tone: 'neutral', label: '取消' },
+  suspended: { tone: 'neutral', label: '暂停' },
 };
 
 const triggerConf: Record<AgentExecutionTrigger, { tone: 'info' | 'accent' | 'warning' | 'neutral'; label: string }> = {
@@ -53,6 +58,11 @@ export default function AgentExecutions() {
   const [triggerFilter, setTriggerFilter] = useState<string>('all');
   const [keyword, setKeyword] = useState('');
 
+  const { data: execPage, isLoading, refetch } = useApiQuery(['agent', 'executions'], () => agentExecutionApi.list({ page: 1, size: 500 }));
+  const agentExecutions: AgentExecutionItem[] = execPage ?? [];
+  const hasActiveFilter = quickRange !== 'all' || agentFilter !== 'all' || statusFilter !== 'all' || triggerFilter !== 'all' || !!patientFilter || !!keyword;
+  const clearFilters = () => { setQuickRange('all'); setAgentFilter('all'); setStatusFilter('all'); setTriggerFilter('all'); setPatientFilter(''); setKeyword(''); };
+
   const data = useMemo(() => {
     const now = new Date('2026-05-20T23:59:59+08:00').getTime();
     const cutoff = quickRange === 'today' ? now - 18 * 3600 * 1000
@@ -71,9 +81,9 @@ export default function AgentExecutions() {
       }
       return true;
     });
-  }, [quickRange, agentFilter, statusFilter, triggerFilter, patientFilter, keyword]);
+  }, [quickRange, agentFilter, statusFilter, triggerFilter, patientFilter, keyword, agentExecutions]);
 
-  const agentNames = useMemo(() => Array.from(new Set(agentExecutions.map((e) => e.agentName))), []);
+  const agentNames = useMemo(() => Array.from(new Set(agentExecutions.map((e) => e.agentName))), [agentExecutions]);
 
   return (
     <div>
@@ -83,8 +93,8 @@ export default function AgentExecutions() {
       }}>
         <Space size={8} />
         <Space size={8}>
-          <Button icon={<ExportOutlined />} onClick={() => message.success('导出 CSV（mock）')}>导出</Button>
-          <Button icon={<ReloadOutlined />} onClick={() => message.success('已刷新')}>刷新</Button>
+          <Button icon={<ExportOutlined />} onClick={() => message.warning('真实 CSV 导出接口尚未接入，当前不能执行')}>导出</Button>
+          <Button icon={<ReloadOutlined />} onClick={async () => { try { await refetch(); message.success('已刷新'); } catch (e: any) { message.error(e?.message || '刷新失败'); } }}>刷新</Button>
         </Space>
       </div>
 
@@ -164,10 +174,15 @@ export default function AgentExecutions() {
         </div>
 
         <Table
-          size="small"
+          size="small" loading={isLoading}
           dataSource={data}
           rowKey="id"
           pagination={{ pageSize: 20, size: 'small', showSizeChanger: false }}
+          locale={{ emptyText: <TableEmpty
+            icon={hasActiveFilter ? 'filter' : 'agent'}
+            title={hasActiveFilter ? '没有匹配的执行记录' : '智能体执行链路就绪'}
+            action={hasActiveFilter ? { label: '清空筛选', onClick: clearFilters, type: 'default' } : undefined}
+          /> }}
           onRow={(record) => ({
             onClick: () => navigate(`/admin/agent-executions/${record.id}`),
             style: { cursor: 'pointer' },
@@ -193,7 +208,7 @@ export default function AgentExecutions() {
               title: '触发', width: 150,
               render: (_, e: AgentExecutionItem) => (
                 <div>
-                  <StatusPill tone={triggerConf[e.trigger].tone}>{triggerConf[e.trigger].label}</StatusPill>
+                  <StatusPill tone={triggerConf[e.trigger]?.tone}>{triggerConf[e.trigger]?.label ?? '—'}</StatusPill>
                   {e.triggerDetail && (
                     <div style={{ fontFamily: MONO, fontSize: 10, color: '#94a3b8', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 140 }}>
                       {e.triggerDetail}
@@ -227,7 +242,7 @@ export default function AgentExecutions() {
             },
             {
               title: '状态', dataIndex: 'status', width: 100,
-              render: (s: AgentExecutionStatus) => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill>,
+              render: (s: AgentExecutionStatus) => <StatusPill tone={statusConf[s]?.tone} dot>{statusConf[s]?.label ?? '—'}</StatusPill>,
             },
             {
               title: 'Token', width: 130,
@@ -265,4 +280,3 @@ function QuickRangeBtn({ label, active, onClick }: { label: string; active: bool
       }}>{label}</button>
   );
 }
-

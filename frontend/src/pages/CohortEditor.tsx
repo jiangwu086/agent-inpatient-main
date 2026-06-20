@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useHideChromeOnMount } from '@/stores/ui';
 import {
@@ -8,8 +8,10 @@ import {
   ArrowLeftOutlined, CloseOutlined, PlusOutlined, ThunderboltOutlined,
 } from '@ant-design/icons';
 import { Surface, StatusPill, RiskBadge } from '@/components/ui';
-import { cohorts as mockCohorts, cohortFieldMeta, cohortLabFields, cohortTemplates } from '@/mock/cohorts';
-import { patients } from '@/mock';
+// cohortFieldMeta / cohortLabFields / cohortTemplates 是字段 schema 元数据（rule builder UI 用），非业务数据
+import { cohortFieldMeta, cohortLabFields, cohortTemplates } from '@/mock/cohorts';
+import { useApiQuery as useApiQueryPatients } from '@/hooks/useApi';
+import { patientApi } from '@/api/cdr';
 import { useApiQuery, useApiMutation } from '@/hooks/useApi';
 import { cohortApi } from '@/api/cohort';
 import type {
@@ -54,9 +56,10 @@ const uid = () => `c${++_seq}`;
 const fieldMetaOf = (f: CohortField) =>
   cohortFieldMeta.find((m) => m.value === f) ?? cohortFieldMeta[0];
 
-// ─── 假装匹配：根据 rule 在 patients 中过滤一些"看起来对"的 ──
+// ─── 真实匹配：根据 rule 在 patients 中过滤 ──
 function pseudoMatch(rule: CohortRule, all: Patient[]): Patient[] {
-  if (!rule.conditions.length) return all.slice(0, 5);
+  // 没有条件 = 不筛 = 全员命中
+  if (!rule.conditions.length) return all;
 
   const matchOne = (p: Patient, c: CohortCondition): boolean => {
     const v = c.value;
@@ -69,8 +72,12 @@ function pseudoMatch(rule: CohortRule, all: Patient[]): Patient[] {
           : Array.isArray(v) ? v.some((x) => arrIncludes(p.deptName, x)) : false;
       case 'ward':
         return arrIncludes(p.deptName, v);
-      case 'diagnosis':
-        return arrIncludes(p.primaryDiagnosis ?? '', v);
+      case 'diagnosis': {
+        // 同时匹配自由文本 primaryDiagnosis 与结构化诊断（diagnosesText, ICD-10 label 拼接）
+        const hay = `${p.primaryDiagnosis ?? ''} ${(p as any).diagnosesText ?? ''}`;
+        return typeof v === 'string' ? arrIncludes(hay, v)
+          : Array.isArray(v) ? v.some((x) => arrIncludes(hay, x)) : false;
+      }
       case 'medication': {
         const meds = [
           ...(p.medications ?? []).map((m) => m.drug),
@@ -127,14 +134,11 @@ function pseudoMatch(rule: CohortRule, all: Patient[]): Patient[] {
     }
   };
 
-  const matched = all.filter((p) =>
+  return all.filter((p) =>
     rule.combine === 'AND'
       ? rule.conditions.every((c) => matchOne(p, c))
       : rule.conditions.some((c) => matchOne(p, c)),
   );
-
-  if (matched.length === 0) return all.slice(0, 5);
-  return matched;
 }
 
 // ─── 主组件 ──────────────────────────────────────────────
@@ -143,21 +147,22 @@ export default function CohortEditor() {
   const navigate = useNavigate();
   const { id } = useParams<{ id?: string }>();
   const isEdit = !!id && id !== 'new';
-  const numericId = isEdit ? Number(id) : NaN;
+  // 保留 string id 避免雪花 (19 位 bigint) 被 Number() 精度截断
+  const stringId = id ?? '';
 
   const { data: initialData } = useApiQuery(
-    ['cohort', numericId],
-    () => cohortApi.get(numericId),
-    { enabled: isEdit && !Number.isNaN(numericId) },
+    ['cohort', stringId],
+    () => cohortApi.get(stringId as any),
+    { enabled: isEdit && !!stringId },
   );
 
-  const initial: Cohort | undefined = useMemo(
-    () => initialData ?? (isEdit ? mockCohorts.find((c) => String(c.id) === id) : undefined),
-    [initialData, id, isEdit],
-  );
+  const initial: Cohort | undefined = initialData;
+  const { data: patientPage } = useApiQueryPatients(['cdr', 'patients-for-cohort'], () => patientApi.list({ page: 1, size: 500 }));
+  const patients = patientPage?.items ?? [];
 
-  const saveMut = useApiMutation((vars: { id?: number; data: Parameters<typeof cohortApi.create>[0] }) =>
-    vars.id ? cohortApi.update(vars.id, vars.data) : cohortApi.create(vars.data),
+  // id 是 string (snowflake bigint)；后端 PUT 接 URL，不需要数值
+  const saveMut = useApiMutation((vars: { id?: number | string; data: Parameters<typeof cohortApi.create>[0] }) =>
+    vars.id ? cohortApi.update(vars.id as any, vars.data) : cohortApi.create(vars.data),
   );
 
   const [name, setName] = useState(initial?.name ?? '');
@@ -172,6 +177,19 @@ export default function CohortEditor() {
   const [rule, setRule] = useState<CohortRule>(
     initial?.rule ?? { combine: 'AND', conditions: [] },
   );
+
+  // 编辑模式下，第一次 GET 回来后用 initial 真值覆盖默认值
+  // 之前 useState 只在 mount 时跑一次，那时 initialData 还是 undefined，
+  // 永远初始化成空 → "编辑规则进去是空的"
+  useEffect(() => {
+    if (!initial) return;
+    setName(initial.name ?? '');
+    setDescription(initial.description ?? '');
+    setType((initial.type as any) ?? 'dynamic');
+    setVisibility((initial.visibility as any) ?? 'department');
+    setRefreshInterval((initial.refreshInterval as any) ?? '1h');
+    setRule(initial.rule ?? { combine: 'AND', conditions: [] });
+  }, [initial]);
 
   const setCombine = (combine: 'AND' | 'OR') => setRule((r) => ({ ...r, combine }));
 
@@ -422,7 +440,7 @@ export default function CohortEditor() {
               实时预览
             </div>
             <div style={{ fontSize: 12, color: '#94a3b8' }}>
-              条件改变时即时重算（mock）
+              条件改变时即时预览；保存后由后端重算
             </div>
           </div>
 

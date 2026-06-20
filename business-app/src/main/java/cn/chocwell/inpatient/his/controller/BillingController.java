@@ -38,8 +38,19 @@ public class BillingController {
     @GetMapping("/{id}")
     @Operation(summary = "加收详情")
     @RequiresPermission("billing:view")
-    public Result<Map<String, Object>> detail(@PathVariable Long id) {
-        return Result.ok(service.detail(id));
+    public Result<Map<String, Object>> detail(@PathVariable String id) {
+        return Result.ok(service.detail(parseBcId(id)));
+    }
+
+    /** 兼容前端传 "BC-2000001" 和裸 "2000001" 两种 id 形式。 */
+    private static Long parseBcId(String raw) {
+        if (raw == null) return null;
+        String s = raw.startsWith("BC-") ? raw.substring(3) : raw;
+        try { return Long.parseLong(s); }
+        catch (Exception e) {
+            throw new cn.chocwell.inpatient.common.api.BusinessException(
+                cn.chocwell.inpatient.common.api.ErrorCode.NOT_FOUND, "billing id 无效: " + raw);
+        }
     }
 
     @PostMapping("/{id}/_retry")
@@ -47,8 +58,8 @@ public class BillingController {
     @RequiresPermission("billing:retry")
     @AuditLog(action = "billing_retry", resourceType = "billing_charge",
               module = "his", category = "admin", risk = "high")
-    public Result<Map<String, Object>> retry(@PathVariable Long id) {
-        var bc = service.retry(id);
+    public Result<Map<String, Object>> retry(@PathVariable String id) {
+        var bc = service.retry(parseBcId(id));
         return Result.ok(service.detail(bc.getId()));
     }
 
@@ -57,18 +68,18 @@ public class BillingController {
     @RequiresPermission("billing:retry")
     @AuditLog(action = "billing_manual_resolve", resourceType = "billing_charge",
               module = "his", category = "admin", risk = "high")
-    public Result<Map<String, Object>> manualResolve(@PathVariable Long id,
+    public Result<Map<String, Object>> manualResolve(@PathVariable String id,
                                                      @RequestBody(required = false) Map<String, Object> body) {
         String reason = body == null ? null : String.valueOf(body.get("reason"));
-        var bc = service.markManualResolved(id, reason);
+        var bc = service.markManualResolved(parseBcId(id), reason);
         return Result.ok(service.detail(bc.getId()));
     }
 
     @GetMapping("/{id}/_evidence-bundle")
     @Operation(summary = "证据包")
     @RequiresPermission("evidence:export")
-    public Result<Map<String, Object>> evidenceBundle(@PathVariable Long id) {
-        return Result.ok(service.getEvidenceBundle(id));
+    public Result<Map<String, Object>> evidenceBundle(@PathVariable String id) {
+        return Result.ok(service.getEvidenceBundle(parseBcId(id)));
     }
 
     @GetMapping("/_stats")
@@ -79,10 +90,21 @@ public class BillingController {
     }
 
     @PostMapping("/_export-csv")
-    @Operation(summary = "导出 CSV")
+    @Operation(summary = "导出 CSV (POST · 复杂筛选体)")
     @RequiresPermission("billing:view")
-    public Result<List<Map<String, Object>>> exportCsv(@RequestBody(required = false) Map<String, Object> body) {
+    public Result<List<Map<String, Object>>> exportCsvPost(@RequestBody(required = false) Map<String, Object> body) {
         String month = body == null ? null : (String) body.get("month");
+        return Result.ok(service.exportCsv(month));
+    }
+
+    /**
+     * 前端 his.ts billingChargeApi.exportCsv 通过 GET + query params 调用，
+     * 这里同时支持，避免 405 / 500。返回 blob 由前端写盘。
+     */
+    @GetMapping("/_export-csv")
+    @Operation(summary = "导出 CSV (GET · query 形式)")
+    @RequiresPermission("billing:view")
+    public Result<List<Map<String, Object>>> exportCsvGet(@RequestParam(required = false) String month) {
         return Result.ok(service.exportCsv(month));
     }
 }
