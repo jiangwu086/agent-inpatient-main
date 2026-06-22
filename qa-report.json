@@ -1,11 +1,11 @@
 {
-  "startedAt": "2026-06-22T11:01:59.723924",
+  "startedAt": "2026-06-22T11:07:16.609573",
   "baseUrl": "http://localhost:18800",
   "results": [
     {
       "path": "/dashboard",
       "label": "首页",
-      "elapsedMs": 15036,
+      "elapsedMs": 15033,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -19,7 +19,7 @@
     {
       "path": "/cockpit/director",
       "label": "院长驾驶舱",
-      "elapsedMs": 1404,
+      "elapsedMs": 1393,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -33,7 +33,7 @@
     {
       "path": "/cockpit/hospital",
       "label": "全院驾驶舱",
-      "elapsedMs": 1399,
+      "elapsedMs": 1397,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -47,7 +47,7 @@
     {
       "path": "/cockpit/operations",
       "label": "运营驾驶舱",
-      "elapsedMs": 1406,
+      "elapsedMs": 1404,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -61,7 +61,7 @@
     {
       "path": "/messages",
       "label": "消息",
-      "elapsedMs": 1415,
+      "elapsedMs": 1409,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -75,7 +75,7 @@
     {
       "path": "/profile",
       "label": "个人资料",
-      "elapsedMs": 1404,
+      "elapsedMs": 1401,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -89,7 +89,7 @@
     {
       "path": "/preferences",
       "label": "偏好设置",
-      "elapsedMs": 1407,
+      "elapsedMs": 1406,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -103,7 +103,7 @@
     {
       "path": "/patients",
       "label": "患者列表",
-      "elapsedMs": 1393,
+      "elapsedMs": 1394,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -117,7 +117,7 @@
     {
       "path": "/reports",
       "label": "报告列表",
-      "elapsedMs": 1392,
+      "elapsedMs": 1398,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -131,7 +131,7 @@
     {
       "path": "/inpatient-reviews",
       "label": "住院诊查报告列表",
-      "elapsedMs": 1389,
+      "elapsedMs": 1395,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -145,7 +145,7 @@
     {
       "path": "/prescription-review",
       "label": "处方审核",
-      "elapsedMs": 1394,
+      "elapsedMs": 1389,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -159,7 +159,7 @@
     {
       "path": "/monitoring",
       "label": "用药监护",
-      "elapsedMs": 1391,
+      "elapsedMs": 1395,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -173,7 +173,7 @@
     {
       "path": "/adverse-events",
       "label": "不良事件",
-      "elapsedMs": 1395,
+      "elapsedMs": 1388,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -187,7 +187,7 @@
     {
       "path": "/discharge-education",
       "label": "出院教育",
-      "elapsedMs": 1398,
+      "elapsedMs": 1396,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -201,7 +201,7 @@
     {
       "path": "/agents",
       "label": "智能体列表",
-      "elapsedMs": 1403,
+      "elapsedMs": 1398,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -215,7 +215,7 @@
     {
       "path": "/agents/new",
       "label": "新建智能体",
-      "elapsedMs": 1415,
+      "elapsedMs": 1412,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -229,7 +229,7 @@
     {
       "path": "/agent-groups",
       "label": "智能体编排",
-      "elapsedMs": 1389,
+      "elapsedMs": 1388,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -243,7 +243,7 @@
     {
       "path": "/agent-groups/new",
       "label": "新建编排",
-      "elapsedMs": 1406,
+      "elapsedMs": 1405,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -257,7 +257,7 @@
     {
       "path": "/skills",
       "label": "Skill 列表",
-      "elapsedMs": 1392,
+      "elapsedMs": 1394,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -271,7 +271,7 @@
     {
       "path": "/skills/new",
       "label": "新建 Skill",
-      "elapsedMs": 1385,
+      "elapsedMs": 1403,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -285,7 +285,7 @@
     {
       "path": "/cohorts",
       "label": "队列",
-      "elapsedMs": 1378,
+      "elapsedMs": 1390,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -299,7 +299,7 @@
     {
       "path": "/cohorts/new",
       "label": "新建队列",
-      "elapsedMs": 1394,
+      "elapsedMs": 1393,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -313,7 +313,7 @@
     {
       "path": "/knowledge",
       "label": "知识库",
-      "elapsedMs": 1388,
+      "elapsedMs": 1379,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -327,7 +327,7 @@
     {
       "path": "/knowledge/new",
       "label": "新建知识",
-      "elapsedMs": 1397,
+      "elapsedMs": 1405,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -355,7 +355,7 @@
     {
       "path": "/prompts/new",
       "label": "新建 Prompt",
-      "elapsedMs": 1403,
+      "elapsedMs": 1388,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -369,7 +369,7 @@
     {
       "path": "/admin/connectors",
       "label": "Connector 管理",
-      "elapsedMs": 1392,
+      "elapsedMs": 1381,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -383,7 +383,7 @@
     {
       "path": "/admin/connectors/new",
       "label": "新建 Connector",
-      "elapsedMs": 1418,
+      "elapsedMs": 1403,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -397,7 +397,7 @@
     {
       "path": "/admin/mappings",
       "label": "Mapping 管理",
-      "elapsedMs": 1391,
+      "elapsedMs": 1390,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -411,7 +411,7 @@
     {
       "path": "/admin/mappings/new",
       "label": "新建 Mapping",
-      "elapsedMs": 1403,
+      "elapsedMs": 1398,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -425,7 +425,7 @@
     {
       "path": "/admin/dictionaries",
       "label": "字典",
-      "elapsedMs": 1407,
+      "elapsedMs": 1403,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -439,7 +439,7 @@
     {
       "path": "/admin/operations",
       "label": "运维",
-      "elapsedMs": 1396,
+      "elapsedMs": 1403,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -467,7 +467,7 @@
     {
       "path": "/admin/data-import",
       "label": "数据导入",
-      "elapsedMs": 1396,
+      "elapsedMs": 1398,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -481,7 +481,7 @@
     {
       "path": "/admin/users",
       "label": "用户管理",
-      "elapsedMs": 1404,
+      "elapsedMs": 1398,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -495,7 +495,7 @@
     {
       "path": "/admin/users/new",
       "label": "新建用户",
-      "elapsedMs": 1405,
+      "elapsedMs": 1397,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -509,7 +509,7 @@
     {
       "path": "/admin/roles",
       "label": "角色管理",
-      "elapsedMs": 1400,
+      "elapsedMs": 1395,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -523,7 +523,7 @@
     {
       "path": "/admin/roles/new",
       "label": "新建角色",
-      "elapsedMs": 1391,
+      "elapsedMs": 1390,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -537,7 +537,7 @@
     {
       "path": "/admin/depts",
       "label": "科室管理",
-      "elapsedMs": 1387,
+      "elapsedMs": 1377,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -551,7 +551,7 @@
     {
       "path": "/admin/audit-logs",
       "label": "审计日志",
-      "elapsedMs": 1439,
+      "elapsedMs": 1429,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -565,7 +565,7 @@
     {
       "path": "/admin/agent-executions",
       "label": "执行历史",
-      "elapsedMs": 1408,
+      "elapsedMs": 1403,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -579,7 +579,7 @@
     {
       "path": "/admin/settings",
       "label": "系统设置",
-      "elapsedMs": 1400,
+      "elapsedMs": 1398,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -593,7 +593,7 @@
     {
       "path": "/admin/monitoring",
       "label": "系统监控",
-      "elapsedMs": 5407,
+      "elapsedMs": 5416,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -607,7 +607,7 @@
     {
       "path": "/admin/billing-charges",
       "label": "计费记录",
-      "elapsedMs": 1388,
+      "elapsedMs": 1396,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -621,7 +621,7 @@
     {
       "path": "/admin/his-integration",
       "label": "HIS 推送",
-      "elapsedMs": 1400,
+      "elapsedMs": 1398,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -635,7 +635,7 @@
     {
       "path": "/admin/adr-submissions",
       "label": "ADR 上报",
-      "elapsedMs": 1401,
+      "elapsedMs": 1395,
       "consoleErrors": [],
       "consoleWarnings": [],
       "pageErrors": [],
@@ -647,7 +647,7 @@
       "severity": "ok"
     }
   ],
-  "finishedAt": "2026-06-22T11:03:22.907520",
+  "finishedAt": "2026-06-22T11:08:40.102339",
   "summary": {
     "critical": 0,
     "warning": 0,

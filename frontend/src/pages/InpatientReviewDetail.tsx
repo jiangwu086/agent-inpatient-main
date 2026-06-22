@@ -140,7 +140,8 @@ export default function InpatientReviewDetail() {
   const [note, setNote] = useState('');
   const [active, setActive] = useState('info');
   const [previewOpen, setPreviewOpen] = useState(false);
-  const [open, setOpen] = useState<Record<string, boolean>>({});
+  // 明细默认全部展开
+  const [open, setOpen] = useState<Record<string, boolean>>(() => Object.fromEntries(SECTIONS.map((s) => [s.key, true])));
   const toggle = (k: string) => setOpen((s) => ({ ...s, [k]: !s[k] }));
 
   const { data, isLoading } = useApiQuery(
@@ -358,19 +359,6 @@ export default function InpatientReviewDetail() {
             <strong style={{ color: '#2563eb' }}>处置方向：</strong>{disposition}
           </div>
         </div>
-      </div>
-
-      {/* 明细全展/全收 */}
-      <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-        <span style={{ fontSize: 12, color: '#94a3b8' }}>报告以结论为主，明细默认收起</span>
-        <button onClick={() => {
-          const allOpen = SECTIONS.every((s) => open[s.key]);
-          const next: Record<string, boolean> = {};
-          SECTIONS.forEach((s) => { next[s.key] = !allOpen; });
-          setOpen(next);
-        }} style={{ fontSize: 12, color: '#2563eb', background: '#fff', border: BORDER, borderRadius: 4, padding: '4px 12px', cursor: 'pointer' }}>
-          {SECTIONS.every((s) => open[s.key]) ? '收起全部明细' : '展开全部明细'}
-        </button>
       </div>
 
       {/* 章节导航 */}
