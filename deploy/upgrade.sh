@@ -57,7 +57,7 @@ awk -v v="${NEW_VERSION}" '/^VERSION=/{print "VERSION=" v; next} {print}' "${ENV
     && mv "${ENV_FILE}.tmp" "${ENV_FILE}"
 chmod 600 "${ENV_FILE}"
 
-COMPOSE="docker compose --env-file ${ENV_FILE}"
+COMPOSE="docker compose -f ${PROJECT_ROOT}/docker-compose.prod.yml --env-file ${ENV_FILE}"
 
 if [[ "${REGISTRY:-local}" != "local" ]]; then
     log "docker compose pull"

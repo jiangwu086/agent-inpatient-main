@@ -56,7 +56,7 @@ echo "${VERSION}" > "${PROJECT_ROOT}/deploy/.state/current_version"
 
 # ============ 3. pull ============
 set -a; source "${ENV_FILE}"; set +a
-COMPOSE="docker compose --env-file ${ENV_FILE}"
+COMPOSE="docker compose -f ${PROJECT_ROOT}/docker-compose.prod.yml --env-file ${ENV_FILE}"
 
 if [[ "${REGISTRY:-local}" != "local" ]]; then
     log "docker compose pull"
