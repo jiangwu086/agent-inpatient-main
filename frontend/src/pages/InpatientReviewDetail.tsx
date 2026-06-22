@@ -1,5 +1,4 @@
-// 住院诊查报告详情 · 六步整体用药分析 + 药师复核 → 提醒医生
-// 视觉：对标院内合理用药/审方系统（美康 PASS 风格）—— 密集、有边框、警示级别红黄蓝、知识库依据
+// 住院诊查报告详情 · 报告式呈现：信息汇总 + 七维分析（每段带小结）+ 药师复核
 import { Button, Tag, Table, Input, message, Empty } from 'antd';
 import { ArrowLeftOutlined, CheckCircleFilled, CloseCircleFilled, BellFilled, SyncOutlined, FileTextOutlined } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -20,7 +19,6 @@ const STATUS_META: Record<string, { label: string; bg: string; fg: string }> = {
   dismissed:      { label: '已驳回',     bg: '#f5f5f5', fg: '#595959' },
   failed:         { label: '失败',       bg: '#fff1f0', fg: '#cf1322' },
 };
-// 警示级别（PASS 风格红/橙/蓝）
 const LEVEL: Record<string, { label: string; fg: string; bg: string; bd: string }> = {
   high:   { label: '严重', fg: '#cf1322', bg: '#fff1f0', bd: '#ffa39e' },
   medium: { label: '中度', fg: '#d46b08', bg: '#fff7e6', bd: '#ffd591' },
@@ -34,13 +32,15 @@ const VERDICT: Record<string, { label: string; fg: string; bg: string }> = {
 };
 const KIND_LABEL: Record<string, string> = { incompatibility: '配伍禁忌', sequence: '给药顺序', interaction: '相互作用' };
 
-const STEPS = [
-  { idx: 1, short: '信息梳理', title: '信息梳理（诊断 / 用药区间）' },
-  { idx: 2, short: '单药合理性', title: '单药合理性审查' },
-  { idx: 3, short: '联合用药', title: '联合用药（相互作用 / 配伍 / 重复 / 溶媒 / 重整）' },
-  { idx: 4, short: '有效性评估', title: '既往用药有效性评估' },
-  { idx: 5, short: '不良反应', title: '不良反应排查（疑似）' },
-  { idx: 6, short: '处置建议', title: '药师建议（给医生 / 给患者）' },
+const SECTIONS = [
+  { key: 'info',     no: '一', short: '用药信息', title: '用药信息（资料汇总）', kind: 'info' as const },
+  { key: 'rational', no: '二', short: '用药合理性', title: '用药合理性', kind: 'analysis' as const },
+  { key: 'combo',    no: '三', short: '联合用药', title: '联合用药（相互作用 / 配伍 / 溶媒 / 重整）', kind: 'analysis' as const },
+  { key: 'effect',   no: '四', short: '有效性',   title: '既往用药有效性评估', kind: 'analysis' as const, hot: true },
+  { key: 'safety',   no: '五', short: '安全性',   title: '安全性（高风险提示）', kind: 'analysis' as const },
+  { key: 'economy',  no: '六', short: '经济性',   title: '经济性（重复 / 可优化）', kind: 'analysis' as const },
+  { key: 'adr',      no: '七', short: '不良反应', title: '不良反应排查（疑似）', kind: 'analysis' as const },
+  { key: 'advice',   no: '八', short: '处置建议', title: '药师建议（给医生 / 给患者）', kind: 'analysis' as const },
 ];
 
 function LevelTag({ v }: { v?: string }) {
@@ -54,27 +54,49 @@ function SourceTag({ src }: { src?: string }) {
   return <Tag color={kb ? 'green' : 'default'} style={{ marginInlineEnd: 0 }}>{kb ? `${src}` : 'LLM 疑似'}</Tag>;
 }
 
-// ── 面板（带蓝色标题栏，密集有边框）──
-function Panel({ idx, title, count, children }: { idx: number; title: string; count?: number; children: React.ReactNode }) {
-  const hot = idx === 4;
+// 信息汇总区（灰色，区别于分析）
+function InfoSection({ sec, children, note }: { sec: typeof SECTIONS[number]; children: React.ReactNode; note: string }) {
   return (
-    <div id={`step-${idx}`} style={{ border: BORDER, borderRadius: 4, marginBottom: 12, background: '#fff', overflow: 'hidden', scrollMarginTop: 56 }}>
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px',
-        background: hot ? '#eef5ff' : '#f4f6f9', borderLeft: `4px solid ${hot ? '#2563eb' : '#5b7a9d'}`,
-      }}>
-        <span style={{ width: 20, height: 20, borderRadius: 4, flexShrink: 0, background: hot ? '#2563eb' : '#5b7a9d', color: '#fff', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{idx}</span>
-        <span style={{ fontSize: 14, fontWeight: 600, color: '#1f3a5f' }}>{title}</span>
+    <div id={`sec-${sec.key}`} style={{ border: BORDER, borderRadius: 4, marginBottom: 14, background: '#fff', overflow: 'hidden', scrollMarginTop: 56 }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', background: '#f3f5f7', borderLeft: '4px solid #94a3b8' }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: '#64748b' }}>{sec.no}</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: '#475569' }}>{sec.title}</span>
+        <span style={{ marginLeft: 'auto', fontSize: 11, color: '#94a3b8', background: '#e8edf2', padding: '1px 8px', borderRadius: 3 }}>资料汇总 · 非分析结论</span>
+      </div>
+      <div style={{ padding: '10px 14px 4px', fontSize: 13, color: '#475569', lineHeight: 1.7 }}>{note}</div>
+      <div style={{ padding: 12 }}>{children}</div>
+    </div>
+  );
+}
+
+// 分析区（蓝色标题栏 + 小结 + 明细）
+function Section({ sec, summary, count, children }: { sec: typeof SECTIONS[number]; summary: string; count?: number; children: React.ReactNode }) {
+  const hot = !!sec.hot;
+  return (
+    <div id={`sec-${sec.key}`} style={{ border: BORDER, borderRadius: 4, marginBottom: 14, background: '#fff', overflow: 'hidden', scrollMarginTop: 56, ...(hot ? { boxShadow: '0 0 0 1px #2563eb22' } : {}) }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', background: hot ? '#eef5ff' : '#f4f6f9', borderLeft: `4px solid ${hot ? '#2563eb' : '#5b7a9d'}` }}>
+        <span style={{ fontSize: 13, fontWeight: 700, color: hot ? '#2563eb' : '#5b7a9d' }}>{sec.no}</span>
+        <span style={{ fontSize: 14, fontWeight: 600, color: '#1f3a5f' }}>{sec.title}</span>
         {count != null && <span style={{ fontSize: 12, color: '#8a99ab' }}>· {count} 项</span>}
         {hot && <span style={{ marginLeft: 'auto', fontSize: 12, color: '#2563eb', fontWeight: 600 }}>★ 关键演示点</span>}
       </div>
-      <div style={{ padding: 12 }}>{children}</div>
+      {/* 小结 */}
+      <div style={{ display: 'flex', gap: 10, margin: '12px 14px', padding: '10px 12px', background: hot ? '#f5f9ff' : '#fbfcfe', border: BORDER, borderLeft: `3px solid ${hot ? '#2563eb' : '#8aa1bd'}`, borderRadius: 4 }}>
+        <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, color: hot ? '#2563eb' : '#5b7a9d', padding: '1px 8px', height: 20, lineHeight: '18px', border: `1px solid ${hot ? '#91caff' : '#cbd5e1'}`, borderRadius: 3, background: '#fff' }}>小结</span>
+        <span style={{ fontSize: 13, color: '#334155', lineHeight: 1.7 }}>{summary}</span>
+      </div>
+      <div style={{ padding: '0 12px 12px' }}>{children}</div>
     </div>
   );
 }
 
 const tblProps = { size: 'small' as const, bordered: false, pagination: false as const, rowKey: (_: any, i?: number) => String(i) };
 function emptyHint(text: string) { return <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={text} style={{ margin: '4px 0' }} />; }
+function sevCount(arr: any[]): { high: number; medium: number; low: number } {
+  const c = { high: 0, medium: 0, low: 0 };
+  for (const x of arr) if (x?.severity && (c as any)[x.severity] != null) (c as any)[x.severity]++;
+  return c;
+}
 
 export default function InpatientReviewDetail() {
   const { id } = useParams();
@@ -82,7 +104,7 @@ export default function InpatientReviewDetail() {
   const qc = useQueryClient();
   const reportId = String(id ?? '');
   const [note, setNote] = useState('');
-  const [active, setActive] = useState(1);
+  const [active, setActive] = useState('info');
   const [previewOpen, setPreviewOpen] = useState(false);
 
   const { data, isLoading } = useApiQuery(
@@ -129,16 +151,58 @@ export default function InpatientReviewDetail() {
   const step = r.current_step ?? 0;
   const running = r.status === 'running';
 
-  // 警示级别汇总（红/橙/蓝交通灯）
-  const sev = { high: 0, medium: 0, low: 0 };
-  for (const f of findings) if (f.severity && (sev as any)[f.severity] != null) (sev as any)[f.severity]++;
-  for (const it of interactions) if (it.severity && (sev as any)[it.severity] != null) (sev as any)[it.severity]++;
-  const effIssues = effectiveness.filter((e) => e.verdict && e.verdict !== 'effective').length;
+  // 派生：安全性（禁忌/高危单药 + 严重相互作用/配伍禁忌）
+  const safetyItems = [
+    ...findings.filter((f) => f.severity === 'high' || String(f.issue ?? '').includes('禁忌'))
+      .map((f) => ({ type: '单药', drug: f.drug, note: f.issue, severity: f.severity, source: f.source })),
+    ...interactions.filter((it: any) => it.severity === 'high' || it.kind === 'incompatibility')
+      .map((it: any) => ({ type: KIND_LABEL[it.kind] || '相互作用', drug: `${it.drugA ?? ''} ＋ ${it.drugB ?? ''}`, note: it.mechanism, severity: it.severity, source: it.source })),
+  ];
+
+  const sevAll = sevCount(findings);
+  const sevInt = sevCount(interactions);
+  const sev = { high: sevAll.high + sevInt.high, medium: sevAll.medium + sevInt.medium, low: sevAll.low + sevInt.low };
+  const effIssuesArr = effectiveness.filter((e) => e.verdict && e.verdict !== 'effective');
   const totalWarn = findings.length + interactions.length + duplicates.length + solventNotes.length + signals.length;
 
-  const jumpTo = (idx: number) => { setActive(idx); document.getElementById(`step-${idx}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
-  const genderAge = `${r.patient_gender === 'male' ? '男' : r.patient_gender === 'female' ? '女' : ''}${r.patient_age ? ` ${r.patient_age}岁` : ''}`.trim();
+  // ── 各段小结（由结构化结果计算）──
+  const dxText = diagnoses.map((d: any) => d.source_label || d.source_code).join('、') || '—';
+  const infoNote = `本次住院诊查纳入 ${drugPeriods.length} 种用药，涉及诊断：${dxText}。以下为各药用药区间，作为后续合理性 / 有效性 / 安全性分析的事实基础（仅资料汇总，不含结论）。`;
 
+  const topHigh = findings.find((f) => f.severity === 'high');
+  const sumRational = findings.length === 0
+    ? '经审查，在用药物单药层面未发现明显合理性问题（适应症 / 剂量 / 禁忌 / 用法均无异常提示）。'
+    : `审查发现 ${findings.length} 项单药合理性问题（严重 ${sevAll.high} / 中度 ${sevAll.medium} / 提示 ${sevAll.low}）${topHigh ? `，其中最需关注「${topHigh.drug}：${topHigh.issue}」` : ''}。详见下表，来源已标注说明书 / 指南或 LLM 疑似。`;
+
+  const comboN = interactions.length + solventNotes.length + reconciliation.length;
+  const sumCombo = comboN === 0
+    ? '未发现需关注的药物相互作用、配伍禁忌或溶媒适宜性问题。'
+    : `发现联合用药相关 ${comboN} 项：相互作用 ${interactions.length}、溶媒适宜性 ${solventNotes.length}、用药重整建议 ${reconciliation.length}${sevInt.high > 0 ? `，其中严重 ${sevInt.high} 项需优先处理` : ''}。`;
+
+  const topEff = effIssuesArr[0];
+  const sumEffect = effectiveness.length === 0
+    ? '本次无可评估的既往用药有效性数据。'
+    : effIssuesArr.length === 0
+      ? `已评估 ${effectiveness.length} 种既往用药，有效性总体可，未见明确无效或存疑。`
+      : `评估 ${effectiveness.length} 种既往用药，其中 ${effIssuesArr.length} 种有效性存疑${topEff ? `（如「${topEff.drug}」判定为${VERDICT[topEff.verdict ?? '']?.label ?? topEff.verdict}）` : ''}。判定依据用药区间与化验 / 病程指标的对应趋势，建议结合疗效复核。`;
+
+  const sumSafety = safetyItems.length === 0
+    ? '未发现用药禁忌、严重相互作用或配伍禁忌等高风险安全性问题。'
+    : `汇总高风险安全性问题 ${safetyItems.length} 项（用药禁忌 / 严重相互作用 / 配伍禁忌），请优先处置，详见下表。`;
+
+  const sumEconomy = duplicates.length === 0
+    ? '未发现重复用药等明显可优化的用药经济性问题。'
+    : `发现 ${duplicates.length} 组重复 / 同类用药，停用其一可减少不必要用药与相应费用，详见下表。`;
+
+  const topSig = signals[0];
+  const sumAdr = signals.length === 0
+    ? '未发现疑似药源性不良反应信号。'
+    : `排查到疑似药源性不良反应 ${signals.length} 项${topSig ? `（如「${topSig.drug}：${topSig.suspected_reaction}」）` : ''}，建议结合临床表现与异常指标进一步确认。`;
+
+  const sumAdvice = `形成给医生用药调整建议 ${doctorAdvice.length} 条、患者用药教育 ${patientAdvice.length} 条。${r.status === 'approved' ? '本报告已由药师复核通过并提醒医生' + (r.doctor_task_status === 'handled' ? '，医生已采纳' : '') + '。' : r.status === 'pending_review' ? '待药师复核后推送医生。' : ''}`;
+
+  const jumpTo = (key: string) => { setActive(key); document.getElementById(`sec-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  const genderAge = `${r.patient_gender === 'male' ? '男' : r.patient_gender === 'female' ? '女' : ''}${r.patient_age ? ` ${r.patient_age}岁` : ''}`.trim();
 
   const InfoCell = ({ label, value }: { label: string; value?: React.ReactNode }) => (
     <span style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
@@ -148,16 +212,16 @@ export default function InpatientReviewDetail() {
   );
 
   return (
-    <div className="ir-rpt" style={{ margin: '-8px 0' }}>
+    <div className="ir-rpt" style={{ margin: '-8px 0', maxWidth: 1100 }}>
       <style>{`
         .ir-rpt .ant-table-thead>tr>th{background:#f4f6f9;color:#475569;font-weight:600;padding:8px 12px;border:0}
         .ir-rpt .ant-table-tbody>tr>td{padding:9px 12px;border-bottom:1px solid #f0f2f5}
         .ir-rpt .ant-table-tbody>tr:last-child>td{border-bottom:0}
       `}</style>
 
-      {/* 患者信息条（一个卡片，仅靠间距分区，不堆分割线）*/}
+      {/* 报告抬头：患者信息条 */}
       <div style={{ border: BORDER, borderRadius: 6, background: '#fff', marginBottom: 12, padding: '14px 18px' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
             <Button size="small" icon={<ArrowLeftOutlined />} onClick={() => navigate('/inpatient-reviews')} />
             <span style={{ fontSize: 18, fontWeight: 700, color: '#0f172a' }}>{r.patient_name || '患者'}</span>
@@ -190,10 +254,10 @@ export default function InpatientReviewDetail() {
         </div>
       </div>
 
-      {/* 审查结果概览（交通灯 + 分类，仅靠间距分区）*/}
+      {/* 审查结果概览 */}
       <div style={{ border: BORDER, borderRadius: 6, background: '#fff', marginBottom: 12, display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '10px 32px', padding: '14px 18px' }}>
         <span style={{ fontSize: 15, fontWeight: 700, color: '#0f172a' }}>
-          <span style={{ fontSize: 12, color: '#8a99ab', fontWeight: 400, marginRight: 8 }}>审查结果</span>
+          <span style={{ fontSize: 12, color: '#8a99ab', fontWeight: 400, marginRight: 8 }}>审查结论</span>
           共发现 {totalWarn} 项警示
         </span>
         <div style={{ display: 'flex', alignItems: 'center', gap: 18 }}>
@@ -206,7 +270,7 @@ export default function InpatientReviewDetail() {
           ))}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-          {[['单药问题', findings.length], ['相互作用·配伍', interactions.length + duplicates.length + solventNotes.length], ['有效性存疑', effIssues], ['疑似不良反应', signals.length], ['给医生建议', doctorAdvice.length]].map(([l, n]) => (
+          {[['单药', findings.length], ['联合用药', comboN], ['有效性存疑', effIssuesArr.length], ['安全性', safetyItems.length], ['不良反应', signals.length], ['给医生建议', doctorAdvice.length]].map(([l, n]) => (
             <span key={l as string} style={{ fontSize: 13, color: '#475569' }}>
               {l}　<span style={{ fontWeight: 700, color: (n as number) > 0 ? '#0f172a' : '#cbd5e1' }}>{n as number}</span>
             </span>
@@ -214,17 +278,18 @@ export default function InpatientReviewDetail() {
         </div>
       </div>
 
-      {/* 步骤标签（sticky）*/}
-      <div style={{ position: 'sticky', top: 0, zIndex: 5, display: 'flex', gap: 2, background: '#fff', border: BORDER, borderRadius: 4, padding: 4, marginBottom: 12 }}>
-        {STEPS.map((s) => {
-          const on = active === s.idx;
+      {/* 章节导航 */}
+      <div style={{ position: 'sticky', top: 0, zIndex: 5, display: 'flex', gap: 2, background: '#fff', border: BORDER, borderRadius: 4, padding: 4, marginBottom: 14, flexWrap: 'wrap' }}>
+        {SECTIONS.map((s) => {
+          const on = active === s.key;
+          const hot = !!s.hot;
           return (
-            <button key={s.idx} onClick={() => jumpTo(s.idx)} style={{
-              flex: 1, padding: '7px 4px', border: 'none', cursor: 'pointer', borderRadius: 3,
+            <button key={s.key} onClick={() => jumpTo(s.key)} style={{
+              flex: '1 1 0', minWidth: 76, padding: '7px 4px', border: 'none', cursor: 'pointer', borderRadius: 3,
               fontSize: 13, fontWeight: on ? 600 : 500,
-              background: on ? (s.idx === 4 ? '#2563eb' : '#5b7a9d') : 'transparent',
-              color: on ? '#fff' : (s.idx === 4 ? '#2563eb' : '#475569'),
-            }}>{s.idx}. {s.short}</button>
+              background: on ? (hot ? '#2563eb' : s.kind === 'info' ? '#64748b' : '#5b7a9d') : 'transparent',
+              color: on ? '#fff' : (hot ? '#2563eb' : s.kind === 'info' ? '#64748b' : '#475569'),
+            }}>{s.no}. {s.short}</button>
           );
         })}
       </div>
@@ -240,21 +305,21 @@ export default function InpatientReviewDetail() {
         </div>
       )}
 
-      {/* step1 用药区间 */}
-      <Panel idx={1} title={STEPS[0].title} count={drugPeriods.length}>
+      {/* 一 · 用药信息（资料汇总）*/}
+      <InfoSection sec={SECTIONS[0]} note={infoNote}>
         {drugPeriods.length === 0 ? emptyHint('无用药记录') : (
           <Table {...tblProps} dataSource={drugPeriods} columns={[
-            { title: '药物', dataIndex: 'drug_name' },
+            { title: '药物', dataIndex: 'drug_name', render: (v: string) => <span style={{ fontWeight: 600 }}>{v}</span> },
             { title: '医嘱数', dataIndex: 'count', width: 80, render: (v: number) => v > 1 ? <Tag color="orange">×{v}</Tag> : v },
             { title: '起', dataIndex: 'start_at', width: 120, render: (v: string) => (v ? v.slice(0, 10) : '—') },
             { title: '止', dataIndex: 'end_at', width: 120, render: (v: string) => (v ? v.slice(0, 10) : '—') },
             { title: '状态', dataIndex: 'status', width: 90, render: (v: string) => v || '—' },
           ]} />
         )}
-      </Panel>
+      </InfoSection>
 
-      {/* step2 单药合理性 */}
-      <Panel idx={2} title={STEPS[1].title} count={findings.length}>
+      {/* 二 · 用药合理性 */}
+      <Section sec={SECTIONS[1]} summary={sumRational} count={findings.length}>
         {findings.length === 0 ? emptyHint('未发现单药问题') : (
           <Table {...tblProps} dataSource={findings} columns={[
             { title: '级别', dataIndex: 'severity', width: 70, render: (v: string) => <LevelTag v={v} /> },
@@ -264,11 +329,11 @@ export default function InpatientReviewDetail() {
             { title: '来源', dataIndex: 'source', width: 110, render: (v: string) => <SourceTag src={v} /> },
           ]} />
         )}
-      </Panel>
+      </Section>
 
-      {/* step3 联合用药 */}
-      <Panel idx={3} title={STEPS[2].title} count={interactions.length + duplicates.length + solventNotes.length + reconciliation.length}>
-        {interactions.length === 0 && duplicates.length === 0 && solventNotes.length === 0 && reconciliation.length === 0 ? emptyHint('未发现联合用药问题') : null}
+      {/* 三 · 联合用药 */}
+      <Section sec={SECTIONS[2]} summary={sumCombo} count={comboN}>
+        {comboN === 0 ? emptyHint('未发现联合用药问题') : null}
         {interactions.length > 0 && (
           <Table {...tblProps} dataSource={interactions} columns={[
             { title: '级别', dataIndex: 'severity', width: 70, render: (v: string) => <LevelTag v={v} /> },
@@ -276,14 +341,6 @@ export default function InpatientReviewDetail() {
             { title: '药品组合', key: 'pair', width: 200, render: (_: any, it: any) => <span style={{ fontWeight: 600 }}>{it.drugA} ＋ {it.drugB}</span> },
             { title: '机制 / 说明', dataIndex: 'mechanism', render: (v: string) => v || '—' },
             { title: '来源', dataIndex: 'source', width: 110, render: (v: string, row: any) => row?.needs_kb_check ? <Tag color="orange">待查库</Tag> : <SourceTag src={v} /> },
-          ]} />
-        )}
-        {duplicates.length > 0 && <div style={{ fontSize: 13, fontWeight: 600, color: '#475569', margin: '14px 0 6px' }}>重复用药</div>}
-        {duplicates.length > 0 && (
-          <Table {...tblProps} dataSource={duplicates} columns={[
-            { title: '药物', dataIndex: 'drugs', width: 240, render: (v: string[]) => <span style={{ fontWeight: 600 }}>{(v || []).join(' ＋ ')}</span> },
-            { title: '说明', dataIndex: 'reason', render: (v: string) => v || '—' },
-            { title: '来源', dataIndex: 'source', width: 110, render: (v: string) => <SourceTag src={v} /> },
           ]} />
         )}
         {solventNotes.length > 0 && <div style={{ fontSize: 13, fontWeight: 600, color: '#475569', margin: '14px 0 6px' }}>注射剂溶媒适宜性</div>}
@@ -302,10 +359,10 @@ export default function InpatientReviewDetail() {
             { title: '理由', dataIndex: 'reason', render: (v: string) => v || '—' },
           ]} />
         )}
-      </Panel>
+      </Section>
 
-      {/* step4 有效性评估（关键演示点）*/}
-      <Panel idx={4} title={STEPS[3].title} count={effectiveness.length}>
+      {/* 四 · 有效性（关键演示点）*/}
+      <Section sec={SECTIONS[3]} summary={sumEffect} count={effectiveness.length}>
         {effectiveness.length === 0 ? emptyHint('无有效性评估') : (
           <Table {...tblProps} dataSource={effectiveness} columns={[
             { title: '药物', dataIndex: 'drug', width: 150, render: (v: string) => <span style={{ fontWeight: 600 }}>{v}</span> },
@@ -318,10 +375,34 @@ export default function InpatientReviewDetail() {
             { title: '置信', dataIndex: 'confidence', width: 70, render: (v: string) => v || '—' },
           ]} />
         )}
-      </Panel>
+      </Section>
 
-      {/* step5 不良反应 */}
-      <Panel idx={5} title={STEPS[4].title} count={signals.length}>
+      {/* 五 · 安全性（派生：高风险提示）*/}
+      <Section sec={SECTIONS[4]} summary={sumSafety} count={safetyItems.length}>
+        {safetyItems.length === 0 ? emptyHint('未发现高风险安全性问题') : (
+          <Table {...tblProps} dataSource={safetyItems} columns={[
+            { title: '级别', dataIndex: 'severity', width: 70, render: (v: string) => <LevelTag v={v} /> },
+            { title: '类型', dataIndex: 'type', width: 90, render: (v: string) => <Tag color="red">{v}</Tag> },
+            { title: '药物', dataIndex: 'drug', width: 180, render: (v: string) => <span style={{ fontWeight: 600 }}>{v}</span> },
+            { title: '说明', dataIndex: 'note', render: (v: string) => v || '—' },
+            { title: '来源', dataIndex: 'source', width: 110, render: (v: string) => <SourceTag src={v} /> },
+          ]} />
+        )}
+      </Section>
+
+      {/* 六 · 经济性（派生：重复用药）*/}
+      <Section sec={SECTIONS[5]} summary={sumEconomy} count={duplicates.length}>
+        {duplicates.length === 0 ? emptyHint('未发现重复 / 可优化用药') : (
+          <Table {...tblProps} dataSource={duplicates} columns={[
+            { title: '重复 / 同类药物', dataIndex: 'drugs', width: 260, render: (v: string[]) => <span style={{ fontWeight: 600 }}>{(v || []).join(' ＋ ')}</span> },
+            { title: '说明', dataIndex: 'reason', render: (v: string) => v || '—' },
+            { title: '来源', dataIndex: 'source', width: 110, render: (v: string) => <SourceTag src={v} /> },
+          ]} />
+        )}
+      </Section>
+
+      {/* 七 · 不良反应 */}
+      <Section sec={SECTIONS[6]} summary={sumAdr} count={signals.length}>
         {signals.length === 0 ? emptyHint('未发现疑似药源性问题') : (
           <Table {...tblProps} dataSource={signals} columns={[
             { title: '药物', dataIndex: 'drug', width: 160, render: (v: string) => <span style={{ fontWeight: 600 }}>{v}</span> },
@@ -331,10 +412,10 @@ export default function InpatientReviewDetail() {
             { title: '来源', dataIndex: 'source', width: 110, render: (v: string) => <SourceTag src={v} /> },
           ]} />
         )}
-      </Panel>
+      </Section>
 
-      {/* step6 建议 */}
-      <Panel idx={6} title={STEPS[5].title} count={doctorAdvice.length + patientAdvice.length}>
+      {/* 八 · 处置建议 */}
+      <Section sec={SECTIONS[7]} summary={sumAdvice} count={doctorAdvice.length + patientAdvice.length}>
         <div style={{ fontSize: 13, fontWeight: 600, color: '#475569', margin: '0 0 6px' }}>给医生（用药调整建议）</div>
         {doctorAdvice.length === 0 ? emptyHint('无医生建议') : (
           <Table {...tblProps} dataSource={doctorAdvice} columns={[
@@ -351,7 +432,7 @@ export default function InpatientReviewDetail() {
             { title: '注意事项', dataIndex: 'note', render: (v: string) => v || '—' },
           ]} />
         )}
-      </Panel>
+      </Section>
 
       {/* 药师复核 */}
       {r.status === 'pending_review' && (
