@@ -54,15 +54,12 @@ function SourceTag({ src }: { src?: string }) {
   return <Tag color={kb ? 'green' : 'default'} style={{ marginInlineEnd: 0 }}>{kb ? `${src}` : 'LLM 疑似'}</Tag>;
 }
 
-// 明细折叠条（次要内容）
+// 明细折叠（次要，纯文字链接，无框）
 function Detail({ count, label, open, onToggle, children }: { count: number; label: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
   if (count <= 0) return null;
   return (
-    <div style={{ padding: '0 14px 12px' }}>
-      <button onClick={onToggle} style={{
-        display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#64748b',
-        background: '#f8fafc', border: BORDER, borderRadius: 4, padding: '4px 12px', cursor: 'pointer',
-      }}>
+    <div style={{ marginTop: 8 }}>
+      <button onClick={onToggle} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12, color: '#64748b', background: 'transparent', border: 'none', padding: 0, cursor: 'pointer' }}>
         <span style={{ fontSize: 10 }}>{open ? '▾' : '▸'}</span>{open ? '收起明细' : `展开明细 · ${label} ${count} 项`}
       </button>
       {open && <div style={{ marginTop: 10 }}>{children}</div>}
@@ -70,36 +67,41 @@ function Detail({ count, label, open, onToggle, children }: { count: number; lab
   );
 }
 
-// 信息汇总区（灰色，区别于分析）
+// 文档式小标题（下划线，非填充框）
+function SecHead({ sec, count, info }: { sec: typeof SECTIONS[number]; count: number; info?: boolean }) {
+  const hot = !!sec.hot;
+  const numBg = info ? '#94a3b8' : hot ? '#2563eb' : '#5b7a9d';
+  return (
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingBottom: 8, borderBottom: '2px solid #eef1f5', marginBottom: 10 }}>
+      <span style={{ width: 22, height: 22, borderRadius: 4, flexShrink: 0, background: numBg, color: '#fff', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{sec.no}</span>
+      <span style={{ fontSize: 15, fontWeight: 700, color: info ? '#475569' : '#1f3a5f' }}>{sec.title}</span>
+      {count != null && <span style={{ fontSize: 12, color: '#94a3b8' }}>· {count} 项</span>}
+      {info && <span style={{ marginLeft: 'auto', fontSize: 11, color: '#94a3b8', background: '#eef1f5', padding: '1px 8px', borderRadius: 3 }}>资料汇总 · 非分析结论</span>}
+      {hot && <span style={{ marginLeft: 'auto', fontSize: 12, color: '#2563eb', fontWeight: 600 }}>★ 关键演示点</span>}
+    </div>
+  );
+}
+
+// 信息汇总段（扁平，灰色标题）
 function InfoSection({ sec, children, note, count, open, onToggle }: { sec: typeof SECTIONS[number]; children: React.ReactNode; note: string; count: number; open: boolean; onToggle: () => void }) {
   return (
-    <div id={`sec-${sec.key}`} style={{ border: BORDER, borderRadius: 4, marginBottom: 14, background: '#fff', overflow: 'hidden', scrollMarginTop: 56 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', background: '#f3f5f7', borderLeft: '4px solid #94a3b8' }}>
-        <span style={{ fontSize: 13, fontWeight: 700, color: '#64748b' }}>{sec.no}</span>
-        <span style={{ fontSize: 14, fontWeight: 600, color: '#475569' }}>{sec.title}</span>
-        <span style={{ marginLeft: 'auto', fontSize: 11, color: '#94a3b8', background: '#e8edf2', padding: '1px 8px', borderRadius: 3 }}>资料汇总 · 非分析结论</span>
-      </div>
-      <div style={{ padding: '10px 14px', fontSize: 13, color: '#475569', lineHeight: 1.7 }}>{note}</div>
+    <div id={`sec-${sec.key}`} style={{ padding: '18px 0', scrollMarginTop: 56 }}>
+      <SecHead sec={sec} count={count} info />
+      <div style={{ fontSize: 13.5, color: '#475569', lineHeight: 1.8 }}>{note}</div>
       <Detail count={count} label="用药清单" open={open} onToggle={onToggle}>{children}</Detail>
     </div>
   );
 }
 
-// 分析区（蓝色标题栏 + 小结[主] + 明细[次，折叠]）
+// 分析段（扁平，结论为主）
 function Section({ sec, summary, count, open, onToggle, children }: { sec: typeof SECTIONS[number]; summary: string; count: number; open: boolean; onToggle: () => void; children: React.ReactNode }) {
   const hot = !!sec.hot;
   return (
-    <div id={`sec-${sec.key}`} style={{ border: BORDER, borderRadius: 4, marginBottom: 14, background: '#fff', overflow: 'hidden', scrollMarginTop: 56, ...(hot ? { boxShadow: '0 0 0 1px #2563eb22' } : {}) }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '9px 14px', background: hot ? '#eef5ff' : '#f4f6f9', borderLeft: `4px solid ${hot ? '#2563eb' : '#5b7a9d'}` }}>
-        <span style={{ fontSize: 13, fontWeight: 700, color: hot ? '#2563eb' : '#5b7a9d' }}>{sec.no}</span>
-        <span style={{ fontSize: 14, fontWeight: 600, color: '#1f3a5f' }}>{sec.title}</span>
-        {count != null && <span style={{ fontSize: 12, color: '#8a99ab' }}>· {count} 项</span>}
-        {hot && <span style={{ marginLeft: 'auto', fontSize: 12, color: '#2563eb', fontWeight: 600 }}>★ 关键演示点</span>}
-      </div>
-      {/* 小结（结论，主角）*/}
-      <div style={{ display: 'flex', gap: 10, margin: '12px 14px', padding: '12px 14px', background: hot ? '#f5f9ff' : '#fbfcfe', border: BORDER, borderLeft: `3px solid ${hot ? '#2563eb' : '#8aa1bd'}`, borderRadius: 4 }}>
-        <span style={{ flexShrink: 0, fontSize: 12, fontWeight: 700, color: hot ? '#2563eb' : '#5b7a9d', padding: '1px 8px', height: 20, lineHeight: '18px', border: `1px solid ${hot ? '#91caff' : '#cbd5e1'}`, borderRadius: 3, background: '#fff' }}>结论</span>
-        <span style={{ fontSize: 14, color: '#1f2937', lineHeight: 1.8 }}>{summary}</span>
+    <div id={`sec-${sec.key}`} style={{ padding: '18px 0', scrollMarginTop: 56 }}>
+      <SecHead sec={sec} count={count} />
+      <div style={{ display: 'flex', gap: 8, fontSize: 14.5, color: '#1f2937', lineHeight: 1.9 }}>
+        <span style={{ flexShrink: 0, fontWeight: 700, color: hot ? '#2563eb' : '#5b7a9d' }}>结论：</span>
+        <span>{summary}</span>
       </div>
       <Detail count={count} label="明细" open={open} onToggle={onToggle}>{children}</Detail>
     </div>
@@ -250,11 +252,13 @@ export default function InpatientReviewDetail() {
   );
 
   return (
-    <div className="ir-rpt" style={{ margin: '-8px 0', maxWidth: 1100 }}>
+    <div className="ir-rpt" style={{ margin: '-8px 0' }}>
       <style>{`
         .ir-rpt .ant-table-thead>tr>th{background:#f4f6f9;color:#475569;font-weight:600;padding:8px 12px;border:0}
         .ir-rpt .ant-table-tbody>tr>td{padding:9px 12px;border-bottom:1px solid #f0f2f5}
         .ir-rpt .ant-table-tbody>tr:last-child>td{border-bottom:0}
+        .ir-rpt .ir-sheet>div{border-bottom:1px solid #eef1f5}
+        .ir-rpt .ir-sheet>div:last-child{border-bottom:none}
       `}</style>
 
       {/* 报告抬头：患者信息条 */}
@@ -369,6 +373,8 @@ export default function InpatientReviewDetail() {
         </div>
       )}
 
+      {/* 报告正文：一张连续白纸，八段文档式排版 */}
+      <div className="ir-sheet" style={{ border: BORDER, borderRadius: 8, background: '#fff', padding: '4px 22px', marginBottom: 14 }}>
       {/* 一 · 用药信息（资料汇总）*/}
       <InfoSection sec={SECTIONS[0]} note={infoNote} count={drugPeriods.length} open={!!open.info} onToggle={() => toggle('info')}>
         {drugPeriods.length === 0 ? emptyHint('无用药记录') : (
@@ -496,6 +502,7 @@ export default function InpatientReviewDetail() {
           ]} />
         )}
       </Section>
+      </div>{/* /ir-sheet */}
 
       {/* 药师复核 */}
       {r.status === 'pending_review' && (
