@@ -175,6 +175,18 @@ export function ReviewReportView({ reportId, onClose }: { reportId: string; onCl
     },
   );
 
+  const retryMut = useApiMutation(
+    () => inpatientReviewApi.retry(reportId),
+    {
+      onSuccess: () => {
+        message.success('已重新发起，正在后台重跑…');
+        qc.invalidateQueries({ queryKey: ['inpatient-review', reportId] });
+        qc.invalidateQueries({ queryKey: ['inpatient-reviews', 'list'] });
+      },
+      onError: (e: any) => message.error(e?.message ?? '重跑失败'),
+    },
+  );
+
   if (isLoading) return <div style={{ padding: 24 }}>加载中…</div>;
   if (!r) return <EmptyState title="报告不存在" description="该住院诊查报告未找到" />;
 
@@ -405,8 +417,9 @@ export function ReviewReportView({ reportId, onClose }: { reportId: string; onCl
         </div>
       )}
       {r.status === 'failed' && (
-        <div style={{ border: '1px solid #ffa39e', background: '#fff1f0', borderRadius: 4, padding: '10px 14px', marginBottom: 12, color: '#cf1322' }}>
-          分析失败：{r.error_message || '未知错误'}
+        <div style={{ border: '1px solid #ffa39e', background: '#fff1f0', borderRadius: 4, padding: '10px 14px', marginBottom: 12, color: '#cf1322', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12 }}>
+          <span>分析失败：{r.error_message || '未知错误'}</span>
+          <Button danger size="small" icon={<SyncOutlined />} loading={retryMut.isPending} onClick={() => retryMut.mutate()}>重跑</Button>
         </div>
       )}
 

@@ -96,7 +96,8 @@ public class AiEngineClient {
             body.set("medication", json.valueToTree(medication));
             if (requestId != null) body.put("requestId", requestId);
             String bodyJson = json.writeValueAsString(body);
-            log.info("[ai-engine] DEBUG review body to {} : {}", baseUrl + "/v1/prescription/review", bodyJson);
+            // 不打印患者 body（含 PII）；仅记端点与字节数，便于排障
+            log.info("[ai-engine] review → {} ({} bytes)", baseUrl + "/v1/prescription/review", bodyJson.length());
             byte[] payload = bodyJson.getBytes(StandardCharsets.UTF_8);
             HttpRequest req = HttpRequest.newBuilder()
                 .uri(URI.create(baseUrl + "/v1/prescription/review"))
@@ -148,7 +149,7 @@ public class AiEngineClient {
     public boolean healthy() {
         try {
             HttpRequest req = HttpRequest.newBuilder()
-                .uri(URI.create(baseUrl + "/healthz"))
+                .uri(URI.create(baseUrl + "/health"))   // ai-engine 暴露的是 /health（非 /healthz）
                 .timeout(Duration.ofSeconds(3))
                 .GET().build();
             HttpResponse<String> r = http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));

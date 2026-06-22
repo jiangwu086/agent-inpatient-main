@@ -204,6 +204,15 @@ public class InpatientReviewController {
         return Result.ok(report);
     }
 
+    @PostMapping("/reports/{id}/retry")
+    @Operation(summary = "重跑失败的诊查（复用原报告行，从头跑）")
+    @RequiresPermission("agent:manage")
+    @AuditLog(action = "inpatient_review_retry", resourceType = "inpatient_review_report", module = "agent", category = "operation", risk = "medium")
+    public Result<Map<String, Object>> retry(@PathVariable Long id) {
+        long reportId = groupRunner.retryAsync(id);
+        return Result.ok(Map.of("reportId", reportId, "status", "running"));
+    }
+
     @PostMapping("/reports/{id}/review")
     @Operation(summary = "药师复核（通过/驳回）")
     @RequiresPermission("agent:manage")

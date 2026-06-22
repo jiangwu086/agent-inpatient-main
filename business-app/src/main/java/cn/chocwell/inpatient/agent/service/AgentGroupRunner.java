@@ -143,6 +143,56 @@ public class AgentGroupRunner {
         return reportId;
     }
 
+    /**
+     * 重跑一例失败的诊查：复用原 report 行（不新建记录），清掉上次部分产物与回流副作用后从头跑。
+     * 仅 status=failed 可重跑。返回 reportId。
+     */
+    public long retryAsync(Long reportId) {
+        Map<String, Object> rep = jdbc.queryForList(
+            "SELECT patient_id, encounter_id, agent_group_id, status FROM inpatient_review_report " +
+            "WHERE id = ? AND deleted_at IS NULL", reportId).stream().findFirst()
+            .orElseThrow(() -> new IllegalArgumentException("报告不存在: " + reportId));
+        if (!"failed".equals(String.valueOf(rep.get("status"))))
+            throw new IllegalStateException("仅「失败」报告可重跑，当前状态: " + rep.get("status"));
+        final Long patientId = ((Number) rep.get("patient_id")).longValue();
+        final Long groupId = ((Number) rep.get("agent_group_id")).longValue();
+        final Long encounterId = rep.get("encounter_id") == null ? null : ((Number) rep.get("encounter_id")).longValue();
+
+        // 清掉上次跑到一半的回流副作用（该 report 从未复核通过，删之安全），避免重复任务/教育
+        jdbc.update("DELETE FROM monitoring_task WHERE review_report_id = ?", reportId);
+        jdbc.update("DELETE FROM discharge_education WHERE review_report_id = ?", reportId);
+
+        final OffsetDateTime t0 = OffsetDateTime.now();
+        final long execId = idGen.nextId();
+        jdbc.update(
+            "INSERT INTO agent_execution (id, agent_group_id, agent_name, trigger_type, trigger_ref, patient_id, " +
+            "input_json, status, started_at) VALUES (?, ?, ?, 'manual', ?, ?, '{}'::jsonb, 'running', ?)",
+            execId, groupId, "住院诊查·重跑", "patient:" + patientId, patientId, t0);
+        // 复用原 report 行：重置状态与全部产物列
+        jdbc.update(
+            "UPDATE inpatient_review_report SET status='running', current_step=0, error_message=NULL, execution_id=?, " +
+            "timeline_json=NULL, drug_findings_json=NULL, interactions_json=NULL, effectiveness_json=NULL, " +
+            "adverse_signals_json=NULL, advice_doctor_json=NULL, advice_patient_json=NULL, updated_at=now() WHERE id=?",
+            execId, reportId);
+
+        asyncPool.submit(() -> {
+            try {
+                runSteps(groupId, patientId, execId, reportId, encounterId);
+                long dur = java.time.Duration.between(t0, OffsetDateTime.now()).toMillis();
+                jdbc.update("UPDATE agent_execution SET status='completed', ended_at=now(), duration_ms=?, " +
+                    "output_json = CAST(? AS JSONB) WHERE id = ?",
+                    dur, "{\"reportId\":" + reportId + "}", execId);
+            } catch (RuntimeException e) {
+                long dur = java.time.Duration.between(t0, OffsetDateTime.now()).toMillis();
+                jdbc.update("UPDATE agent_execution SET status='failed', ended_at=now(), duration_ms=?, error_message=? " +
+                    "WHERE id = ?", dur, trunc(e.getMessage()), execId);
+                log.warn("[ir-retry] report {} (patient {}) 重跑失败: {}", reportId, patientId, e.getMessage());
+            }
+        });
+        log.info("[ir-retry] report {} (patient {}) 重置为 running，后台重跑中", reportId, patientId);
+        return reportId;
+    }
+
     /** 跑六步（report 行已存在）。失败标 report failed 并抛出。 */
     private long runSteps(Long groupId, Long patientId, long execId, long reportId, Long encounterId) {
         List<String[]> order = loadOrderedNodes(groupId);   // [node_key, agent_id, step_name]

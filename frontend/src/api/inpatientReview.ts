@@ -115,6 +115,13 @@ export const inpatientReviewApi = {
       { method: 'GET', params },
     );
   },
+  /** 重跑失败的诊查（复用原报告行，立即返回 running）。 */
+  retry(id: string): Promise<{ reportId?: string; status?: string }> {
+    return call<{ reportId?: string; status?: string }>(
+      `/api/v1/inpatient-review/reports/${id}/retry`,
+      { method: 'POST' },
+    );
+  },
   /** 对患者异步发起六步诊查：立即返回 running 报告 id，后台执行。 */
   start(patientId: string): Promise<{ reportId?: string; status?: string }> {
     return call<{ reportId?: string; status?: string }>(
