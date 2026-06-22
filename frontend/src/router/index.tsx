@@ -49,6 +49,7 @@ import AgentDetail from '@/pages/AgentDetail';
 import AgentGroups from '@/pages/AgentGroups';
 import AgentGroupDetail from '@/pages/AgentGroupDetail';
 import InpatientReviewList from '@/pages/InpatientReviewList';
+import InpatientReviewDetail from '@/pages/InpatientReviewDetail';
 import AgentGroupEditor from '@/pages/AgentGroupEditor';
 import AgentExecutionHistory from '@/pages/AgentExecutionHistory';
 import Knowledge from '@/pages/Knowledge';
@@ -165,7 +166,7 @@ const router = createBrowserRouter([
       { path: '/prescription-review',     element: <PrescriptionList /> },
       { path: '/prescription-review/:id', element: <PrescriptionDetail /> },
       { path: '/inpatient-reviews',       element: <InpatientReviewList /> },
-      { path: '/inpatient-reviews/:id',   element: <InpatientReviewList /> },
+      { path: '/inpatient-reviews/:id',   element: <InpatientReviewDetail /> },
       { path: '/monitoring',              element: <MonitoringList /> },
       { path: '/adverse-events',          element: <AdverseEvents /> },
       { path: '/discharge-education',     element: <DischargeEducation /> },

@@ -1,16 +1,15 @@
 // 住院诊查 · 报告工作台
 // 两条发起渠道：患者页 1 对 1（StartReviewButton）/ 本页多维筛选（StartReviewDrawer）
 // 异步发起：发起后列表立即出现「分析中」记录，运行中自动轮询刷新。
-import { Button, Input, Table, Tooltip, Drawer } from 'antd';
+import { Button, Input, Table, Tooltip } from 'antd';
 import { ExperimentOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 import { StatusPill } from '@/components/ui';
 import { EmptyState, TableSkeleton } from '@/components/EmptyState';
 import { useApiQuery } from '@/hooks/useApi';
 import { inpatientReviewApi, type InpatientReviewListItem } from '@/api/inpatientReview';
 import { StartReviewDrawer } from '@/components/inpatient/StartReview';
-import { ReviewReportView } from './InpatientReviewDetail';
 
 const STATUS_META: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' | 'danger' | 'info' }> = {
   running:        { label: '分析中',     tone: 'info' },
@@ -52,11 +51,9 @@ function FindingChip({ n, label, tone }: { n?: number; label: string; tone: stri
 
 export default function InpatientReviewList() {
   const navigate = useNavigate();
-  const { id: routeId } = useParams();   // /inpatient-reviews/:id → 直接以抽屉打开
   const [filter, setFilter] = useState('all');
   const [kw, setKw] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const reportId = routeId ?? null;      // 抽屉里看的报告（URL 驱动）
 
   const { data, isLoading, refetch, isFetching } = useApiQuery(
     ['inpatient-reviews', 'list'],
@@ -196,23 +193,12 @@ export default function InpatientReviewList() {
           rowKey="id"
           dataSource={filtered}
           columns={columns as any}
-          onRow={(r) => ({ onClick: () => navigate(`/inpatient-reviews/${r.id}`), style: { cursor: 'pointer' } })}
+          onRow={(r) => ({ onClick: () => navigate(`/inpatient-reviews/${r.id}`), style: { cursor: 'pointer' } })}  // 行 → 详情整页
           pagination={filtered.length > 20 ? { pageSize: 20, showTotal: (t) => `共 ${t} 条` } : false}
         />
       )}
 
       <StartReviewDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} onStarted={() => refetch()} />
-
-      {/* 报告抽屉（文档式，像 word）*/}
-      <Drawer
-        open={reportId !== null}
-        onClose={() => { navigate('/inpatient-reviews'); refetch(); }}
-        width="min(980px, 96vw)"
-        title="住院诊查报告"
-        styles={{ body: { background: '#eef1f5', padding: '20px 24px' } }}
-      >
-        {reportId && <ReviewReportView reportId={reportId} onClose={() => { navigate('/inpatient-reviews'); refetch(); }} />}
-      </Drawer>
     </div>
   );
 }
