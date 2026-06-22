@@ -1,16 +1,15 @@
 // 住院诊查 · 报告工作台
 // 两条发起渠道：患者页 1 对 1（StartReviewButton）/ 本页多维筛选（StartReviewDrawer）
 // 异步发起：发起后列表立即出现「分析中」记录，运行中自动轮询刷新。
-import { Button, Input, Table, Tooltip, message } from 'antd';
-import { ExperimentOutlined, SearchOutlined, SyncOutlined, FileTextOutlined } from '@ant-design/icons';
-import { useNavigate } from 'react-router-dom';
+import { Button, Input, Table, Tooltip, Drawer } from 'antd';
+import { ExperimentOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
 import { StatusPill } from '@/components/ui';
 import { EmptyState, TableSkeleton } from '@/components/EmptyState';
 import { useApiQuery } from '@/hooks/useApi';
-import { inpatientReviewApi, type InpatientReviewListItem, type InpatientReviewDetail } from '@/api/inpatientReview';
+import { inpatientReviewApi, type InpatientReviewListItem } from '@/api/inpatientReview';
 import { StartReviewDrawer } from '@/components/inpatient/StartReview';
-import { ReportPreviewModal } from '@/components/inpatient/ReportPreviewModal';
+import { ReviewReportView } from './InpatientReviewDetail';
 
 const STATUS_META: Record<string, { label: string; tone: 'neutral' | 'success' | 'warning' | 'danger' | 'info' }> = {
   running:        { label: '分析中',     tone: 'info' },
@@ -51,12 +50,10 @@ function FindingChip({ n, label, tone }: { n?: number; label: string; tone: stri
 }
 
 export default function InpatientReviewList() {
-  const navigate = useNavigate();
   const [filter, setFilter] = useState('all');
   const [kw, setKw] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [previewDetail, setPreviewDetail] = useState<InpatientReviewDetail | null>(null);
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [reportId, setReportId] = useState<string | null>(null);   // 抽屉里看的报告
 
   const { data, isLoading, refetch, isFetching } = useApiQuery(
     ['inpatient-reviews', 'list'],
@@ -81,18 +78,6 @@ export default function InpatientReviewList() {
     }
     return rows;
   }, [all, filter, kw]);
-
-  // 列表行预览：按需拉详情再在线预览（预览内可打印/PDF/Word）
-  const openPreview = async (id: string) => {
-    const hide = message.loading('加载报告…', 0);
-    try {
-      const d = await inpatientReviewApi.detail(id);
-      setPreviewDetail(d);
-      setPreviewOpen(true);
-    } catch (e: any) {
-      message.error(e?.message ?? '加载失败');
-    } finally { hide(); }
-  };
 
   const columns = [
     {
@@ -146,11 +131,7 @@ export default function InpatientReviewList() {
       render: (_: any, r: InpatientReviewListItem) => (
         r.status === 'running'
           ? <span style={{ color: '#cbd5e1' }}>—</span>
-          : (
-            <a onClick={(e) => { e.stopPropagation(); openPreview(r.id); }} style={{ color: '#2563eb' }}>
-              <FileTextOutlined /> 预览
-            </a>
-          )
+          : <a style={{ color: '#2563eb' }}>查看报告</a>
       ),
     },
   ];
@@ -212,13 +193,23 @@ export default function InpatientReviewList() {
           rowKey="id"
           dataSource={filtered}
           columns={columns as any}
-          onRow={(r) => ({ onClick: () => navigate(`/inpatient-reviews/${r.id}`), style: { cursor: 'pointer' } })}
+          onRow={(r) => ({ onClick: () => setReportId(r.id), style: { cursor: 'pointer' } })}
           pagination={filtered.length > 20 ? { pageSize: 20, showTotal: (t) => `共 ${t} 条` } : false}
         />
       )}
 
       <StartReviewDrawer open={drawerOpen} onClose={() => setDrawerOpen(false)} onStarted={() => refetch()} />
-      <ReportPreviewModal open={previewOpen} detail={previewDetail} onClose={() => setPreviewOpen(false)} />
+
+      {/* 报告抽屉（文档式，像 word）*/}
+      <Drawer
+        open={reportId !== null}
+        onClose={() => { setReportId(null); refetch(); }}
+        width="min(980px, 96vw)"
+        title="住院诊查报告"
+        styles={{ body: { background: '#eef1f5', padding: '20px 24px' } }}
+      >
+        {reportId && <ReviewReportView reportId={reportId} onClose={() => { setReportId(null); refetch(); }} />}
+      </Drawer>
     </div>
   );
 }

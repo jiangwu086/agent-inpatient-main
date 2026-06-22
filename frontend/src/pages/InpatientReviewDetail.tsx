@@ -31,6 +31,11 @@ const VERDICT: Record<string, { label: string; fg: string; bg: string }> = {
   insufficient_data: { label: '证据不足', fg: '#595959', bg: '#f5f5f5' },
 };
 const KIND_LABEL: Record<string, string> = { incompatibility: '配伍禁忌', sequence: '给药顺序', interaction: '相互作用' };
+// 英文枚举值汉化
+const MED_STATUS: Record<string, string> = { active: '在用', stopped: '已停', completed: '已完成', cancelled: '已取消', 'on-hold': '暂停', suspended: '暂停', 'entered-in-error': '误录', draft: '草拟', unknown: '未知' };
+const CONF_ZH: Record<string, string> = { high: '高', medium: '中', low: '低' };
+const LIKELIHOOD_ZH: Record<string, string> = { high: '高', medium: '中', low: '低', possible: '可能', probable: '很可能', likely: '较可能', unlikely: '不太可能', confirmed: '确认', certain: '确认' };
+const zh = (map: Record<string, string>, v?: string) => (v ? (map[String(v).toLowerCase()] ?? v) : '—');
 
 const SECTIONS = [
   { key: 'info',     no: '一', short: '用药信息', title: '用药信息（资料汇总）', kind: 'info' as const },
@@ -132,11 +137,17 @@ function sevCount(arr: any[]): { high: number; medium: number; low: number } {
   return c;
 }
 
+// 路由页：薄包装
 export default function InpatientReviewDetail() {
   const { id } = useParams();
+  return <ReviewReportView reportId={String(id ?? '')} />;
+}
+
+// 报告主体：既可整页（路由）也可放抽屉（传 onClose → 抽屉模式，文档式呈现）
+export function ReviewReportView({ reportId, onClose }: { reportId: string; onClose?: () => void }) {
+  const inDrawer = !!onClose;
   const navigate = useNavigate();
   const qc = useQueryClient();
-  const reportId = String(id ?? '');
   const [note, setNote] = useState('');
   const [active, setActive] = useState('info');
   const [previewOpen, setPreviewOpen] = useState(false);
@@ -280,7 +291,9 @@ export default function InpatientReviewDetail() {
   );
 
   return (
-    <div className="ir-rpt" style={{ margin: '-8px 0' }}>
+    <div className="ir-rpt" style={inDrawer
+      ? { background: '#fff', borderRadius: 4, padding: '20px 38px 32px', maxWidth: 900, margin: '0 auto', boxShadow: '0 1px 6px rgba(15,23,42,0.08)' }
+      : { margin: '-8px 0' }}>
       <style>{`
         .ir-rpt .ant-table-thead>tr>th{background:#f4f6f9;color:#475569;font-weight:600;padding:8px 12px;border:0}
         .ir-rpt .ant-table-tbody>tr>td{padding:9px 12px;border-bottom:1px solid #f0f2f5}
@@ -289,11 +302,18 @@ export default function InpatientReviewDetail() {
         .ir-rpt .ir-sheet>div:last-child{border-bottom:none}
       `}</style>
 
+      {inDrawer && (
+        <div style={{ textAlign: 'center', paddingBottom: 16, marginBottom: 16, borderBottom: '2px solid #1f3a5f' }}>
+          <div style={{ fontSize: 22, fontWeight: 700, letterSpacing: 2, color: '#1f3a5f' }}>住院诊查报告</div>
+          <div style={{ fontSize: 12, color: '#94a3b8', marginTop: 4 }}>六步整体用药分析 · 药师审定</div>
+        </div>
+      )}
+
       {/* 报告抬头：患者信息条 */}
-      <div style={{ border: BORDER, borderRadius: 6, background: '#fff', marginBottom: 12, padding: '14px 18px' }}>
+      <div style={{ border: inDrawer ? 'none' : BORDER, borderRadius: 6, background: '#fff', marginBottom: 12, padding: inDrawer ? '0 0 12px' : '14px 18px', borderBottom: inDrawer ? '1px solid #eef1f5' : undefined }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
-            <Button size="small" icon={<ArrowLeftOutlined />} onClick={() => navigate('/inpatient-reviews')} />
+            {!inDrawer && <Button size="small" icon={<ArrowLeftOutlined />} onClick={() => navigate('/inpatient-reviews')} />}
             <span style={{ fontSize: 18, fontWeight: 700, color: '#0f172a' }}>{r.patient_name || '患者'}</span>
             {genderAge && <span style={{ fontSize: 13, color: '#64748b' }}>{genderAge}</span>}
             <span style={{ fontSize: 12, padding: '2px 10px', borderRadius: 3, background: sm.bg, color: sm.fg, fontWeight: 600 }}>{sm.label}</span>
@@ -361,7 +381,8 @@ export default function InpatientReviewDetail() {
         </div>
       </div>
 
-      {/* 章节导航 */}
+      {/* 章节导航（整页才显示；抽屉文档模式隐藏，更像 word）*/}
+      {!inDrawer && (
       <div style={{ position: 'sticky', top: 0, zIndex: 5, display: 'flex', gap: 2, background: '#fff', border: BORDER, borderRadius: 4, padding: 4, marginBottom: 14, flexWrap: 'wrap' }}>
         {SECTIONS.map((s) => {
           const on = active === s.key;
@@ -376,6 +397,7 @@ export default function InpatientReviewDetail() {
           );
         })}
       </div>
+      )}
 
       {running && (
         <div style={{ border: '1px solid #91caff', background: '#e6f4ff', borderRadius: 4, padding: '10px 14px', marginBottom: 12, color: '#0958d9' }}>
@@ -389,7 +411,7 @@ export default function InpatientReviewDetail() {
       )}
 
       {/* 报告正文：一张连续白纸，八段文档式排版 */}
-      <div className="ir-sheet" style={{ border: BORDER, borderRadius: 8, background: '#fff', padding: '4px 22px', marginBottom: 14 }}>
+      <div className="ir-sheet" style={{ border: inDrawer ? 'none' : BORDER, borderRadius: 8, background: '#fff', padding: inDrawer ? '0' : '4px 22px', marginBottom: 14 }}>
       {/* 一 · 用药信息（资料汇总）*/}
       <InfoSection sec={SECTIONS[0]} note={infoNote} count={drugPeriods.length} open={!!open.info} onToggle={() => toggle('info')}>
         {drugPeriods.length === 0 ? emptyHint('无用药记录') : (
@@ -398,7 +420,7 @@ export default function InpatientReviewDetail() {
             { title: '医嘱数', dataIndex: 'count', width: 80, render: (v: number) => v > 1 ? <Tag color="orange">×{v}</Tag> : v },
             { title: '起', dataIndex: 'start_at', width: 120, render: (v: string) => (v ? v.slice(0, 10) : '—') },
             { title: '止', dataIndex: 'end_at', width: 120, render: (v: string) => (v ? v.slice(0, 10) : '—') },
-            { title: '状态', dataIndex: 'status', width: 90, render: (v: string) => v || '—' },
+            { title: '状态', dataIndex: 'status', width: 90, render: (v: string) => zh(MED_STATUS, v) },
           ]} />
         )}
       </InfoSection>
@@ -456,7 +478,7 @@ export default function InpatientReviewDetail() {
               return <span style={{ padding: '2px 10px', borderRadius: 3, background: m.bg, color: m.fg, fontWeight: 700, fontSize: 13 }}>{m.label}</span>;
             } },
             { title: '证据（用药区间 vs 指标 / 病程趋势）', dataIndex: 'evidence', render: (v: string) => v || '—' },
-            { title: '置信', dataIndex: 'confidence', width: 70, render: (v: string) => v || '—' },
+            { title: '置信', dataIndex: 'confidence', width: 70, render: (v: string) => zh(CONF_ZH, v) },
           ]} />
         )}
       </Section>
@@ -492,7 +514,7 @@ export default function InpatientReviewDetail() {
             { title: '药物', dataIndex: 'drug', width: 160, render: (v: string) => <span style={{ fontWeight: 600 }}>{v}</span> },
             { title: '疑似反应', dataIndex: 'suspected_reaction', render: (v: string) => v || '—' },
             { title: '异常指标 / 依据', dataIndex: 'abnormal_finding', render: (v: string) => v || '—' },
-            { title: '可能性', dataIndex: 'likelihood', width: 80, render: (v: string) => v || '—' },
+            { title: '可能性', dataIndex: 'likelihood', width: 80, render: (v: string) => zh(LIKELIHOOD_ZH, v) },
             { title: '来源', dataIndex: 'source', width: 110, render: (v: string) => <SourceTag src={v} /> },
           ]} />
         )}

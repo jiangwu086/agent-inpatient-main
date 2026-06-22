@@ -4,6 +4,10 @@ import type { InpatientReviewDetail } from '@/api/inpatientReview';
 const LEVEL_LABEL: Record<string, string> = { high: '严重', medium: '中度', low: '提示' };
 const VERDICT_LABEL: Record<string, string> = { effective: '有效', ineffective: '无效', uncertain: '难判定', insufficient_data: '证据不足' };
 const KIND_LABEL: Record<string, string> = { incompatibility: '配伍禁忌', sequence: '给药顺序', interaction: '相互作用' };
+const MED_STATUS: Record<string, string> = { active: '在用', stopped: '已停', completed: '已完成', cancelled: '已取消', 'on-hold': '暂停', suspended: '暂停', 'entered-in-error': '误录', draft: '草拟', unknown: '未知' };
+const CONF_ZH: Record<string, string> = { high: '高', medium: '中', low: '低' };
+const LIKELIHOOD_ZH: Record<string, string> = { high: '高', medium: '中', low: '低', possible: '可能', probable: '很可能', likely: '较可能', unlikely: '不太可能', confirmed: '确认', certain: '确认' };
+const zh = (map: Record<string, string>, v: any) => (v ? (map[String(v).toLowerCase()] ?? v) : '—');
 const STATUS_LABEL: Record<string, string> = {
   running: '分析中', pending_review: '待药师复核', approved: '已通过·已提醒医生', dismissed: '已驳回', failed: '失败',
 };
@@ -48,11 +52,11 @@ export function buildReviewReportHtml(r: InpatientReviewDetail): string {
   const dxText = diagnoses.map((d: any) => d.source_label || d.source_code).join('、') || '—';
   const statusLabel = STATUS_LABEL[r.status] ?? r.status;
 
-  const s1 = drugPeriods.map((d: any) => [d.drug_name ?? '—', d.count ?? 1, d.start_at ? String(d.start_at).slice(0, 10) : '—', d.end_at ? String(d.end_at).slice(0, 10) : '—', d.status ?? '—']);
+  const s1 = drugPeriods.map((d: any) => [d.drug_name ?? '—', d.count ?? 1, d.start_at ? String(d.start_at).slice(0, 10) : '—', d.end_at ? String(d.end_at).slice(0, 10) : '—', zh(MED_STATUS, d.status)]);
   const s2 = findings.map((f) => [LEVEL_LABEL[f.severity ?? ''] ?? '—', f.drug ?? '—', f.issue ?? '—', f.evidence ?? '—', f.source ?? '—']);
   const s3i = interactions.map((it: any) => [LEVEL_LABEL[it.severity ?? ''] ?? '—', KIND_LABEL[it.kind] ?? '相互作用', `${it.drugA ?? ''} ＋ ${it.drugB ?? ''}`, it.mechanism ?? '—', it.needs_kb_check ? '待查库' : (it.source ?? '—')]);
-  const s4 = effectiveness.map((e) => [e.drug ?? '—', e.indication ?? '—', VERDICT_LABEL[e.verdict ?? ''] ?? (e.verdict ?? '—'), e.evidence ?? '—', e.confidence ?? '—']);
-  const s5 = signals.map((sg) => [sg.drug ?? '—', sg.suspected_reaction ?? '—', sg.abnormal_finding ?? '—', sg.likelihood ?? '—', sg.source ?? '—']);
+  const s4 = effectiveness.map((e) => [e.drug ?? '—', e.indication ?? '—', VERDICT_LABEL[e.verdict ?? ''] ?? (e.verdict ?? '—'), e.evidence ?? '—', zh(CONF_ZH, e.confidence)]);
+  const s5 = signals.map((sg) => [sg.drug ?? '—', sg.suspected_reaction ?? '—', sg.abnormal_finding ?? '—', zh(LIKELIHOOD_ZH, sg.likelihood), sg.source ?? '—']);
   const s6d = doctorAdvice.map((a) => [a.action ?? '—', a.drug ?? '—', a.reason ?? '—', a.source ?? '—']);
   const s6p = patientAdvice.map((a) => [a.drug ?? '—', a.note ?? '—']);
 
