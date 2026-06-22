@@ -4,6 +4,7 @@
 import { Button, Input, Table, Tooltip, Drawer } from 'antd';
 import { ExperimentOutlined, SearchOutlined, SyncOutlined } from '@ant-design/icons';
 import { useState, useMemo } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import { StatusPill } from '@/components/ui';
 import { EmptyState, TableSkeleton } from '@/components/EmptyState';
 import { useApiQuery } from '@/hooks/useApi';
@@ -50,10 +51,12 @@ function FindingChip({ n, label, tone }: { n?: number; label: string; tone: stri
 }
 
 export default function InpatientReviewList() {
+  const navigate = useNavigate();
+  const { id: routeId } = useParams();   // /inpatient-reviews/:id → 直接以抽屉打开
   const [filter, setFilter] = useState('all');
   const [kw, setKw] = useState('');
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [reportId, setReportId] = useState<string | null>(null);   // 抽屉里看的报告
+  const reportId = routeId ?? null;      // 抽屉里看的报告（URL 驱动）
 
   const { data, isLoading, refetch, isFetching } = useApiQuery(
     ['inpatient-reviews', 'list'],
@@ -193,7 +196,7 @@ export default function InpatientReviewList() {
           rowKey="id"
           dataSource={filtered}
           columns={columns as any}
-          onRow={(r) => ({ onClick: () => setReportId(r.id), style: { cursor: 'pointer' } })}
+          onRow={(r) => ({ onClick: () => navigate(`/inpatient-reviews/${r.id}`), style: { cursor: 'pointer' } })}
           pagination={filtered.length > 20 ? { pageSize: 20, showTotal: (t) => `共 ${t} 条` } : false}
         />
       )}
@@ -203,12 +206,12 @@ export default function InpatientReviewList() {
       {/* 报告抽屉（文档式，像 word）*/}
       <Drawer
         open={reportId !== null}
-        onClose={() => { setReportId(null); refetch(); }}
+        onClose={() => { navigate('/inpatient-reviews'); refetch(); }}
         width="min(980px, 96vw)"
         title="住院诊查报告"
         styles={{ body: { background: '#eef1f5', padding: '20px 24px' } }}
       >
-        {reportId && <ReviewReportView reportId={reportId} onClose={() => { setReportId(null); refetch(); }} />}
+        {reportId && <ReviewReportView reportId={reportId} onClose={() => { navigate('/inpatient-reviews'); refetch(); }} />}
       </Drawer>
     </div>
   );
