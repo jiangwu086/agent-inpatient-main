@@ -67,17 +67,29 @@ function Detail({ count, label, open, onToggle, children }: { count: number; lab
   );
 }
 
-// 文档式小标题（下划线，非填充框）
-function SecHead({ sec, count, info }: { sec: typeof SECTIONS[number]; count: number; info?: boolean }) {
-  const hot = !!sec.hot;
-  const numBg = info ? '#94a3b8' : hot ? '#2563eb' : '#5b7a9d';
+// 段落状态配色（驱动重点：红=严重 橙=关注 蓝=提示 绿=未见异常 灰=资料 蓝实心=待处置）
+const TONE: Record<string, { c: string; bg: string; bd: string; label: string }> = {
+  high:   { c: '#cf1322', bg: '#fff1f0', bd: '#ffccc7', label: '需重点处理' },
+  medium: { c: '#d46b08', bg: '#fff7e6', bd: '#ffe0b3', label: '需关注' },
+  low:    { c: '#0958d9', bg: '#e6f4ff', bd: '#bae0ff', label: '提示' },
+  ok:     { c: '#389e0d', bg: '#f6ffed', bd: '#d9f7be', label: '未见异常' },
+  info:   { c: '#64748b', bg: '#eef1f5', bd: '#e2e8f0', label: '资料汇总' },
+  action: { c: '#2563eb', bg: '#e8f0ff', bd: '#bcd4ff', label: '待处置' },
+};
+
+// 文档式小标题（编号色 + 右侧状态徽标，下划线）
+function SecHead({ sec, count, tone }: { sec: typeof SECTIONS[number]; count: number; tone: string }) {
+  const t = TONE[tone] ?? TONE.info;
+  const info = tone === 'info';
   return (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingBottom: 8, borderBottom: '2px solid #eef1f5', marginBottom: 10 }}>
-      <span style={{ width: 22, height: 22, borderRadius: 4, flexShrink: 0, background: numBg, color: '#fff', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{sec.no}</span>
+    <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingBottom: 8, borderBottom: `2px solid ${t.bg}`, marginBottom: 10 }}>
+      <span style={{ width: 22, height: 22, borderRadius: 4, flexShrink: 0, background: t.c, color: '#fff', fontSize: 12, fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center' }}>{sec.no}</span>
       <span style={{ fontSize: 15, fontWeight: 700, color: info ? '#475569' : '#1f3a5f' }}>{sec.title}</span>
       {count != null && <span style={{ fontSize: 12, color: '#94a3b8' }}>· {count} 项</span>}
-      {info && <span style={{ marginLeft: 'auto', fontSize: 11, color: '#94a3b8', background: '#eef1f5', padding: '1px 8px', borderRadius: 3 }}>资料汇总 · 非分析结论</span>}
-      {hot && <span style={{ marginLeft: 'auto', fontSize: 12, color: '#2563eb', fontWeight: 600 }}>★ 关键演示点</span>}
+      {sec.hot && <span style={{ fontSize: 12, color: '#2563eb', fontWeight: 600 }}>★</span>}
+      <span style={{ marginLeft: 'auto', fontSize: 12, fontWeight: 700, color: t.c, background: t.bg, border: `1px solid ${t.bd}`, padding: '2px 10px', borderRadius: 4 }}>
+        {tone === 'ok' ? '✓ ' : tone === 'high' ? '● ' : ''}{info ? '资料汇总 · 非分析结论' : t.label}
+      </span>
     </div>
   );
 }
@@ -86,22 +98,26 @@ function SecHead({ sec, count, info }: { sec: typeof SECTIONS[number]; count: nu
 function InfoSection({ sec, children, note, count, open, onToggle }: { sec: typeof SECTIONS[number]; children: React.ReactNode; note: string; count: number; open: boolean; onToggle: () => void }) {
   return (
     <div id={`sec-${sec.key}`} style={{ padding: '18px 0', scrollMarginTop: 56 }}>
-      <SecHead sec={sec} count={count} info />
+      <SecHead sec={sec} count={count} tone="info" />
       <div style={{ fontSize: 13.5, color: '#475569', lineHeight: 1.8 }}>{note}</div>
       <Detail count={count} label="用药清单" open={open} onToggle={onToggle}>{children}</Detail>
     </div>
   );
 }
 
-// 分析段（扁平，结论为主）
-function Section({ sec, summary, count, open, onToggle, children }: { sec: typeof SECTIONS[number]; summary: string; count: number; open: boolean; onToggle: () => void; children: React.ReactNode }) {
-  const hot = !!sec.hot;
+// 分析段（扁平，结论为主，左侧色条 + 状态色驱动重点）
+function Section({ sec, summary, count, tone, open, onToggle, children }: { sec: typeof SECTIONS[number]; summary: string; count: number; tone: string; open: boolean; onToggle: () => void; children: React.ReactNode }) {
+  const t = TONE[tone] ?? TONE.info;
+  const attention = tone === 'high' || tone === 'medium';
   return (
     <div id={`sec-${sec.key}`} style={{ padding: '18px 0', scrollMarginTop: 56 }}>
-      <SecHead sec={sec} count={count} />
-      <div style={{ display: 'flex', gap: 8, fontSize: 14.5, color: '#1f2937', lineHeight: 1.9 }}>
-        <span style={{ flexShrink: 0, fontWeight: 700, color: hot ? '#2563eb' : '#5b7a9d' }}>结论：</span>
-        <span>{summary}</span>
+      <SecHead sec={sec} count={count} tone={tone} />
+      <div style={{ display: 'flex', gap: 0, borderLeft: `3px solid ${t.c}`, background: attention ? t.bg : 'transparent', borderRadius: 4, padding: attention ? '10px 14px' : '4px 14px' }}>
+        <div style={{ fontSize: 14.5, lineHeight: 1.9, color: tone === 'ok' ? '#64748b' : '#1f2937' }}>
+          <span style={{ fontWeight: 700, color: t.c, marginRight: 4 }}>结论</span>
+          <span style={{ color: '#94a3b8', marginRight: 6 }}>·</span>
+          {summary}
+        </div>
       </div>
       <Detail count={count} label="明细" open={open} onToggle={onToggle}>{children}</Detail>
     </div>
@@ -240,6 +256,17 @@ export default function InpatientReviewDetail() {
     (r.status === 'approved'
       ? (r.doctor_task_status === 'handled' ? '药师已复核通过，医生已采纳。' : '药师已复核通过并推送医生，待采纳。')
       : r.status === 'pending_review' ? '待药师复核后推送医生。' : '');
+
+  // 每段风险状态（驱动配色重点）
+  const secTone: Record<string, string> = {
+    rational: findings.length === 0 ? 'ok' : sevAll.high > 0 ? 'high' : sevAll.medium > 0 ? 'medium' : 'low',
+    combo: comboN === 0 ? 'ok' : sevInt.high > 0 ? 'high' : sevInt.medium > 0 ? 'medium' : 'low',
+    effect: effectiveness.length === 0 ? 'info' : effIssuesArr.some((e) => e.verdict === 'ineffective') ? 'high' : effIssuesArr.length > 0 ? 'medium' : 'ok',
+    safety: safetyItems.length === 0 ? 'ok' : safetyItems.some((s) => s.severity === 'high') ? 'high' : 'medium',
+    economy: duplicates.length === 0 ? 'ok' : 'low',
+    adr: signals.length === 0 ? 'ok' : 'medium',
+    advice: doctorAdvice.length > 0 ? 'action' : 'ok',
+  };
 
   const jumpTo = (key: string) => { setActive(key); document.getElementById(`sec-${key}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
   const genderAge = `${r.patient_gender === 'male' ? '男' : r.patient_gender === 'female' ? '女' : ''}${r.patient_age ? ` ${r.patient_age}岁` : ''}`.trim();
@@ -389,7 +416,7 @@ export default function InpatientReviewDetail() {
       </InfoSection>
 
       {/* 二 · 用药合理性 */}
-      <Section sec={SECTIONS[1]} summary={sumRational} count={findings.length} open={!!open.rational} onToggle={() => toggle('rational')}>
+      <Section sec={SECTIONS[1]} summary={sumRational} count={findings.length} tone={secTone.rational} open={!!open.rational} onToggle={() => toggle('rational')}>
         {findings.length === 0 ? emptyHint('未发现单药问题') : (
           <Table {...tblProps} dataSource={findings} columns={[
             { title: '级别', dataIndex: 'severity', width: 70, render: (v: string) => <LevelTag v={v} /> },
@@ -402,7 +429,7 @@ export default function InpatientReviewDetail() {
       </Section>
 
       {/* 三 · 联合用药 */}
-      <Section sec={SECTIONS[2]} summary={sumCombo} count={comboN} open={!!open.combo} onToggle={() => toggle('combo')}>
+      <Section sec={SECTIONS[2]} summary={sumCombo} count={comboN} tone={secTone.combo} open={!!open.combo} onToggle={() => toggle('combo')}>
         {interactions.length > 0 && (
           <Table {...tblProps} dataSource={interactions} columns={[
             { title: '级别', dataIndex: 'severity', width: 70, render: (v: string) => <LevelTag v={v} /> },
@@ -431,7 +458,7 @@ export default function InpatientReviewDetail() {
       </Section>
 
       {/* 四 · 有效性（关键演示点）*/}
-      <Section sec={SECTIONS[3]} summary={sumEffect} count={effectiveness.length} open={!!open.effect} onToggle={() => toggle('effect')}>
+      <Section sec={SECTIONS[3]} summary={sumEffect} count={effectiveness.length} tone={secTone.effect} open={!!open.effect} onToggle={() => toggle('effect')}>
         {effectiveness.length === 0 ? emptyHint('无有效性评估') : (
           <Table {...tblProps} dataSource={effectiveness} columns={[
             { title: '药物', dataIndex: 'drug', width: 150, render: (v: string) => <span style={{ fontWeight: 600 }}>{v}</span> },
@@ -447,7 +474,7 @@ export default function InpatientReviewDetail() {
       </Section>
 
       {/* 五 · 安全性（派生：高风险提示）*/}
-      <Section sec={SECTIONS[4]} summary={sumSafety} count={safetyItems.length} open={!!open.safety} onToggle={() => toggle('safety')}>
+      <Section sec={SECTIONS[4]} summary={sumSafety} count={safetyItems.length} tone={secTone.safety} open={!!open.safety} onToggle={() => toggle('safety')}>
         {safetyItems.length === 0 ? emptyHint('未发现高风险安全性问题') : (
           <Table {...tblProps} dataSource={safetyItems} columns={[
             { title: '级别', dataIndex: 'severity', width: 70, render: (v: string) => <LevelTag v={v} /> },
@@ -460,7 +487,7 @@ export default function InpatientReviewDetail() {
       </Section>
 
       {/* 六 · 经济性（派生：重复用药）*/}
-      <Section sec={SECTIONS[5]} summary={sumEconomy} count={duplicates.length} open={!!open.economy} onToggle={() => toggle('economy')}>
+      <Section sec={SECTIONS[5]} summary={sumEconomy} count={duplicates.length} tone={secTone.economy} open={!!open.economy} onToggle={() => toggle('economy')}>
         {duplicates.length === 0 ? emptyHint('未发现重复 / 可优化用药') : (
           <Table {...tblProps} dataSource={duplicates} columns={[
             { title: '重复 / 同类药物', dataIndex: 'drugs', width: 260, render: (v: string[]) => <span style={{ fontWeight: 600 }}>{(v || []).join(' ＋ ')}</span> },
@@ -471,7 +498,7 @@ export default function InpatientReviewDetail() {
       </Section>
 
       {/* 七 · 不良反应 */}
-      <Section sec={SECTIONS[6]} summary={sumAdr} count={signals.length} open={!!open.adr} onToggle={() => toggle('adr')}>
+      <Section sec={SECTIONS[6]} summary={sumAdr} count={signals.length} tone={secTone.adr} open={!!open.adr} onToggle={() => toggle('adr')}>
         {signals.length === 0 ? emptyHint('未发现疑似药源性问题') : (
           <Table {...tblProps} dataSource={signals} columns={[
             { title: '药物', dataIndex: 'drug', width: 160, render: (v: string) => <span style={{ fontWeight: 600 }}>{v}</span> },
@@ -484,7 +511,7 @@ export default function InpatientReviewDetail() {
       </Section>
 
       {/* 八 · 处置建议 */}
-      <Section sec={SECTIONS[7]} summary={sumAdvice} count={doctorAdvice.length + patientAdvice.length} open={!!open.advice} onToggle={() => toggle('advice')}>
+      <Section sec={SECTIONS[7]} summary={sumAdvice} count={doctorAdvice.length + patientAdvice.length} tone={secTone.advice} open={!!open.advice} onToggle={() => toggle('advice')}>
         <div style={{ fontSize: 13, fontWeight: 600, color: '#475569', margin: '0 0 6px' }}>给医生（用药调整建议）</div>
         {doctorAdvice.length === 0 ? emptyHint('无医生建议') : (
           <Table {...tblProps} dataSource={doctorAdvice} columns={[
