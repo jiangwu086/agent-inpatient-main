@@ -1363,49 +1363,35 @@ const app = {
   async openSuggestionsForOrder(orderId) {
     const order = (state.data.orders_long || []).find((o) => Number(o.id) === Number(orderId));
     if (!order) return;
-    const linkedIds = [order.source_recommendation_id, order.source_adoption_id].filter((v) => v !== undefined && v !== null && v !== '');
-    if (!linkedIds.length && !isPlatformTrackedOrder(order)) {
-      app.renderOrderReviewStatus(order, 'none');
-      return;
-    }
-    const sourceIds = [...linkedIds, order.id];
     if (state.cdsHookBusy) return;
     state.cdsHookBusy = true;
     try {
-      const matchesSource = (card) => {
-        const ids = [card.recommendationId, card.adoptionId, card.hisOrderId, card.sourceOrderId, card.id].filter((v) => v !== undefined && v !== null && v !== '');
-        return ids.some((v) => sourceIds.some((sourceId) => String(v) === String(sourceId)));
-      };
-      const pickCard = (cards) => (cards || []).filter((card) => {
-        return matchesSource(card);
-      }).sort((a, b) => {
-        const exactA = matchesSource(a) ? 1 : 0;
-        const exactB = matchesSource(b) ? 1 : 0;
-        if (exactA !== exactB) return exactB - exactA;
+      // 统一用 cardMatchesOrder（含 id 精确匹配 + 药名/住院诊查 irDrugs 匹配），
+      // 保证「医嘱挂了标 → 点开能看到对应建议」一致
+      const pickCards = (cards) => (cards || []).filter((card) => cardMatchesOrder(card, order)).sort((a, b) => {
         const pendingA = !app.isHandledCds(a) && !state.cdsDismissed.has(app.cdsKey(a)) ? 1 : 0;
         const pendingB = !app.isHandledCds(b) && !state.cdsDismissed.has(app.cdsKey(b)) ? 1 : 0;
         if (pendingA !== pendingB) return pendingB - pendingA;
-        const timeA = Date.parse(a.pharmacistSignedAt || a.createdAt || '');
-        const timeB = Date.parse(b.pharmacistSignedAt || b.createdAt || '');
-        return (Number.isFinite(timeB) ? timeB : 0) - (Number.isFinite(timeA) ? timeA : 0);
-      })[0];
+        return (Date.parse(b.pharmacistSignedAt || b.createdAt || '') || 0) - (Date.parse(a.pharmacistSignedAt || a.createdAt || '') || 0);
+      });
       const currentCards = await app.fetchCdsCards(true);
       state.cdsStatusCards = currentCards || [];
       app.refreshOrdersPanelFromCds();
-      let picked = pickCard(currentCards);
-      if (!picked) {
+      let picked = pickCards(currentCards);
+      if (!picked.length) {
         const allCards = await app.fetchCdsCards(true, { ignoreEncounter: true });
         state.cdsStatusCards = allCards || [];
         app.refreshOrdersPanelFromCds();
-        picked = pickCard(allCards);
+        picked = pickCards(allCards);
       }
-      state.cdsCards = picked ? [picked] : [];
+      state.cdsCards = picked;
       state.cdsIndex = 0;
       app.updateCdsBadge();
-      if (picked) {
+      if (picked.length) {
+        state.cdsDockCollapsed = false;
         app.renderCdsDock(true);
       } else {
-        app.renderOrderReviewStatus(order, 'linked-missing');
+        app.renderOrderReviewStatus(order, 'none');
       }
     } finally {
       state.cdsHookBusy = false;
