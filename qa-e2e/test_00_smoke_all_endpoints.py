@@ -60,10 +60,15 @@ def materialize(url: str) -> str:
 
 ENDPOINTS = discover_get_endpoints()
 
+# SSE / 长连接流接口：返回 SseEmitter，会一直挂着推事件，不能按普通 GET 探（必读超时）。
+STREAM_ENDPOINTS = {"/api/v1/message/stream"}
+
 
 @pytest.mark.parametrize("url,src", ENDPOINTS, ids=lambda x: x if isinstance(x, str) and "/" in x else None)
 def test_get_endpoint_no_5xx(auth_client: httpx.Client, url: str, src: str):
     """所有 GET endpoint 不应该 5xx。允许 200/4xx（业务正常），禁 500。"""
+    if url in STREAM_ENDPOINTS:
+        pytest.skip(f"SSE 流接口跳过普通 GET 冒烟：{url}")
     real = materialize(url)
     try:
         r = auth_client.get(real)

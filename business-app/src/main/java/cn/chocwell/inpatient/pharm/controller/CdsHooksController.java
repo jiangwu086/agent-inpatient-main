@@ -1,6 +1,8 @@
 package cn.chocwell.inpatient.pharm.controller;
 
 import cn.chocwell.inpatient.audit.annotation.AuditLog;
+import cn.chocwell.inpatient.common.api.BusinessException;
+import cn.chocwell.inpatient.common.api.ErrorCode;
 import cn.chocwell.inpatient.common.api.Result;
 import cn.chocwell.inpatient.connector.runtime.CdrDispatcher;
 import cn.chocwell.inpatient.pharm.service.CdsHooksService;
@@ -43,7 +45,7 @@ public class CdsHooksController {
         Long encounterId  = asLong(body.get("encounterId"));
         Long doctorUserId = asLong(body.get("doctorUserId"));
         boolean includeHistory = Boolean.parseBoolean(String.valueOf(body.getOrDefault("includeHistory", false)));
-        if (patientId == null) throw new IllegalArgumentException("patientId required");
+        if (patientId == null) throw new BusinessException(ErrorCode.BUSINESS, "patientId 必填");
         return Result.ok(svc.orderSign(patientId, encounterId, doctorUserId, includeHistory));
     }
 
@@ -59,10 +61,11 @@ public class CdsHooksController {
             try {
                 return Result.ok(svc.adoptInpatientReview(Long.valueOf(recStr.substring(3))));
             } catch (NumberFormatException e) {
-                throw new IllegalArgumentException("非法的住院诊查建议 id: " + recStr);
+                throw new BusinessException(ErrorCode.BUSINESS, "非法的住院诊查建议 id: " + recStr);
             }
         }
         Long recommendationId = asLong(body.get("recommendationId"));
+        if (recommendationId == null) throw new BusinessException(ErrorCode.BUSINESS, "recommendationId 必填");
         Long doctorUserId     = asLong(body.get("doctorUserId"));
         Long hisOrderId       = asLong(body.get("hisOrderId"));
         Long hisPrescriptionId= asLong(body.get("hisPrescriptionId"));
@@ -82,7 +85,7 @@ public class CdsHooksController {
     @AuditLog(action = "his_order_created", module = "cdr", category = "connector", risk = "medium")
     public Result<Map<String, Object>> orderCreated(@RequestBody Map<String, Object> body) {
         String orderId = asText(body.get("orderId"));
-        if (orderId == null || orderId.isBlank()) throw new IllegalArgumentException("orderId required");
+        if (orderId == null || orderId.isBlank()) throw new BusinessException(ErrorCode.BUSINESS, "orderId 必填");
 
         ObjectNode medication = objectMapper.createObjectNode();
         put(medication, "patientSourceId", body.get("patientSourceId"));

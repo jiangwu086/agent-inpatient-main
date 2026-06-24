@@ -1,6 +1,8 @@
 package cn.chocwell.inpatient.pharm.controller;
 
 import cn.chocwell.inpatient.audit.annotation.AuditLog;
+import cn.chocwell.inpatient.common.api.BusinessException;
+import cn.chocwell.inpatient.common.api.ErrorCode;
 import cn.chocwell.inpatient.common.api.Result;
 import cn.chocwell.inpatient.common.util.IdGenerator;
 import cn.chocwell.inpatient.common.web.CurrentUser;
@@ -117,10 +119,10 @@ public class PharmacyController {
     public Result<Map<String, Object>> review(@PathVariable Long id, @RequestBody Map<String, Object> body,
                                               @CurrentUserArg CurrentUser u) {
         AiRecommendation r = recMapper.selectById(id);
-        if (r == null) throw new IllegalArgumentException("recommendation not found");
+        if (r == null) throw new BusinessException(ErrorCode.NOT_FOUND, "推荐不存在: " + id);
         String action = (String) body.get("action");
         if (action == null || !List.of("confirm","modify","reject").contains(action)) {
-            throw new IllegalArgumentException("action must be confirm/modify/reject");
+            throw new BusinessException(ErrorCode.BUSINESS, "action 必须是 confirm/modify/reject");
         }
         String rationale = (String) body.getOrDefault("rationale", "");
         Object modifiedPayload = body.get("modifiedPayload");
@@ -171,8 +173,9 @@ public class PharmacyController {
     @Operation(summary = "DEV: 重新种 1 条演示用 rec + 药师审核 + 链（链由 Java 写，保证可 verify）")
     @Transactional
     public Result<Map<String, Object>> devSeedRec() {
-        // 清旧
+        // 清旧（先删引用方：service_fee_record 外键指向 doctor_adoption，否则删 adoption 触发 FK 冲突）
         chainMapper.delete(new QueryWrapper<EvidenceChainEntry>().eq("recommendation_id", 99001001L));
+        feeMapper.delete(new QueryWrapper<ServiceFeeRecord>().eq("recommendation_id", 99001001L));
         adoptionMapper.delete(new QueryWrapper<DoctorAdoption>().eq("recommendation_id", 99001001L));
         reviewMapper.delete(new QueryWrapper<PharmacistReview>().eq("recommendation_id", 99001001L));
         recMapper.deleteById(99001001L);

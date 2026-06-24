@@ -38,4 +38,6 @@ def test_list_endpoint_paged_response(auth_client: httpx.Client, url: str):
     elif isinstance(d, dict):
         assert "items" in d, f"{url} 缺 items 字段"
         if "size" in d:
-            assert d["size"] == 5 or d["size"] == len(d["items"])
+            # size 是 Long，按全局雪花约定序列化为字符串，统一转 int 再比
+            size = int(d["size"])
+            assert size == 5 or size == len(d["items"]), f"{url} size={d['size']} items={len(d['items'])}"
