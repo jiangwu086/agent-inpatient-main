@@ -7,7 +7,6 @@ import {
   FileTextOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { promptTemplates as mockTemplates } from '@/mock/prompts';
 import { Surface, StatusPill } from '@/components/ui';
 import { useApiQuery, useApiMutation } from '@/hooks/useApi';
 import { promptApi } from '@/api/prompt';
@@ -106,20 +105,17 @@ export default function PromptEditor() {
   const { id } = useParams<{ id?: string }>();
   const isEdit = !!id && id !== 'new';
 
-  const numericId = isEdit ? Number(id) : NaN;
+  const promptId = isEdit ? (id ?? '') : '';
   const { data: tplData } = useApiQuery(
-    ['prompt', numericId],
-    () => promptApi.get(numericId),
-    { enabled: isEdit && !Number.isNaN(numericId) },
+    ['prompt', promptId],
+    () => promptApi.get(promptId),
+    { enabled: isEdit && !!promptId },
   );
-  const baseTpl = useMemo(
-    () => tplData ?? (isEdit ? mockTemplates.find((t) => String(t.id) === id) : undefined),
-    [tplData, id, isEdit],
-  );
-  const saveMut = useApiMutation((vars: { id?: number; data: Parameters<typeof promptApi.create>[0] }) =>
+  const baseTpl = tplData;
+  const saveMut = useApiMutation((vars: { id?: string; data: Parameters<typeof promptApi.create>[0] }) =>
     vars.id ? promptApi.update(vars.id, vars.data) : promptApi.create(vars.data),
   );
-  const versionMut = useApiMutation((vars: { id: number; data: Parameters<typeof promptApi.createVersion>[1] }) =>
+  const versionMut = useApiMutation((vars: { id: string; data: Parameters<typeof promptApi.createVersion>[1] }) =>
     promptApi.createVersion(vars.id, vars.data),
   );
   void versionMut;
@@ -172,7 +168,7 @@ export default function PromptEditor() {
     if (!draft.name.trim()) { message.warning('请填写模板名称'); return; }
     if (!draft.code.trim()) { message.warning('请填写模板编码'); return; }
     saveMut.mutate(
-      { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload() },
+      { id: isEdit && promptId ? promptId : undefined, data: buildPayload() },
       {
         onSuccess: () => message.success(isEdit ? '已保存为新草稿版本' : '草稿已保存'),
         onError: () => message.error('保存失败'),
@@ -192,7 +188,7 @@ export default function PromptEditor() {
       okText: '发布', cancelText: '取消',
       onOk: () => {
         saveMut.mutate(
-          { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload() },
+          { id: isEdit && promptId ? promptId : undefined, data: buildPayload() },
           {
             onSuccess: (saved) => {
               message.success(isEdit ? '已发布新版本' : 'Prompt 模板已创建并发布');
@@ -206,19 +202,12 @@ export default function PromptEditor() {
   };
 
   const handleRunTest = () => {
-    setTestRunning(true);
     setTestOpen(true);
-    setTestOutput('');
-    setTimeout(() => {
-      setTestRunning(false);
-      setTestOutput(JSON.stringify({
-        result: 'pass',
-        riskLevel: 'medium',
-        reasons: ['mock：基于当前草稿模板的模拟输出'],
-        suggestions: ['建议 1：可疑点 X', '建议 2：参考 Y'],
-        placeholders_used: placeholders,
-      }, null, 2));
-    }, 900);
+    setTestRunning(false);
+    setTestOutput(
+      '编辑态不提供本地模拟输出。请先保存或发布模板，再在模板详情页使用真实 LLM 测试用例运行。',
+    );
+    message.warning('编辑态不执行本地模拟；请在模板详情页运行真实测试');
   };
 
   return (
@@ -377,7 +366,7 @@ export default function PromptEditor() {
         <div style={{ overflowY: 'auto', padding: 16, background: '#f8fafc' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 10 }}>
             <SectionTitle subtitle="使用首条测试用例的输入填充占位符">实时预览</SectionTitle>
-            <Tooltip title="使用当前模板 + 测试输入运行一次（mock）">
+            <Tooltip title="编辑态不执行本地模拟；保存后在详情页运行真实 LLM 测试">
               <Button size="small" type="primary" ghost icon={<PlayCircleOutlined />}
                 onClick={handleRunTest}>运行测试</Button>
             </Tooltip>
@@ -439,7 +428,7 @@ export default function PromptEditor() {
       {/* 测试输出 Modal */}
       <Modal
         open={testOpen}
-        title="运行测试（mock LLM 输出）"
+        title="运行测试"
         onCancel={() => setTestOpen(false)}
         footer={<Button onClick={() => setTestOpen(false)}>关闭</Button>}
         width={640}

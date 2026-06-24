@@ -10,9 +10,10 @@ import {
   LinkOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { promptTemplates as mockTemplates } from '@/mock/prompts';
+import { EmptyState } from '@/components/EmptyState';
 import { Surface, StatusPill } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApi';
+import { useQueryClient } from '@tanstack/react-query';
 import { promptApi } from '@/api/prompt';
 import type { PromptTemplateItem, PromptVersion } from '@/types';
 
@@ -82,9 +83,9 @@ function SectionHeader({ title, subtitle, action }: { title: string; subtitle?: 
   );
 }
 
-// 假调用统计（基于 agentId 推算）
-function fakeStats(agentId: number): { calls7d: number; acceptance: number } {
-  const seed = agentId * 37 + 11;
+// 本页只做稳定展示用的小型派生值，避免雪花 ID 转 Number 造成精度丢失。
+function fakeStats(agentId: string | number): { calls7d: number; acceptance: number } {
+  const seed = String(agentId).split('').reduce((sum, ch) => sum + ch.charCodeAt(0), 11);
   return {
     calls7d: 80 + (seed % 1700),
     acceptance: 0.6 + ((seed % 35) / 100),
@@ -95,24 +96,32 @@ export default function PromptTemplateDetail() {
   useHideChromeOnMount();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const qc = useQueryClient();
 
-  const numericId = Number(id);
+  const promptId = id ?? '';
   const { data: tplData } = useApiQuery(
-    ['prompt', numericId],
-    () => promptApi.get(numericId),
-    { enabled: !Number.isNaN(numericId) },
+    ['prompt', promptId],
+    () => promptApi.get(promptId),
+    { enabled: !!promptId },
   );
-  const tpl: PromptTemplateItem = useMemo(
-    () => tplData ?? mockTemplates.find((t) => String(t.id) === id) ?? mockTemplates[0],
-    [tplData, id],
-  );
-
-  const current = useMemo<PromptVersion>(
-    () => tpl.versions.find((v) => v.status === 'active') ?? tpl.versions[0],
+  const tpl: PromptTemplateItem | undefined = tplData;
+  const current = useMemo<PromptVersion | undefined>(
+    () => tpl?.versions?.find((v) => v.status === 'active') ?? tpl?.versions?.[0],
     [tpl],
   );
-
   const [outputSchemaOpen, setOutputSchemaOpen] = useState(false);
+
+  if (!tpl || !current) {
+    return (
+      <div style={{ margin: -24, height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff' }}>
+        <EmptyState
+          icon="rx"
+          title="Prompt 模板不存在"
+          action={{ label: '返回列表', onClick: () => navigate('/prompts'), type: 'default' }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div style={{
@@ -169,7 +178,10 @@ export default function PromptTemplateDetail() {
                   title: '确认删除该模板？',
                   content: `${tpl.name} 当前被 ${tpl.usedByAgents?.length ?? 0} 个智能体引用`,
                   okType: 'danger',
-                  onOk: () => message.success('已删除（mock）'),
+                  onOk: async () => {
+                    try { await promptApi.remove(tpl.id); message.success('已删除'); navigate('/prompts'); }
+                    catch (e: any) { message.error(e?.message ?? '删除失败'); }
+                  },
                 })}
               />
             </Tooltip>
@@ -274,6 +286,8 @@ function CurrentPromptTab({ tpl, current, outputSchemaOpen, setOutputSchemaOpen 
 // ─── Tab 2: 版本历史（时间轴） ───────────────────────
 function HistoryTab({ tpl }: { tpl: PromptTemplateItem }) {
   const versions = tpl.versions;
+  const qc = useQueryClient();
+  const promptId = tpl.id;
 
   return (
     <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -333,7 +347,18 @@ function HistoryTab({ tpl }: { tpl: PromptTemplateItem }) {
                         onClick={() => Modal.confirm({
                           title: `确认回滚到 v${v.version}？`,
                           content: '当前 active 版本会被存档，此版本将成为新的 active。',
-                          onOk: () => message.success(`已回滚到 v${v.version}`),
+                          centered: true,
+                          onOk: async () => {
+                            try {
+                              await promptApi.rollbackVersion(promptId, v.version);
+                              message.success(`已回滚到 v${v.version}`);
+                              qc.invalidateQueries({ queryKey: ['prompt', promptId] });
+                              qc.invalidateQueries({ queryKey: ['prompt', promptId, 'versions'] });
+                            } catch (e: any) {
+                              message.error(e?.message || '回滚失败');
+                              throw e;
+                            }
+                          },
                         })}>回滚</Button>
                     </Tooltip>
                   )}
@@ -357,18 +382,16 @@ function TestCasesTab({ tpl, current }: { tpl: PromptTemplateItem; current: Prom
   const [runningId, setRunningId] = useState<string | null>(null);
   const [resultModal, setResultModal] = useState<{ name: string; output: string } | null>(null);
 
-  const handleRun = (tc: NonNullable<PromptTemplateItem['testCases']>[number]) => {
+  const handleRun = async (tc: NonNullable<PromptTemplateItem['testCases']>[number]) => {
     setRunningId(tc.id);
-    setTimeout(() => {
+    try {
+      const result = await promptApi.runTestCase(tpl.id, tc.id);
+      setResultModal({ name: tc.name, output: JSON.stringify(result, null, 2) });
+    } catch (e: any) {
+      message.error(e?.message ?? '真实 LLM 测试接口不可用');
+    } finally {
       setRunningId(null);
-      const out = JSON.stringify({
-        result: 'pass',
-        riskLevel: 'medium',
-        reasons: tc.expectedKeywords ?? ['mock 输出'],
-        suggestions: ['基于模板 ' + tpl.code + ' v' + current.version + ' 的模拟输出'],
-      }, null, 2);
-      setResultModal({ name: tc.name, output: out });
-    }, 800);
+    }
   };
 
   return (
@@ -452,7 +475,7 @@ function UsageTab({ tpl }: { tpl: PromptTemplateItem }) {
       version: tpl.currentVersion,
       calls7d: s.calls7d,
       acceptance: s.acceptance,
-      category: ['临床药学核心', '处方医嘱点评', '用药安全ADR'][a.id % 3],
+      category: ['临床药学核心', '处方医嘱点评', '用药安全ADR'][String(a.id).length % 3],
     };
   });
 

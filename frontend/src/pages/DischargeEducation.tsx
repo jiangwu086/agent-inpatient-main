@@ -2,6 +2,7 @@ import { Space, Button, Select, Avatar, Table } from 'antd';
 import { SendOutlined, ExportOutlined, MobileOutlined, PrinterOutlined, MessageOutlined, ThunderboltOutlined, ArrowRightOutlined } from '@ant-design/icons';
 import { useState } from 'react';
 import { Surface, StatusPill, ViewToggle } from '@/components/ui';
+import { EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
 import { useViewMode } from '@/hooks/useViewMode';
 import { useApiQuery } from '@/hooks/useApi';
 import { dischargeApi } from '@/api/workbench';
@@ -22,21 +23,28 @@ const mockAllItems: EducationItem[] = [
   { id: 14006, patient: '李某某', bed: '03-08', age: 72, dischargeDate: '2026-05-19', drugCount: 5, status: 'delivered', languageLevel: 'intermediate', primaryDx: '房颤+高血压', channels: ['sms', 'wechat'] },
 ];
 
-const statusConf = {
-  pending:   { tone: 'warning' as const, label: '待生成' },
-  generated: { tone: 'info'    as const, label: '已生成 · 待审' },
-  delivered: { tone: 'success' as const, label: '已推送' },
+const statusConf: Record<string, { tone: 'success'|'warning'|'info'|'neutral'|'danger'; label: string }> = {
+  // 后端 dispatch_status 枚举（discharge_education.ck_dis_edu_status）
+  draft:        { tone: 'neutral', label: '草稿' },
+  generating:   { tone: 'warning', label: '生成中' },
+  generated:    { tone: 'info',    label: '已生成 · 待审' },
+  sent:         { tone: 'success', label: '已推送' },
+  acknowledged: { tone: 'success', label: '已确认' },
+  failed:       { tone: 'danger',  label: '失败' },
+  // 兼容旧 mock 字段
+  pending:      { tone: 'warning', label: '待生成' },
+  delivered:    { tone: 'success', label: '已推送' },
 };
 const langLabel = { basic: '基础（小学）', intermediate: '中等（中学）', advanced: '高级（大学）' };
 const channelIcons = { sms: <MobileOutlined />, print: <PrinterOutlined />, wechat: <MessageOutlined /> };
 const channelLabel = { sms: '短信', print: '纸质', wechat: '微信' };
 
 function EduCard({ i }: { i: EducationItem }) {
-  const sc = statusConf[i.status];
+  const sc = statusConf[i.status] ?? { tone: 'neutral' as const, label: i.status ?? '—' };
   return (
     <Surface hoverable padding={14}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 10 }}>
-        <Avatar size={36} style={{ background: 'linear-gradient(135deg, #2563eb, #3b82f6)', fontSize: 14, fontWeight: 600 }}>{i.patient.charAt(0)}</Avatar>
+        <Avatar size={36} style={{ background: 'linear-gradient(135deg, #2563eb, #3b82f6)', fontSize: 14, fontWeight: 600 }}>{(i.patient ?? '?').charAt(0)}</Avatar>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 3 }}>
             <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#09090b' }}>{i.patient}</h3>
@@ -61,7 +69,7 @@ function EduCard({ i }: { i: EducationItem }) {
         </div>
         <div>
           <div style={{ fontSize: 10, color: '#a1a1aa', letterSpacing: '0.08em', textTransform: 'uppercase', fontWeight: 600 }}>语言级</div>
-          <div style={{ fontSize: 11, color: '#09090b', fontWeight: 500, marginTop: 3 }}>{langLabel[i.languageLevel].split('（')[0]}</div>
+          <div style={{ fontSize: 11, color: '#09090b', fontWeight: 500, marginTop: 3 }}>{(langLabel[i.languageLevel as keyof typeof langLabel] ?? '—').split('（')[0]}</div>
         </div>
       </div>
 
@@ -91,7 +99,7 @@ export default function DischargeEducation() {
   const [view, setView] = useViewMode('discharge', 'cards');
   const [status, setStatus] = useState<string[]>([]);
 
-  const { data: eduPage } = useApiQuery(
+  const { data: eduPage, isLoading } = useApiQuery(
     ['discharge-education'],
     () => dischargeApi.list(),
   );
@@ -149,17 +157,17 @@ export default function DischargeEducation() {
 
       {view === 'list' && (
         <Surface padding={0}>
-          <Table dataSource={items} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+          <Table loading={isLoading} dataSource={items} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
             scroll={{ x: 'max-content' }}
             columns={[
               { title: '患者', width: 180, render: (_, i: EducationItem) => (
-                <Space><Avatar size={26} style={{ background: 'linear-gradient(135deg, #2563eb, #3b82f6)', fontSize: 11, fontWeight: 600 }}>{i.patient.charAt(0)}</Avatar><div><div style={{ fontWeight: 500 }}>{i.patient}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{i.bed} · {i.age}岁</div></div></Space>
+                <Space><Avatar size={26} style={{ background: 'linear-gradient(135deg, #2563eb, #3b82f6)', fontSize: 11, fontWeight: 600 }}>{(i.patient ?? '?').charAt(0)}</Avatar><div><div style={{ fontWeight: 500 }}>{i.patient}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{i.bed} · {i.age}岁</div></div></Space>
               )},
               { title: '主诊', dataIndex: 'primaryDx' },
               { title: '出院日', dataIndex: 'dischargeDate', width: 110, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v}</span> },
               { title: '带药', dataIndex: 'drugCount', width: 70, render: (v) => <StatusPill tone="info"><span style={{ fontFamily: "'JetBrains Mono'" }}>{v}</span></StatusPill> },
-              { title: '语言级', dataIndex: 'languageLevel', width: 110, render: (v: any) => <StatusPill tone="neutral">{langLabel[v as keyof typeof langLabel].split('（')[0]}</StatusPill> },
-              { title: '状态', dataIndex: 'status', width: 130, render: (s: any) => <StatusPill tone={statusConf[s as keyof typeof statusConf].tone} dot>{statusConf[s as keyof typeof statusConf].label}</StatusPill> },
+              { title: '语言级', dataIndex: 'languageLevel', width: 110, render: (v: any) => <StatusPill tone="neutral">{(langLabel[v as keyof typeof langLabel] ?? '—').split('（')[0]}</StatusPill> },
+              { title: '状态', dataIndex: 'status', width: 130, render: (s: any) => <StatusPill tone={statusConf[s as keyof typeof statusConf]?.tone} dot>{statusConf[s as keyof typeof statusConf]?.label ?? '—'}</StatusPill> },
               { title: '操作', width: 60, align: 'right' as const, render: () => (
                 <a style={{ color: '#2563eb' }}>查看</a>
               )},

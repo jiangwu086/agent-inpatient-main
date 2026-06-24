@@ -5,15 +5,30 @@
     <select id="selectMemberPage" resultType="java.util.LinkedHashMap">
         SELECT
             cm.id,
-            cm.patient_id   AS patientId,
-            cm.snapshot_at  AS snapshotAt,
-            p.mrn,
-            p.name,
-            p.gender,
-            p.birth_date    AS birthDate,
-            px.risk_level   AS riskLevel,
-            e.bed_no        AS bedNo,
-            d.name          AS deptName
+            cm.patient_id            AS "patientId",
+            cm.snapshot_at           AS "snapshotAt",
+            COALESCE(p.mrn, '—')                   AS mrn,
+            COALESCE(p.name, '—')                  AS name,
+            COALESCE(p.gender, 'unknown')          AS gender,
+            p.birth_date             AS "birthDate",
+            EXTRACT(YEAR FROM AGE(p.birth_date))::int AS age,
+            COALESCE(px.risk_level, 'normal')      AS "riskLevel",
+            COALESCE(e.bed_no, '—')                AS "bedNo",
+            COALESCE(d.name, e.dept_name, '—')     AS "deptName",
+            COALESCE(e.attending_physician_name, '—') AS "attendingPhysician",
+            -- 主要诊断：优先结构化 ICD primary，回退入院自由文本
+            COALESCE(
+              (SELECT icd10_label FROM cdr_condition c WHERE c.patient_id = p.id AND c.status='active' AND c.category='primary' ORDER BY c.recorded_at DESC LIMIT 1),
+              NULLIF(e.admit_diagnosis, ''),
+              '—'
+            )                        AS "primaryDiagnosis",
+            -- AI 预警计数：未决策的执行结果数
+            COALESCE(
+              (SELECT COUNT(*) FROM agent_execution ae
+                WHERE ae.patient_id = p.id AND ae.deleted_at IS NULL
+                  AND ae.status = 'completed' AND ae.decision IS NULL),
+              0
+            )                        AS "aiAlerts"
         FROM cohort_member cm
         LEFT JOIN cdr_patient p ON p.id = cm.patient_id
         LEFT JOIN cdr_patient_ext px ON px.patient_id = p.id

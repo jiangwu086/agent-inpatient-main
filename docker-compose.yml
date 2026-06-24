@@ -71,6 +71,7 @@ services:
       AI_ENGINE_BASE_URL: http://ai-engine:8000
       JWT_SECRET: ${JWT_SECRET:-dev-jwt-secret-do-not-use-in-prod}
       CRYPTO_MASTER_KEY: ${CRYPTO_MASTER_KEY:-dev-crypto-master-key-do-not-use}
+      CONNECTOR_VAULT_KEY: ${CONNECTOR_VAULT_KEY:-dev-only-default-CHANGE-ME}
     ports:
       - "18080:8080"   # 宿主机 18080
     depends_on:
@@ -85,6 +86,40 @@ services:
         max-file: "30"
     restart: unless-stopped
 
+  # 占位 vLLM：返合理的 OpenAI 兼容 JSON 响应，让健康检查 / 集成测试能跑通。
+  # 生产环境替换为真 vLLM 镜像（带 GPU + 模型权重），endpoint 配在系统设置里。
+  vllm-stub:
+    image: python:3.11-alpine
+    container_name: inpatient-vllm-stub
+    command:
+      - python
+      - -c
+      - |
+        from http.server import BaseHTTPRequestHandler, HTTPServer
+        import json, time
+        class H(BaseHTTPRequestHandler):
+            def _r(self, code, body):
+                self.send_response(code); self.send_header('Content-Type','application/json'); self.end_headers()
+                self.wfile.write(json.dumps(body).encode())
+            def do_GET(self):
+                if self.path.startswith('/v1/models'):
+                    self._r(200, {'object':'list','data':[{'id':'Qwen2.5-32B-Instruct','object':'model','owned_by':'stub'}]})
+                else: self._r(404, {'error':'not found'})
+            def do_POST(self):
+                n = int(self.headers.get('Content-Length','0')); body=self.rfile.read(n) if n else b'{}'
+                self._r(200, {'id':'chatcmpl-stub','object':'chat.completion','created':int(time.time()),
+                    'model':'Qwen2.5-32B-Instruct',
+                    'choices':[{'index':0,'finish_reason':'stop','message':{'role':'assistant','content':'{"ok":true}'}}],
+                    'usage':{'prompt_tokens':10,'completion_tokens':5,'total_tokens':15}})
+            def log_message(self, *a, **kw): pass
+        HTTPServer(('0.0.0.0', 8000), H).serve_forever()
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/v1/models', timeout=2).read()\""]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
   ai-engine:
     build:
       context: ./ai-engine
@@ -92,9 +127,12 @@ services:
     image: ${REGISTRY:-local}/inpatient-ai-engine:${VERSION:-latest}
     container_name: inpatient-ai-engine
     environment:
-      LLM_BASE_URL: http://host.docker.internal:8001/v1
-      LLM_API_KEY: dummy
-      LLM_MODEL: Qwen2.5-32B-Instruct
+      LLM_BASE_URL: ${LLM_BASE_URL:?需要在 .env 设 LLM_BASE_URL}
+      LLM_API_KEY:  ${LLM_API_KEY:?需要在 .env 设 LLM_API_KEY}
+      LLM_MODEL:    ${LLM_MODEL:?需要在 .env 设 LLM_MODEL}
+    depends_on:
+      vllm-stub:
+        condition: service_healthy
     ports:
       - "18000:8000"   # 宿主机 18000，避免与本机其他 Python 服务冲突
     logging:

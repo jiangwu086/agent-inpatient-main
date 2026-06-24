@@ -56,6 +56,29 @@ public class AgentExecutionController {
         return Result.ok(executionService.retry(id));
     }
 
+    @DeleteMapping("/executions/{id}")
+    @Operation(summary = "软删除执行记录（AI 报告）")
+    @RequiresPermission("agent:manage")
+    @AuditLog(action = "agent_execution_delete", resourceType = "agent_execution", module = "agent", category = "operation", risk = "medium")
+    public Result<Void> delete(@PathVariable Long id) {
+        executionService.delete(id);
+        return Result.ok();
+    }
+
+    @PostMapping("/executions/{id}/_decision")
+    @Operation(summary = "药师对 AI 报告做决策（approve / revise / reject）— 落库以便刷新归类")
+    @RequiresPermission("agent:manage")
+    @AuditLog(action = "agent_execution_decision", resourceType = "agent_execution", module = "agent", category = "operation", risk = "high")
+    public Result<Void> decide(@PathVariable Long id, @RequestBody Map<String, Object> req) {
+        String decision = (String) req.get("decision");
+        String reason   = (String) req.get("reason");
+        var cu = cn.chocwell.inpatient.common.web.CurrentUserHolder.get();
+        Long uid  = cu == null ? null : cu.getId();
+        String un = cu == null ? null : cu.getDisplayName();
+        executionService.decide(id, decision, uid, un, reason);
+        return Result.ok();
+    }
+
     @PostMapping("/executions/{id}/_cancel")
     @Operation(summary = "取消执行")
     @RequiresPermission("agent:manage")

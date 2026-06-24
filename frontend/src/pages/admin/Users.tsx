@@ -6,8 +6,11 @@ import {
   PlusOutlined, SearchOutlined, UserOutlined, MoreOutlined,
   LockOutlined, ReloadOutlined, StopOutlined,
 } from '@ant-design/icons';
-import { adminUsers, adminRoles, adminDepartments } from '@/mock';
+import { adminRoles, adminDepartments } from '@/mock';
 import { Surface, StatusPill, ViewToggle } from '@/components/ui';
+import { TableEmpty, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { userApi } from '@/api/iam';
 import { useViewMode } from '@/hooks/useViewMode';
 import type { UserItem, UserStatus } from '@/types';
 
@@ -37,21 +40,26 @@ export default function Users() {
   const [deptFilter, setDeptFilter] = useState<string>('all');
   const [q, setQ] = useState('');
 
+  const { data: userPage, isLoading } = useApiQuery(['iam', 'users'], () => userApi.list({ page: 1, size: 200 }));
+  const adminUsers: UserItem[] = userPage?.items ?? [];
+  const hasActiveFilter = statusFilter !== 'all' || roleFilter !== 'all' || deptFilter !== 'all' || !!q;
+  const clearFilters = () => { setStatusFilter('all'); setRoleFilter('all'); setDeptFilter('all'); setQ(''); };
+
   const filtered = useMemo(() => {
     return adminUsers.filter((u) => {
       if (statusFilter !== 'all' && u.status !== statusFilter) return false;
-      if (roleFilter !== 'all' && !u.roleIds.includes(roleFilter)) return false;
+      if (roleFilter !== 'all' && !(u.roleIds ?? []).includes(roleFilter)) return false;
       if (deptFilter !== 'all' && String(u.primaryDeptId) !== deptFilter) return false;
       if (q) {
         const s = q.trim().toLowerCase();
-        if (!u.displayName.toLowerCase().includes(s)
-          && !u.staffNo.toLowerCase().includes(s)
-          && !u.username.toLowerCase().includes(s)
+        if (!(u.displayName ?? '').toLowerCase().includes(s)
+          && !(u.staffNo ?? '').toLowerCase().includes(s)
+          && !(u.username ?? '').toLowerCase().includes(s)
           && !(u.phone ?? '').includes(s)) return false;
       }
       return true;
     });
-  }, [statusFilter, roleFilter, deptFilter, q]);
+  }, [statusFilter, roleFilter, deptFilter, q, adminUsers]);
 
   const total = adminUsers.length;
 
@@ -111,11 +119,16 @@ export default function Users() {
 
         {view === 'list' ? (
           <Table<UserItem>
-            dataSource={filtered}
+            loading={isLoading} dataSource={filtered}
             rowKey="id"
             size="middle"
             pagination={false}
             scroll={{ x: 'max-content' }}
+            locale={{ emptyText: <TableEmpty
+              icon={hasActiveFilter ? 'filter' : 'patient'}
+              title={hasActiveFilter ? '没有匹配的用户' : '用户管理接入就绪'}
+              action={hasActiveFilter ? { label: '清空筛选', onClick: clearFilters, type: 'default' } : { label: '新建用户', onClick: () => navigate('/admin/users/new'), type: 'primary' }}
+            /> }}
             onRow={(u) => ({
               onClick: () => navigate(`/admin/users/${u.id}`),
               style: { cursor: 'pointer' },
@@ -126,7 +139,7 @@ export default function Users() {
                 render: (_, u) => (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <Avatar size={32} style={{ background: avatarColor(u.id), fontWeight: 600, flexShrink: 0 }}>
-                      {u.displayName.charAt(0)}
+                      {(u.displayName ?? '?').charAt(0)}
                     </Avatar>
                     <div style={{ minWidth: 0 }}>
                       <div style={{ fontWeight: 500, color: '#09090b', display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -224,7 +237,7 @@ function UserCard({ u }: { u: UserItem }) {
     <Surface hoverable onClick={() => navigate(`/admin/users/${u.id}`)} padding={14}>
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 10 }}>
         <Avatar size={40} style={{ background: avatarColor(u.id), fontWeight: 600, flexShrink: 0 }} icon={!u.displayName ? <UserOutlined /> : undefined}>
-          {u.displayName.charAt(0)}
+          {(u.displayName ?? '?').charAt(0)}
         </Avatar>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 2, flexWrap: 'wrap' }}>

@@ -1,5 +1,6 @@
-import { useState } from 'react';
-import { Form, Input, Button, Checkbox, message } from 'antd';
+import { useState, useEffect, useCallback } from 'react';
+import { Form, Input, Button, Checkbox, message, Alert } from 'antd';
+import { SafetyOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { authApi } from '@/api/auth';
 import { useAuthStore } from '@/stores/auth';
@@ -21,25 +22,82 @@ export default function Login() {
   const navigate = useNavigate();
   const login = useAuthStore((s) => s.login);
   const [loading, setLoading] = useState(false);
+  // MFA 第二步 state
+  const [mfaToken, setMfaToken] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+  // 图形验证码
+  const [captchaId, setCaptchaId] = useState('');
+  const [captchaSvg, setCaptchaSvg] = useState('');
 
-  const handleSubmit = async (values: { username: string; password: string }) => {
+  const refreshCaptcha = useCallback(async () => {
+    try {
+      const c = await authApi.getCaptcha();
+      setCaptchaId(c.captchaId);
+      setCaptchaSvg(c.svg);
+    } catch {
+      // 后端挂时，前端给个占位避免页面崩
+      setCaptchaSvg('');
+    }
+  }, []);
+
+  useEffect(() => { refreshCaptcha(); }, [refreshCaptcha]);
+
+  const finishLogin = (token: string, user: any) => {
+    login(token, user);
+    message.success('登录成功');
+    const ret = new URLSearchParams(window.location.search).get('return');
+    navigate(ret && ret.startsWith('/') ? ret : '/dashboard', { replace: true });
+  };
+
+  const handleSubmit = async (values: { username: string; password: string; captcha: string }) => {
     setLoading(true);
     try {
-      const res = await authApi.login(values.username, values.password);
-      login(res.accessToken, res.user);
-      message.success('登录成功');
-      const ret = new URLSearchParams(window.location.search).get('return');
-      navigate(ret && ret.startsWith('/') ? ret : '/dashboard', { replace: true });
+      const res = await authApi.login(values.username, values.password, captchaId, values.captcha);
+      if (res.mfaRequired && res.mfaSessionToken) {
+        setMfaToken(res.mfaSessionToken);
+        message.info('请输入 Authenticator App 上的 6 位验证码');
+        return;
+      }
+      if (!res.accessToken || !res.user) {
+        message.error('登录响应异常');
+        return;
+      }
+      finishLogin(res.accessToken, res.user);
     } catch (err) {
       const m = err instanceof Error ? err.message : '登录失败';
       message.error(m || '登录失败');
+      // 验证码一次性，无论对错都要换一张
+      refreshCaptcha();
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSso = () => {
-    message.info('SSO 登录尚未配置，请联系信息科');
+  const handleMfaSubmit = async () => {
+    if (!/^\d{6}$/.test(mfaCode.trim())) {
+      message.warning('请输入 6 位数字验证码');
+      return;
+    }
+    if (!mfaToken) return;
+    setLoading(true);
+    try {
+      const res = await authApi.loginMfa(mfaToken, mfaCode.trim());
+      if (!res.accessToken || !res.user) {
+        message.error('MFA 响应异常');
+        return;
+      }
+      finishLogin(res.accessToken, res.user);
+    } catch (err) {
+      const m = err instanceof Error ? err.message : '验证失败';
+      message.error(m || '验证失败');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleMfaCancel = () => {
+    setMfaToken(null);
+    setMfaCode('');
   };
 
   return (
@@ -101,7 +159,7 @@ export default function Login() {
           color: '#1f2937',
           fontWeight: 500,
         }}>
-          协和医院 <span style={{ color: '#cbd5e1', margin: '0 6px' }}>·</span> 院内 AI 系统
+          南充市中心医院 <span style={{ color: '#cbd5e1', margin: '0 6px' }}>·</span> 院内 AI 系统
         </div>
       </div>
 
@@ -132,9 +190,19 @@ export default function Login() {
           </p>
         </div>
 
+        {mfaToken ? (
+          // ─── MFA 第二步：6 位 TOTP 验证码 ─────────────
+          <MfaChallenge
+            mfaCode={mfaCode}
+            setMfaCode={setMfaCode}
+            loading={loading}
+            onSubmit={handleMfaSubmit}
+            onCancel={handleMfaCancel}
+          />
+        ) : (
         <Form
           layout="vertical"
-          initialValues={{ username: 'admin', password: 'admin123', captcha: 'AB12' }}
+          initialValues={{ username: 'admin', password: 'admin' }}
           onFinish={handleSubmit}
         >
           <Form.Item label={<Label>工号 / 手机号</Label>} name="username" rules={[{ required: true }]}>
@@ -143,40 +211,38 @@ export default function Login() {
           <Form.Item label={<Label>密码</Label>} name="password" rules={[{ required: true }]}>
             <Input.Password size="large" placeholder="请输入密码" autoComplete="current-password" />
           </Form.Item>
-          <Form.Item label={<Label>验证码</Label>} name="captcha" rules={[{ required: true }]}>
+          <Form.Item label={<Label>验证码</Label>} name="captcha" rules={[{ required: true, message: '请输入验证码' }]}>
             <Input
               size="large"
-              placeholder="请输入验证码"
+              placeholder="请输入右侧验证码"
+              maxLength={4}
+              style={{ textTransform: 'uppercase' }}
               suffix={
-                <span style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  width: 72,
-                  height: 26,
-                  borderRadius: 3,
-                  background: '#f3f4f6',
-                  border: '1px solid #e5e7eb',
-                  color: '#4b5563',
-                  fontFamily: "'JetBrains Mono', ui-monospace, monospace",
-                  fontSize: 13,
-                  fontWeight: 500,
-                  letterSpacing: '0.12em',
-                  fontStyle: 'italic',
-                }}>AB12</span>
+                <span
+                  title="点击换一张"
+                  onClick={refreshCaptcha}
+                  style={{
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    width: 96,
+                    height: 32,
+                    borderRadius: 4,
+                    border: '1px solid #e5e7eb',
+                    background: '#f3f4f6',
+                    cursor: 'pointer',
+                    userSelect: 'none',
+                  }}
+                  dangerouslySetInnerHTML={{
+                    __html: captchaSvg || '<div style="font-size:11px;color:#9ca3af">加载中…</div>',
+                  }}
+                />
               }
             />
           </Form.Item>
 
           <Form.Item style={{ marginBottom: 16 }}>
-            <div style={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-            }}>
-              <Checkbox style={{ fontSize: 12, color: '#4b5563' }}>记住我</Checkbox>
-              <a style={{ fontSize: 12, color: '#6b7280' }}>忘记密码？</a>
-            </div>
+            <Checkbox style={{ fontSize: 12, color: '#4b5563' }}>记住我</Checkbox>
           </Form.Item>
 
           <Button
@@ -190,23 +256,8 @@ export default function Login() {
             登 录
           </Button>
 
-          <div style={{
-            marginTop: 16,
-            textAlign: 'center',
-          }}>
-            <a
-              onClick={handleSso}
-              style={{
-                fontSize: 12,
-                color: '#6b7280',
-                textDecoration: 'underline',
-                textUnderlineOffset: 2,
-                textDecorationColor: '#d1d5db',
-                cursor: 'pointer',
-              }}
-            >使用 院内 SSO（AD/LDAP）登录</a>
-          </div>
         </Form>
+        )}
       </div>
 
       {/* 卡片下方说明 */}
@@ -223,36 +274,50 @@ export default function Login() {
         技术支持 · chocwell · v0.1.0 · 苏ICP备 2026 0001 号
       </div>
 
-      {/* 左下角 mock 院内身份 - 暗示已绑定 */}
-      <div style={{
-        position: 'fixed',
-        left: 20,
-        bottom: 16,
-        fontSize: 11,
-        color: '#9ca3af',
-        fontFamily: "'JetBrains Mono', ui-monospace, monospace",
-        lineHeight: 1.7,
-        pointerEvents: 'none',
-      }}>
-        <div>terminal-id  ICU-CARD-08</div>
-        <div>bound-staff  心内 ICU · 张药师（主管药师）</div>
-      </div>
+    </div>
+  );
+}
 
-      {/* 右下角版本 / 院区 */}
-      <div style={{
-        position: 'fixed',
-        right: 20,
-        bottom: 16,
-        fontSize: 11,
-        color: '#9ca3af',
-        fontFamily: "'JetBrains Mono', ui-monospace, monospace",
-        textAlign: 'right',
-        lineHeight: 1.7,
-        pointerEvents: 'none',
-      }}>
-        <div>build  2026.05.20</div>
-        <div>region  协和医院 · 东院区</div>
-      </div>
+function MfaChallenge({ mfaCode, setMfaCode, loading, onSubmit, onCancel }: {
+  mfaCode: string;
+  setMfaCode: (v: string) => void;
+  loading: boolean;
+  onSubmit: () => void;
+  onCancel: () => void;
+}) {
+  return (
+    <div>
+      <Alert
+        type="info"
+        showIcon
+        icon={<SafetyOutlined />}
+        message="需要二步验证"
+        description="打开手机上的身份验证 App（阿里云身份宝 / 腾讯身份验证器 / 飞书 / 钉钉），输入当前的 6 位数字"
+        style={{ marginBottom: 16 }}
+      />
+      <Form layout="vertical" onFinish={onSubmit}>
+        <Form.Item label={<Label>6 位验证码</Label>}>
+          <Input
+            size="large"
+            autoFocus
+            value={mfaCode}
+            onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            placeholder="123456"
+            style={{
+              fontFamily: "'JetBrains Mono', ui-monospace, monospace",
+              fontSize: 22, letterSpacing: 8, textAlign: 'center',
+            }}
+          />
+        </Form.Item>
+        <Button type="primary" htmlType="submit" size="large" block
+                loading={loading} disabled={mfaCode.length !== 6}
+                style={{ height: 42, fontWeight: 500 }}>
+          验证并登录
+        </Button>
+        <div style={{ marginTop: 12, textAlign: 'center', fontSize: 12 }}>
+          <a onClick={onCancel} style={{ color: '#6b7280' }}>← 重新登录</a>
+        </div>
+      </Form>
     </div>
   );
 }

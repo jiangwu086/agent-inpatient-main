@@ -1,17 +1,19 @@
-// 科室管理 (/admin/depts) —— 左树 / 右详情，新建 + 编辑走 Modal
+// 科室管理 (/admin/depts) —— 落地"医院信息"页；进入后是科室列表，编辑走 Drawer
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Button, Input, Modal, Select, Space, Avatar, Tree, message,
+  Button, Input, Drawer, Select, Space, Avatar, Table, Popconfirm, message,
 } from 'antd';
 import {
   PlusOutlined, EditOutlined, SearchOutlined, ApartmentOutlined,
-  CaretRightOutlined, CaretDownOutlined,
+  DeleteOutlined,
 } from '@ant-design/icons';
-import { adminDepartments, adminUsers } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
 import { HisBox, HisGrid } from '@/components/clinical/his';
-import type { DepartmentItem, DeptKind } from '@/types';
+import { useApiQuery } from '@/hooks/useApi';
+import { useQueryClient } from '@tanstack/react-query';
+import { deptApi, userApi } from '@/api/iam';
+import type { DepartmentItem, DeptKind, UserItem } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
@@ -97,23 +99,56 @@ function NodeTitle({ d, selected, count }: { d: DepartmentItem; selected: boolea
         {count > 0 && (
           <span style={{ fontFamily: MONO, fontSize: 11, color: '#71717a' }}>{count} 人</span>
         )}
-        <StatusPill tone={kindTone[d.kind]}>{kindLabel[d.kind]}</StatusPill>
+        {d.kind && <StatusPill tone={kindTone[d.kind] ?? 'neutral'}>{kindLabel[d.kind] ?? d.kind}</StatusPill>}
       </Space>
     </div>
   );
 }
 
+type View = 'hospital' | 'tree';
+
 export default function Departments() {
   const navigate = useNavigate();
-  const [selectedId, setSelectedId] = useState<number>(10); // 默认选中药剂科
+  const qc = useQueryClient();
+  // 二级视图：先看医院信息，进入后看科室树
+  const [view, setView] = useState<View>('hospital');
+  const [selectedId, setSelectedId] = useState<number>(10); // 进入树后默认选药学部
   const [q, setQ] = useState('');
   const [showCreate, setShowCreate] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
 
-  const tree = useMemo(() => buildTree(adminDepartments, q), [q]);
+  const { data: deptTree } = useApiQuery(['iam', 'depts'], () => deptApi.tree());
+  const { data: userPage } = useApiQuery(['iam', 'users'], () => userApi.list({ page: 1, size: 500 }));
+  // 后端返回的是嵌套树，前端 buildTree / DeptDetail 等都按扁平列表用，先 flatten
+  const adminDepartments: DepartmentItem[] = useMemo(() => {
+    const flat: DepartmentItem[] = [];
+    const walk = (nodes: any[] | undefined) => {
+      if (!nodes) return;
+      for (const n of nodes) {
+        const { children, ...rest } = n;
+        flat.push(rest);
+        walk(children);
+      }
+    };
+    walk(deptTree as any);
+    return flat;
+  }, [deptTree]);
+  const adminUsers: UserItem[] = userPage?.items ?? [];
+
+  // 医院级（kind=hospital 或 顶层 root）；剩下的是真正的科室
+  const hospital = useMemo(
+    () => adminDepartments.find((d) => d.kind === 'hospital' || d.parentId == null),
+    [adminDepartments],
+  );
+  // 科室树视图里排除医院本身
+  const deptsForTree = useMemo(
+    () => adminDepartments.filter((d) => d.id !== hospital?.id),
+    [adminDepartments, hospital],
+  );
+  const tree = useMemo(() => buildTree(deptsForTree, q), [q, deptsForTree]);
   const selected = useMemo(
-    () => adminDepartments.find((d) => d.id === selectedId) ?? adminDepartments[0],
-    [selectedId],
+    () => adminDepartments.find((d) => d.id === selectedId) ?? deptsForTree[0],
+    [selectedId, adminDepartments, deptsForTree],
   );
 
   // 树节点配置
@@ -124,81 +159,81 @@ export default function Departments() {
   return (
     <div>
       <div style={{
-        display: 'flex', alignItems: 'center', justifyContent: 'space-between',
+        display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between',
         marginBottom: 16, gap: 12, flexWrap: 'wrap',
       }}>
-        <Space size={8} />
+        <div style={{ minWidth: 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+            {view === 'tree' && (
+              <a href="#" onClick={(e) => { e.preventDefault(); setView('hospital'); }}
+                style={{ fontSize: 12, color: '#2563eb', textDecoration: 'none' }}>
+                ← 医院信息
+              </a>
+            )}
+          </div>
+          <h1 style={{ margin: 0, fontSize: 20, fontWeight: 600, color: '#09090b' }}>
+            {view === 'hospital' ? '医院信息' : '科室结构'}
+          </h1>
+          <div style={{ fontSize: 12, color: '#71717a', marginTop: 4 }}>
+            {view === 'hospital'
+              ? '一家医院一套部署。看医院的基本资料和整体规模；点"管理科室结构"进入科室树。'
+              : '维护科室层级。人员归属、权限边界、统计口径都基于这棵树；左侧选节点，右侧看详情。'}
+          </div>
+        </div>
         <Space size={8}>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => setShowCreate(true)}>
-            新建科室
-          </Button>
+          {view === 'tree' && !selected && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setShowCreate(true)}>
+              新建科室
+            </Button>
+          )}
         </Space>
       </div>
 
-      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'flex-start' }}>
-        {/* 左：科室树 */}
-        <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-          <Surface padding={0}>
-            <div style={{
-              padding: '12px 14px', borderBottom: '1px solid rgba(9,9,11,0.06)',
-              display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8,
-            }}>
-              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb' }}>
-                组织树
-              </div>
-              <Input size="small" allowClear
-                prefix={<SearchOutlined style={{ color: '#a1a1aa' }} />}
-                placeholder="搜索科室"
-                value={q} onChange={(e) => setQ(e.target.value)}
-                style={{ width: 180 }}
-              />
-            </div>
-            <div style={{ padding: '12px 8px', maxHeight: 720, overflow: 'auto' }}>
-              <Tree
-                treeData={tree as any}
-                titleRender={titleRender}
-                defaultExpandAll
-                showLine={{ showLeafIcon: false }}
-                switcherIcon={({ expanded }: any) => expanded
-                  ? <CaretDownOutlined style={{ color: '#71717a' }} />
-                  : <CaretRightOutlined style={{ color: '#71717a' }} />}
-                selectedKeys={[String(selectedId)]}
-                onSelect={(keys, info: any) => {
-                  if (keys.length > 0) setSelectedId(info.node.dept.id);
-                }}
-                blockNode
-              />
-            </div>
-          </Surface>
-        </div>
-
-        {/* 右：选中科室详情 */}
-        <div style={{ flex: '1 1 480px', minWidth: 0 }}>
-          <DeptDetail
-            dept={selected}
-            onEdit={() => setShowEdit(true)}
-            onSelectDept={(id) => setSelectedId(id)}
-            onNavigateUser={(uid) => navigate(`/admin/users/${uid}`)}
-          />
-        </div>
-      </div>
+      {view === 'hospital' ? (
+        <HospitalLanding
+          hospital={hospital}
+          deptCount={deptsForTree.length}
+          userCount={adminUsers.length}
+          onEnterTree={() => setView('tree')}
+          onEditHospital={() => { setSelectedId(hospital!.id); setShowEdit(true); }}
+        />
+      ) : (
+        <DeptList
+          depts={deptsForTree}
+          users={adminUsers}
+          q={q}
+          onQ={setQ}
+          onCreate={(parentId) => { setSelectedId(parentId ?? hospital?.id ?? 1); setShowCreate(true); }}
+          onEdit={(id) => { setSelectedId(id); setShowEdit(true); }}
+          onDelete={async (id) => {
+            try {
+              await deptApi.remove(id);
+              message.success('已删除');
+              qc.invalidateQueries({ queryKey: ['iam', 'depts'] });
+            } catch (e: any) { message.error(e?.message ?? '删除失败'); }
+          }}
+          onView={(uid) => navigate(`/admin/users/${uid}`)}
+        />
+      )}
 
       <DeptModal
         open={showCreate}
         onClose={() => setShowCreate(false)}
         parentDept={selected}
+        depts={adminDepartments}
         onOk={() => {
-          message.success('科室已创建');
           setShowCreate(false);
+          qc.invalidateQueries({ queryKey: ['iam', 'depts'] });
         }}
       />
       <DeptModal
         open={showEdit}
         onClose={() => setShowEdit(false)}
         dept={selected}
+        depts={adminDepartments}
         onOk={() => {
-          message.success('科室已更新');
           setShowEdit(false);
+          qc.invalidateQueries({ queryKey: ['iam', 'depts'] });
         }}
       />
     </div>
@@ -206,14 +241,228 @@ export default function Departments() {
 }
 
 /* ─── 选中科室 · 右侧详情 ──────────────────────── */
-function DeptDetail({ dept, onEdit, onSelectDept, onNavigateUser }: {
+/* ─── 科室列表（进入科室结构后的主视图） ──────── */
+function DeptList({ depts, users, q, onQ, onCreate, onEdit, onDelete, onView }: {
+  depts: DepartmentItem[];
+  users: UserItem[];
+  q: string;
+  onQ: (v: string) => void;
+  onCreate: (parentId?: number) => void;
+  onEdit: (id: number) => void;
+  onDelete: (id: number) => void;
+  onView: (uid: number) => void;
+}) {
+  const filter = q.trim().toLowerCase();
+  const rows = useMemo(() => {
+    return depts
+      .filter((d) => !filter || d.name.toLowerCase().includes(filter) || d.code.toLowerCase().includes(filter))
+      .sort((a, b) => a.path.localeCompare(b.path));
+  }, [depts, filter]);
+
+  const countMembers = (dId: number) =>
+    users.filter((u) => u.primaryDeptId === dId || (u.extraDeptIds ?? []).includes(dId)).length;
+
+  return (
+    <Surface padding={0}>
+      <div style={{ padding: '12px 16px', borderBottom: '1px solid rgba(9,9,11,0.06)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+        <div style={{ fontSize: 13, color: '#52525b' }}>
+          共 <b>{depts.length}</b> 个科室
+        </div>
+        <Space>
+          <Input
+            size="middle"
+            allowClear
+            prefix={<SearchOutlined style={{ color: '#a1a1aa' }} />}
+            placeholder="按名称或编码搜索"
+            value={q}
+            onChange={(e) => onQ(e.target.value)}
+            style={{ width: 240 }}
+          />
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => onCreate()}>
+            新建科室
+          </Button>
+        </Space>
+      </div>
+
+      <Table
+        size="middle"
+        rowKey="id"
+        dataSource={rows}
+        pagination={false}
+        scroll={{ x: 'max-content' }}
+        columns={[
+          {
+            title: '科室名称',
+            dataIndex: 'name',
+            render: (_: any, d: DepartmentItem) => (
+              <div style={{ display: 'flex', flexDirection: 'column', minWidth: 180 }}>
+                <span style={{ color: '#09090b', fontWeight: 500 }}>{d.name}</span>
+                <code style={{ fontFamily: MONO, fontSize: 11, color: '#a1a1aa', marginTop: 2 }}>{d.code}</code>
+              </div>
+            ),
+          },
+          {
+            title: '类型',
+            dataIndex: 'kind',
+            width: 100,
+            render: (k: DeptKind | undefined) => k
+              ? <StatusPill tone={kindTone[k] ?? 'neutral'}>{kindLabel[k] ?? k}</StatusPill>
+              : '—',
+          },
+          {
+            title: '层级',
+            dataIndex: 'level',
+            width: 70,
+            render: (lv: number) => <StatusPill tone="accent">L{lv}</StatusPill>,
+          },
+          {
+            title: '床位',
+            dataIndex: 'bedCount',
+            width: 80,
+            align: 'right' as const,
+            render: (v: number | undefined) => v != null ? <span style={{ fontFamily: MONO }}>{v}</span> : '—',
+          },
+          {
+            title: '在岗',
+            width: 80,
+            align: 'right' as const,
+            render: (_: any, d: DepartmentItem) => {
+              const n = countMembers(d.id);
+              return n > 0
+                ? <a style={{ fontFamily: MONO, color: '#2563eb' }} onClick={() => {
+                    const u = users.find((u) => u.primaryDeptId === d.id);
+                    if (u) onView(u.id);
+                  }}>{n}</a>
+                : <span style={{ color: '#a1a1aa', fontFamily: MONO }}>0</span>;
+            },
+          },
+          {
+            title: '科主任',
+            dataIndex: 'managerName',
+            width: 110,
+            render: (v: string | undefined) => v || '—',
+          },
+          {
+            title: '状态',
+            dataIndex: 'status',
+            width: 90,
+            render: (s: string) => s === 'active'
+              ? <StatusPill tone="success" dot>运行中</StatusPill>
+              : <StatusPill tone="neutral">已关闭</StatusPill>,
+          },
+          {
+            title: '操作',
+            width: 180,
+            render: (_: any, d: DepartmentItem) => (
+              <Space size={4}>
+                <Button size="small" icon={<EditOutlined />} onClick={() => onEdit(d.id)}>编辑</Button>
+                <Button size="small" icon={<PlusOutlined />} onClick={() => onCreate(d.id)}>+子</Button>
+                <Popconfirm title={`删除 ${d.name}？`} onConfirm={() => onDelete(d.id)} okText="确认" cancelText="取消">
+                  <Button size="small" danger icon={<DeleteOutlined />} />
+                </Popconfirm>
+              </Space>
+            ),
+          },
+        ]}
+      />
+    </Surface>
+  );
+}
+
+/* ─── 医院信息（落地页） ──────────────────────── */
+function HospitalLanding({ hospital, deptCount, userCount, onEnterTree, onEditHospital }: {
+  hospital?: DepartmentItem;
+  deptCount: number;
+  userCount: number;
+  onEnterTree: () => void;
+  onEditHospital: () => void;
+}) {
+  if (!hospital) {
+    return (
+      <Surface padding={40} style={{ textAlign: 'center' }}>
+        <div style={{ color: '#a1a1aa', fontSize: 13 }}>未发现医院根节点</div>
+      </Surface>
+    );
+  }
+  return (
+    <Surface padding={0}>
+      <div style={{ padding: '20px 24px', borderBottom: '1px solid rgba(9,9,11,0.06)' }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12, flexWrap: 'wrap' }}>
+          <div style={{ minWidth: 0 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+              <ApartmentOutlined style={{ color: '#2563eb', fontSize: 22 }} />
+              <h2 style={{ margin: 0, fontSize: 22, fontWeight: 600, color: '#09090b' }}>{hospital.name}</h2>
+              <code style={{ fontFamily: MONO, fontSize: 12, color: '#52525b' }}>{hospital.code}</code>
+              <StatusPill tone="info">医院</StatusPill>
+              <StatusPill tone={hospital.status === 'active' ? 'success' : 'neutral'} dot>
+                {hospital.status === 'active' ? '运行中' : '已关闭'}
+              </StatusPill>
+            </div>
+            <div style={{ marginTop: 6, fontSize: 12, color: '#71717a' }}>本系统按一家医院一套部署，下述科室、人员、权限均隶属于此医院。</div>
+          </div>
+          <Space>
+            <Button icon={<EditOutlined />} onClick={onEditHospital}>编辑医院</Button>
+            <Button type="primary" icon={<ApartmentOutlined />} onClick={onEnterTree}>
+              管理科室结构 →
+            </Button>
+          </Space>
+        </div>
+      </div>
+
+      {/* KPI 行 */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 0, borderBottom: '1px solid rgba(9,9,11,0.06)' }}>
+        <KpiCell label="一级科室" value={deptCount} />
+        <KpiCell label="在岗人员" value={userCount} />
+        <KpiCell label="编制床位" value={hospital.bedCount ?? '—'} />
+        <KpiCell label="HIS 源码" value={hospital.hisCode || 'ROOT'} mono />
+      </div>
+
+      {/* 基本信息 */}
+      <div style={{ padding: 16 }}>
+        <HisBox title="基本资料" source="EMR">
+          <HisGrid cols={2} items={[
+            { k: '医院名称', v: hospital.name, bold: true },
+            { k: '内部编码', v: hospital.code },
+            { k: 'HIS 源码', v: hospital.hisCode || 'ROOT' },
+            { k: '院领导', v: hospital.managerName ?? '—' },
+            { k: '分管药师', v: hospital.pharmacistInChargeName ?? '—' },
+            { k: '联系电话', v: hospital.phone || '未配置' },
+            { k: '地址', v: hospital.location || '未填写' },
+            { k: '层级', v: `L${hospital.level} · 医院` },
+          ]} />
+        </HisBox>
+      </div>
+    </Surface>
+  );
+}
+
+function KpiCell({ label, value, mono }: { label: string; value: string | number; mono?: boolean }) {
+  return (
+    <div style={{ padding: '14px 18px', borderRight: '1px solid rgba(9,9,11,0.04)' }}>
+      <div style={{ fontSize: 11, fontWeight: 600, color: '#71717a', letterSpacing: '0.06em', textTransform: 'uppercase', marginBottom: 4 }}>{label}</div>
+      <div style={{ fontFamily: mono ? MONO : undefined, fontSize: 20, fontWeight: 600, color: '#09090b', lineHeight: 1.2 }}>{value}</div>
+    </div>
+  );
+}
+
+function DeptDetail({ dept, onEdit, onAddChild, onSelectDept, onNavigateUser, depts: adminDepartments, users: adminUsers }: {
   dept: DepartmentItem;
   onEdit: () => void;
+  onAddChild: () => void;
   onSelectDept: (id: number) => void;
   onNavigateUser: (uid: number) => void;
+  depts: DepartmentItem[];
+  users: UserItem[];
 }) {
   const breadcrumb = dept.path.split('/').filter(Boolean).map(Number);
-  const parents = breadcrumb.map((pid) => adminDepartments.find((d) => d.id === pid)).filter(Boolean) as DepartmentItem[];
+  // 面包屑：祖先链（不含当前节点本身）
+  const ancestors = breadcrumb.slice(0, -1)
+    .map((pid) => adminDepartments.find((d) => d.id === pid))
+    .filter(Boolean) as DepartmentItem[];
+  // 上级：直接父
+  const parents = breadcrumb
+    .map((pid) => adminDepartments.find((d) => d.id === pid))
+    .filter(Boolean) as DepartmentItem[];
   const children = adminDepartments.filter((d) => d.parentId === dept.id);
 
   const members = adminUsers.filter((u) =>
@@ -229,14 +478,26 @@ function DeptDetail({ dept, onEdit, onSelectDept, onNavigateUser }: {
         <div style={{ padding: '14px 18px', borderBottom: '1px solid rgba(9,9,11,0.06)' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
             <div style={{ minWidth: 0 }}>
-              <div style={{ fontFamily: MONO, fontSize: 11, color: '#a1a1aa', marginBottom: 4 }}>
-                {parents.map((p) => p.name).join(' / ')}
-              </div>
+              {ancestors.length > 0 && (
+                <div style={{ display: 'flex', alignItems: 'center', gap: 4, marginBottom: 4, fontSize: 11, color: '#71717a', flexWrap: 'wrap' }}>
+                  {ancestors.map((p, i) => (
+                    <span key={p.id} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <a
+                        style={{ color: '#2563eb', textDecoration: 'none' }}
+                        onClick={(e) => { e.preventDefault(); onSelectDept(p.id); }}
+                        href="#"
+                      >{p.name}</a>
+                      {i < ancestors.length - 1 && <span style={{ color: '#d4d4d8' }}>/</span>}
+                    </span>
+                  ))}
+                  <span style={{ color: '#d4d4d8' }}>/</span>
+                </div>
+              )}
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <ApartmentOutlined style={{ color: '#2563eb', fontSize: 18 }} />
                 <h2 style={{ margin: 0, fontSize: 18, fontWeight: 600, color: '#09090b' }}>{dept.name}</h2>
                 <code style={{ fontFamily: MONO, fontSize: 12, color: '#52525b' }}>{dept.code}</code>
-                <StatusPill tone={kindTone[dept.kind]}>{kindLabel[dept.kind]}</StatusPill>
+                {dept.kind && <StatusPill tone={kindTone[dept.kind] ?? 'neutral'}>{kindLabel[dept.kind] ?? dept.kind}</StatusPill>}
                 <StatusPill tone={dept.status === 'active' ? 'success' : 'neutral'} dot>
                   {dept.status === 'active' ? '运行中' : '已关闭'}
                 </StatusPill>
@@ -246,7 +507,7 @@ function DeptDetail({ dept, onEdit, onSelectDept, onNavigateUser }: {
             <Space>
               <Button size="small" icon={<EditOutlined />} onClick={onEdit}>编辑</Button>
               <Button size="small" type="primary" icon={<PlusOutlined />}
-                onClick={() => message.info(`在 ${dept.name} 下新建子科室`)}>+ 子科室</Button>
+                onClick={onAddChild}>+ 子科室</Button>
             </Space>
           </div>
         </div>
@@ -260,13 +521,13 @@ function DeptDetail({ dept, onEdit, onSelectDept, onNavigateUser }: {
               { k: 'HIS 源码', v: dept.hisCode ?? '—' },
               { k: '路径', v: dept.path },
               { k: '上级', v: parents.length > 1 ? parents[parents.length - 2].name : '—' },
-              { k: '层级', v: `L${dept.level} · ${kindLabel[dept.kind]}` },
+              { k: '层级', v: `L${dept.level}${dept.kind ? ' · ' + (kindLabel[dept.kind] ?? dept.kind) : ''}` },
               { k: '科主任', v: dept.managerName ?? '—' },
               { k: '分管药师', v: dept.pharmacistInChargeName ?? '—' },
               { k: '电话', v: dept.phone ?? '—' },
               { k: '位置', v: dept.location ?? '—' },
               { k: '编制床位', v: dept.bedCount != null ? `${dept.bedCount} 张` : '—' },
-              { k: '在岗', v: `${dept.staffCount ?? 0} 人（药师 ${dept.pharmacistCount ?? 0} / 医师 ${dept.physicianCount ?? 0}）` },
+              { k: '在岗', v: `${members.length} 人${pharmacists.length > 0 ? `（药师 ${pharmacists.length}）` : ''}` },
               { k: '创建时间', v: fmtDate(dept.createdAt) },
               { k: '最近更新', v: fmtDate(dept.lastModifiedAt) },
             ]} />
@@ -355,10 +616,12 @@ function DeptDetail({ dept, onEdit, onSelectDept, onNavigateUser }: {
                         <td style={{ padding: '8px', color: '#09090b' }}>{c.name}</td>
                         <td style={{ padding: '8px', fontFamily: MONO, fontSize: 11, color: '#71717a' }}>{c.code}</td>
                         <td style={{ padding: '8px', textAlign: 'center' }}>
-                          <StatusPill tone={kindTone[c.kind]}>{kindLabel[c.kind]}</StatusPill>
+                          {c.kind && <StatusPill tone={kindTone[c.kind] ?? 'neutral'}>{kindLabel[c.kind] ?? c.kind}</StatusPill>}
                         </td>
                         <td style={{ padding: '8px', textAlign: 'right', fontFamily: MONO, color: '#52525b' }}>{c.bedCount ?? '—'}</td>
-                        <td style={{ padding: '8px', textAlign: 'right', fontFamily: MONO, color: '#52525b' }}>{c.staffCount ?? '—'}</td>
+                        <td style={{ padding: '8px', textAlign: 'right', fontFamily: MONO, color: '#52525b' }}>
+                          {adminUsers.filter((u) => u.primaryDeptId === c.id || (u.extraDeptIds ?? []).includes(c.id)).length || '—'}
+                        </td>
                         <td style={{ padding: '8px', color: '#52525b' }}>{c.managerName ?? '—'}</td>
                       </tr>
                     ))}
@@ -374,7 +637,7 @@ function DeptDetail({ dept, onEdit, onSelectDept, onNavigateUser }: {
 }
 
 function MemberRow({ u, dept, onClick }: {
-  u: typeof adminUsers[number];
+  u: UserItem;
   dept: DepartmentItem;
   onClick: () => void;
 }) {
@@ -392,7 +655,7 @@ function MemberRow({ u, dept, onClick }: {
       onMouseLeave={(e) => e.currentTarget.style.background = '#fafaf9'}
     >
       <Avatar size={24} style={{ background: '#2563eb', fontWeight: 600, fontSize: 11, flexShrink: 0 }}>
-        {u.displayName.charAt(0)}
+        {(u.displayName ?? '?').charAt(0)}
       </Avatar>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -479,12 +742,13 @@ function BusinessChart({ stats }: { stats: import('@/types').DeptBusinessStat[] 
 }
 
 /* ─── 新建 / 编辑 Modal ─────────────────────── */
-function DeptModal({ open, onClose, onOk, parentDept, dept }: {
+function DeptModal({ open, onClose, onOk, parentDept, dept, depts: adminDepartments = [] }: {
   open: boolean;
   onClose: () => void;
   onOk: () => void;
   parentDept?: DepartmentItem;
   dept?: DepartmentItem;
+  depts?: DepartmentItem[];
 }) {
   const isEdit = !!dept;
   const [name, setName] = useState(dept?.name ?? '');
@@ -497,25 +761,50 @@ function DeptModal({ open, onClose, onOk, parentDept, dept }: {
   const [bedCount, setBedCount] = useState<number | null>(dept?.bedCount ?? null);
   const [phone, setPhone] = useState(dept?.phone ?? '');
   const [location, setLocation] = useState(dept?.location ?? '');
+  const [saving, setSaving] = useState(false);
+
+  const handleOk = async () => {
+    if (!name.trim() || !code.trim()) {
+      message.warning('请填写名称和 Code');
+      return;
+    }
+    const payload: Partial<DepartmentItem> = {
+      name: name.trim(), code: code.trim(), hisCode, kind, parentId,
+      managerName: manager, pharmacistInChargeName: pharm,
+      bedCount: bedCount ?? undefined, phone, location,
+    };
+    setSaving(true);
+    try {
+      if (isEdit) {
+        await deptApi.update(dept!.id, payload);
+        message.success('科室已更新');
+      } else {
+        await deptApi.create(payload);
+        message.success('科室已创建');
+      }
+      onOk();
+    } catch (e: any) {
+      message.error(e?.message || '保存失败');
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
-    <Modal
+    <Drawer
       open={open}
-      onCancel={onClose}
-      onOk={() => {
-        if (!name.trim() || !code.trim()) {
-          message.warning('请填写名称和 Code');
-          return;
-        }
-        onOk();
-      }}
+      onClose={onClose}
       title={isEdit ? `编辑科室 · ${dept!.name}` : '新建科室'}
-      width={680}
-      okText={isEdit ? '保存' : '创建'}
-      cancelText="取消"
-      destroyOnHidden
+      width={560}
+      destroyOnClose
+      footer={
+        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <Button onClick={onClose}>取消</Button>
+          <Button type="primary" loading={saving} onClick={handleOk}>{isEdit ? '保存' : '创建'}</Button>
+        </div>
+      }
     >
-      <div style={{ paddingTop: 8 }}>
+      <div>
         <Row2>
           <Field label="科室名称" required>
             <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="如：心血管内科" />
@@ -572,7 +861,7 @@ function DeptModal({ open, onClose, onOk, parentDept, dept }: {
           </Field>
         </Row2>
       </div>
-    </Modal>
+    </Drawer>
   );
 }
 

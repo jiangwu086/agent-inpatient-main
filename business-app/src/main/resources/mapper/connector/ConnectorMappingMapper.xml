@@ -4,20 +4,20 @@
 
     <sql id="cols">
         m.id,
-        m.source_id           AS sourceId,
-        m.target_resource     AS targetResource,
+        m.source_id           AS "sourceId",
+        m.target_resource     AS "targetResource",
         m.version,
-        m.current_version     AS currentVersion,
+        m.current_version     AS "currentVersion",
         m.code,
         m.description,
-        m.owner_id            AS ownerId,
+        m.owner_id            AS "ownerId",
         m.status,
-        m.field_coverage_pct  AS fieldCoveragePct,
-        m.last_tested_at      AS lastTestedAt,
-        m.created_at          AS createdAt,
-        m.updated_at          AS updatedAt,
-        s.name                AS connectorName,
-        s.code                AS connectorCode
+        m.field_coverage_pct  AS "fieldCoveragePct",
+        m.last_tested_at      AS "lastTestedAt",
+        m.created_at          AS "createdAt",
+        m.updated_at          AS "updatedAt",
+        s.name                AS "connectorName",
+        s.code                AS "connectorCode"
     </sql>
 
     <select id="selectMappingPage" resultType="java.util.LinkedHashMap">
@@ -46,8 +46,8 @@
 
     <select id="selectMappingDetail" resultType="java.util.LinkedHashMap">
         SELECT <include refid="cols"/>,
-               m.mapping_yaml AS mappingYaml,
-               m.mapping_json::text AS mappingJson
+               m.mapping_yaml AS "mappingYaml",
+               m.mapping_json::text AS "mappingJson"
         FROM connector_mapping m
         LEFT JOIN connector_source s ON s.id = m.source_id
         WHERE m.id = #{id} AND m.deleted_at IS NULL

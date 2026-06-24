@@ -9,6 +9,9 @@ import cn.chocwell.inpatient.iam.dto.LoginResponse;
 import cn.chocwell.inpatient.iam.dto.SsoLoginRequest;
 import cn.chocwell.inpatient.iam.dto.UserDto;
 import cn.chocwell.inpatient.iam.service.AuthService;
+import cn.chocwell.inpatient.iam.service.CaptchaService;
+import cn.chocwell.inpatient.iam.service.TotpService;
+import cn.chocwell.inpatient.settings.util.CryptoUtil;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
@@ -16,15 +19,29 @@ import jakarta.validation.Valid;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/iam/auth")
 @Tag(name = "IAM · 认证")
 public class AuthController {
     private final AuthService authService;
+    private final TotpService totpService;
+    private final CryptoUtil crypto;
+    private final CaptchaService captchaService;
 
-    public AuthController(AuthService authService) {
+    public AuthController(AuthService authService, TotpService totpService, CryptoUtil crypto,
+                          CaptchaService captchaService) {
         this.authService = authService;
+        this.totpService = totpService;
+        this.crypto = crypto;
+        this.captchaService = captchaService;
+    }
+
+    @GetMapping("/captcha")
+    @Operation(summary = "签发图形验证码（4 位字符，5 分钟有效）")
+    public Result<Map<String, String>> captcha() {
+        return Result.ok(captchaService.issue());
     }
 
     @PostMapping("/login")
@@ -39,6 +56,15 @@ public class AuthController {
     @AuditLog(action = "user_sso_login", module = "iam", category = "auth", risk = "high")
     public Result<LoginResponse> sso(@Valid @RequestBody SsoLoginRequest req, HttpServletRequest http) {
         return Result.ok(authService.ssoLogin(req, http));
+    }
+
+    @PostMapping("/login/mfa")
+    @Operation(summary = "MFA 第二步：提交 TOTP 6 位码")
+    @AuditLog(action = "user_login_mfa", module = "iam", category = "auth", risk = "medium")
+    public Result<LoginResponse> loginMfa(@RequestBody Map<String, String> body, HttpServletRequest http) {
+        String mfaToken = body.get("mfaSessionToken");
+        String code = body.get("code");
+        return Result.ok(authService.verifyMfa(mfaToken, code, http, totpService, crypto));
     }
 
     @PostMapping("/logout")

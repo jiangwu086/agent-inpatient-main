@@ -48,6 +48,10 @@ public class DischargeEducationController {
               module = "workbench", category = "data", risk = "medium")
     public Result<DischargeEducationDto> generate(@RequestBody Map<String, Object> req) {
         Long pid = req.get("patientId") == null ? null : ((Number) req.get("patientId")).longValue();
+        if (pid == null) {
+            throw new cn.chocwell.inpatient.common.api.BusinessException(
+                cn.chocwell.inpatient.common.api.ErrorCode.VALIDATION, "patientId 必填");
+        }
         Long eid = req.get("encounterId") == null ? null : ((Number) req.get("encounterId")).longValue();
         String level = (String) req.get("targetEducationLevel");
         String lang = (String) req.get("language");

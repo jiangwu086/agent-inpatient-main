@@ -53,6 +53,17 @@
             <artifactId>postgresql</artifactId>
             <scope>runtime</scope>
         </dependency>
+        <!--
+          db_pull 适配器仅依赖 javax.sql.DataSource + driverClassName 字符串，不直接 import 驱动类。
+          Oracle / SQLServer / DM(达梦) / Kingbase 等 JDBC 驱动按医院环境塞到 lib/ 或 BOOT-INF/lib：
+            java -Dloader.path=/opt/his-drivers/*.jar -jar business-app.jar
+          这样核心包不绑特定厂商，信创替换无须重打。
+        -->
+        <!-- HikariCP 已经被 mybatis-plus-spring-boot3-starter 间接拉进，这里显式声明便于直接 import -->
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+        </dependency>
         <dependency>
             <groupId>com.baomidou</groupId>
             <artifactId>mybatis-plus-spring-boot3-starter</artifactId>
@@ -91,7 +102,8 @@
         <dependency>
             <groupId>org.springdoc</groupId>
             <artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
-            <version>2.6.0</version>
+            <!-- 2.6.0 与 Spring Boot 3.4 不兼容（ControllerAdviceBean 构造方法变了） -->
+            <version>2.7.0</version>
         </dependency>
 
         <!-- JWT -->
@@ -123,6 +135,12 @@
             <groupId>com.h2database</groupId>
             <artifactId>h2</artifactId>
             <scope>test</scope>
+        </dependency>
+        <!-- BCrypt 真实哈希校验（之前 PasswordEncoder.verifyBcryptLegacy 形同虚设） -->
+        <dependency>
+            <groupId>org.springframework.security</groupId>
+            <artifactId>spring-security-crypto</artifactId>
+            <version>6.4.2</version>
         </dependency>
     </dependencies>
 

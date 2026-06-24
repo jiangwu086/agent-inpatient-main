@@ -5,11 +5,15 @@ import { Button, Space, Tabs, Avatar, Table, message } from 'antd';
 import {
   ArrowLeftOutlined, EditOutlined, CopyOutlined, DeleteOutlined,
 } from '@ant-design/icons';
+import { useEffect } from 'react';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { adminRoles, adminPermissions, adminUsers } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
+import { EmptyState } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { useQueryClient } from '@tanstack/react-query';
+import { roleApi, userApi, permissionApi } from '@/api/iam';
 import { HisBox } from '@/components/clinical/his';
-import type { RoleItem, Permission, PermissionCategory } from '@/types';
+import type { UserItem, RoleItem, Permission, PermissionCategory } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
@@ -28,16 +32,30 @@ export default function RoleDetail() {
   useHideChromeOnMount();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const initial = useMemo(
-    () => adminRoles.find((r) => r.id === id) ?? adminRoles[0],
-    [id],
-  );
-  const [role, setRole] = useState<RoleItem>(initial);
+  const qc = useQueryClient();
+  const { data: realRole, isLoading } = useApiQuery(['iam', 'role', id], () => roleApi.get(id!), { enabled: !!id });
+  const { data: userPage } = useApiQuery(['iam', 'users'], () => userApi.list({ page: 1, size: 500 }));
+  const { data: realPerms } = useApiQuery(['iam', 'perms'], () => permissionApi.list());
+  const adminPermissions: Permission[] = realPerms ?? [];
+  const [role, setRole] = useState<RoleItem | null>(null);
+  useEffect(() => { if (realRole) setRole(realRole); }, [realRole]);
 
-  const linkedUsers = useMemo(
-    () => adminUsers.filter((u) => u.roleIds.includes(role.id)),
-    [role.id],
+  const linkedUsers: UserItem[] = useMemo(
+    () => role ? (userPage?.items ?? []).filter((u) => (u.roleIds ?? []).includes(role.id)) : [],
+    [role, userPage],
   );
+
+  if (!role) {
+    return (
+      <div style={{ margin: -24, height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff' }}>
+        <EmptyState
+          icon="team"
+          title={isLoading ? '加载中…' : '角色不存在'}
+          action={{ label: '返回列表', onClick: () => navigate('/admin/roles'), type: 'default' }}
+        />
+      </div>
+    );
+  }
 
   return (
     <div style={{
@@ -60,7 +78,7 @@ export default function RoleDetail() {
               color: role.isSystem ? '#2563eb' : '#d97706',
               display: 'flex', alignItems: 'center', justifyContent: 'center',
               fontFamily: MONO, fontSize: 16, fontWeight: 600,
-            }}>{role.name.charAt(0)}</div>
+            }}>{(role.name ?? '?').charAt(0)}</div>
             <div style={{ lineHeight: 1.3, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#09090b', letterSpacing: '-0.01em' }}>
@@ -83,17 +101,42 @@ export default function RoleDetail() {
           </Space>
           <Space size={6}>
             <Button size="small" icon={<CopyOutlined />}
-              onClick={() => { message.success('已复制为新角色'); navigate('/admin/roles/new'); }}>复制</Button>
+              onClick={async () => {
+                try {
+                  const r = await roleApi.duplicate(role.id);
+                  message.success('已复制，跳转到新角色');
+                  qc.invalidateQueries({ queryKey: ['iam', 'roles'] });
+                  navigate(`/admin/roles/${r.id}/edit`);
+                } catch (e: any) {
+                  message.error(e?.message || '复制失败');
+                }
+              }}>复制</Button>
             <Button size="small"
-              onClick={() => {
-                setRole((r) => ({ ...r, status: r.status === 'active' ? 'disabled' : 'active' }));
-                message.success(role.status === 'active' ? '已禁用' : '已启用');
+              onClick={async () => {
+                const next: RoleItem['status'] = role.status === 'active' ? 'disabled' : 'active';
+                try {
+                  await roleApi.update(role.id, { status: next });
+                  setRole((r) => r ? ({ ...r, status: next }) : r);
+                  qc.invalidateQueries({ queryKey: ['iam', 'role', String(role.id)] });
+                  message.success(next === 'disabled' ? '已禁用' : '已启用');
+                } catch (e: any) {
+                  message.error(e?.message || '操作失败');
+                }
               }}>
               {role.status === 'active' ? '禁用' : '启用'}
             </Button>
             {!role.isSystem && (
               <Button size="small" danger icon={<DeleteOutlined />}
-                onClick={() => message.warning('请确认是否解除所有用户绑定后再删除')}>删除</Button>
+                onClick={async () => {
+                  try {
+                    await roleApi.remove(role.id);
+                    message.success('角色已删除');
+                    qc.invalidateQueries({ queryKey: ['iam', 'roles'] });
+                    navigate('/admin/roles');
+                  } catch (e: any) {
+                    message.error(e?.message || '删除失败：请先解除用户绑定');
+                  }
+                }}>删除</Button>
             )}
             <Button size="small" type="primary" icon={<EditOutlined />}
               disabled={role.id === 'super_admin'}
@@ -114,7 +157,7 @@ export default function RoleDetail() {
           defaultActiveKey="matrix"
           tabBarStyle={{ margin: 0, padding: '0 20px', background: '#ffffff', borderBottom: '1px solid rgba(15,23,42,0.04)' }}
           items={[
-            { key: 'matrix',  label: `权限矩阵 · ${role.permissions.length}`, children: <MatrixTab role={role} /> },
+            { key: 'matrix',  label: `权限矩阵 · ${role.permissions.length}`, children: <MatrixTab role={role} permissions={adminPermissions} /> },
             { key: 'users',   label: `绑定用户 · ${linkedUsers.length}`, children: <UsersTab users={linkedUsers} /> },
             { key: 'history', label: '修改历史', children: <HistoryTab role={role} /> },
           ]}
@@ -126,7 +169,7 @@ export default function RoleDetail() {
 }
 
 /* ─── Tab 1: 权限矩阵 ─────────────────────────── */
-function MatrixTab({ role }: { role: RoleItem }) {
+function MatrixTab({ role, permissions: adminPermissions }: { role: RoleItem; permissions: Permission[] }) {
   const owned = new Set(role.permissions);
   // 按 category > group 二级结构
   const byCat = new Map<PermissionCategory, Map<string, Permission[]>>();
@@ -241,7 +284,7 @@ function MatrixTab({ role }: { role: RoleItem }) {
 }
 
 /* ─── Tab 2: 绑定用户 ─────────────────────────── */
-function UsersTab({ users }: { users: typeof adminUsers }) {
+function UsersTab({ users }: { users: UserItem[] }) {
   const navigate = useNavigate();
   return (
     <div style={{ padding: 16, overflowY: 'auto', flex: 1 }}>
@@ -266,7 +309,7 @@ function UsersTab({ users }: { users: typeof adminUsers }) {
                 title: '用户', width: 240,
                 render: (_, u) => (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                    <Avatar size={28} style={{ background: '#2563eb', fontWeight: 600 }}>{u.displayName.charAt(0)}</Avatar>
+                    <Avatar size={28} style={{ background: '#2563eb', fontWeight: 600 }}>{(u.displayName ?? '?').charAt(0)}</Avatar>
                     <div>
                       <div style={{ fontSize: 13, color: '#09090b' }}>{u.displayName}</div>
                       <div style={{ fontFamily: MONO, fontSize: 11, color: '#a1a1aa' }}>{u.staffNo}</div>
@@ -278,7 +321,7 @@ function UsersTab({ users }: { users: typeof adminUsers }) {
               { title: '职称', dataIndex: 'title', width: 100 },
               { title: '其他角色', render: (_, u) => (
                 <Space size={4} wrap>
-                  {u.roleNames.filter((rn) => rn !== adminRoles.find((r) => u.roleIds[0] === r.id)?.name).map((rn) => (
+                  {(u.roleNames ?? []).filter((rn) => rn !== (u.roleNames?.[0])).map((rn) => (
                     <StatusPill key={rn} tone="accent">{rn}</StatusPill>
                   ))}
                 </Space>

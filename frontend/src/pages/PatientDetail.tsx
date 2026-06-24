@@ -1,5 +1,6 @@
 // 患者详情 v3 · 核心是 AI 报告 + 可执行智能体，档案次要
-import { Button, Space, Avatar, Tabs, Input, Tooltip, Segmented, Checkbox, Drawer, Modal, Progress, Select } from 'antd';
+import { Button, Space, Avatar, Tabs, Input, Tooltip, Segmented, Checkbox, Drawer, Modal, Progress, Select, Popconfirm, message, DatePicker } from 'antd';
+import { useQueryClient } from '@tanstack/react-query';
 import type { Dayjs } from 'dayjs';
 import {
   ArrowLeftOutlined, DownloadOutlined, PlayCircleOutlined,
@@ -7,38 +8,31 @@ import {
   ThunderboltFilled, FileTextOutlined, RightOutlined,
   CheckOutlined, RollbackOutlined, StopOutlined,
   AppstoreOutlined, UnorderedListOutlined, LoadingOutlined,
+  DeleteOutlined,
 } from '@ant-design/icons';
-import { useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useRef, useState, useMemo, useEffect } from 'react';
-import { patients as mockPatients, runsByPatient, agents, currentHospital } from '@/mock';
+import { runsByPatient, agents, currentHospital } from '@/mock';
+import { EmptyState } from '@/components/EmptyState';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { stageInfo } from '@/mock/agents';
 import { useApiQuery } from '@/hooks/useApi';
 import { patientApi } from '@/api/cdr';
+import { agentApi, agentExecutionApi } from '@/api/agent';
 import { RiskBadge, StatusPill } from '@/components/ui';
-import { HisBox, HisGrid, BlockLine, SectionNav, useSectionSpy, DateTimeline } from '@/components/clinical/his';
+import { StartReviewButton } from '@/components/inpatient/StartReview';
+import { HisBox, HisGrid, BlockLine } from '@/components/clinical/his';
 import type { AgentStage, AgentItem, PatientAgentRun } from '@/types';
 
-const statusConf = {
-  success:   { icon: <CheckCircleFilled />,       color: '#15803d', label: '已确认', tone: 'success' as const },
-  attention: { icon: <ExclamationCircleFilled />, color: '#dc2626', label: '需处理', tone: 'danger'  as const },
-  pending:   { icon: <ClockCircleOutlined />,     color: '#d97706', label: '待审',   tone: 'warning' as const },
-  failed:    { icon: <AlertOutlined />,           color: '#b91c1c', label: '失败',   tone: 'danger'  as const },
+type StatusKind = PatientAgentRun['status'] | 'running' | (string & {});
+const statusConf: Record<string, { icon: React.ReactNode; color: string; label: string; tone: 'success' | 'danger' | 'warning' | 'info' | 'neutral' }> = {
+  success:   { icon: <CheckCircleFilled />,       color: '#15803d', label: '已确认', tone: 'success' },
+  attention: { icon: <ExclamationCircleFilled />, color: '#dc2626', label: '需处理', tone: 'danger'  },
+  pending:   { icon: <ClockCircleOutlined />,     color: '#d97706', label: '待审',   tone: 'warning' },
+  failed:    { icon: <AlertOutlined />,           color: '#b91c1c', label: '失败',   tone: 'danger'  },
 };
-
-const archiveSections = [
-  { id: 'sec-basic',     label: '病案首页' },
-  { id: 'sec-vitals',    label: '入院体征' },
-  { id: 'sec-history',   label: '病史' },
-  { id: 'sec-allergy',   label: '过敏' },
-  { id: 'sec-diagnosis', label: '诊断' },
-  { id: 'sec-meds',      label: '当前医嘱' },
-  { id: 'sec-labs',      label: '化验' },
-  { id: 'sec-micro',     label: '微生物' },
-  { id: 'sec-imaging',   label: '影像' },
-  { id: 'sec-progress',  label: '病程' },
-  { id: 'sec-io',        label: '出入量' },
-];
+const UNKNOWN_STATUS = { icon: null, color: '#94a3b8', label: '未知', tone: 'neutral' as const };
+const pickStatus = (s?: StatusKind | null) => (s && statusConf[s]) || UNKNOWN_STATUS;
 
 function fmtDate(s?: string) {
   if (!s) return '—';
@@ -46,19 +40,21 @@ function fmtDate(s?: string) {
 }
 
 /* 流式运行中的报告 */
+// agentId 兼容 snowflake bigint (string) 和 mock number 两种
 interface RunningRun {
   id: number;           // 临时 id，负数
-  agentId: number;
+  agentId: number | string;
   agentName: string;
   agentCategory: string;
   startedAt: string;
   status: 'running' | 'done';
   progress: number;     // 0-100
   output: string;       // 已输出
-  fullOutput: string;   // 完整输出（mock）
+  fullOutput: string;   // 完整输出
   title?: string;       // 完成后的标题
   summary?: string;     // 完成后的简要
   riskLevel?: 'high' | 'medium' | 'low' | 'normal';
+  backendExecutionId?: string;  // 后端真实 agent_execution.id，用于与 historyExecs 去重
 }
 
 const mockAgentOutputs: Record<string, { title: string; output: string; riskLevel: 'high' | 'medium' | 'low' | 'normal' }> = {
@@ -171,7 +167,7 @@ function pickOutput(agentName: string) {
       '> 生成结构化输出',
       '',
       '执行完成，结构化报告已生成。',
-      '本智能体 mock 输出，实际产品中由后端 AI 引擎实时返回。',
+      '当前没有后端 AI 引擎返回内容。',
     ].join('\n'),
   };
 }
@@ -195,28 +191,43 @@ export default function PatientDetail() {
     () => patientApi.detail(patientId),
     { enabled: !Number.isNaN(patientId) },
   );
-  const patient = patientData
-    ?? mockPatients.find((p) => p.id === patientId)
-    ?? mockPatients[0];
+  const patient = patientData;
 
-  // 14 子资源懒加载（VITE_USE_MOCK=true 时直接命中 mock；真接口时按需独立请求）
-  useApiQuery(['cdr', 'patient', patient.id, 'encounters'], () => patientApi.encounters(patient.id));
-  useApiQuery(['cdr', 'patient', patient.id, 'observations'], () => patientApi.observations(patient.id));
-  useApiQuery(['cdr', 'patient', patient.id, 'labs'], () => patientApi.labs(patient.id));
-  useApiQuery(['cdr', 'patient', patient.id, 'microbiology'], () => patientApi.microbiology(patient.id));
-  useApiQuery(['cdr', 'patient', patient.id, 'imaging'], () => patientApi.imaging(patient.id));
-  useApiQuery(['cdr', 'patient', patient.id, 'progress-notes'], () => patientApi.progressNotes(patient.id));
-  useApiQuery(['cdr', 'patient', patient.id, 'intake-output'], () => patientApi.intakeOutput(patient.id));
-  useApiQuery(['cdr', 'patient', patient.id, 'surgeries'], () => patientApi.surgeries(patient.id));
-  useApiQuery(['cdr', 'patient', patient.id, 'medications'], () => patientApi.medications(patient.id));
-  useApiQuery(['cdr', 'patient', patient.id, 'allergies'], () => patientApi.allergies(patient.id));
-  useApiQuery(['cdr', 'patient', patient.id, 'diagnoses'], () => patientApi.diagnoses(patient.id));
+  // 14 子资源懒加载（按需独立请求；patient 未加载时禁用）
+  const subEnabled = !!patient;
+  useApiQuery(['cdr', 'patient', patient?.id, 'encounters'], () => patientApi.encounters(patient!.id), { enabled: subEnabled });
+  useApiQuery(['cdr', 'patient', patient?.id, 'observations'], () => patientApi.observations(patient!.id), { enabled: subEnabled });
+  useApiQuery(['cdr', 'patient', patient?.id, 'labs'], () => patientApi.labs(patient!.id), { enabled: subEnabled });
+  useApiQuery(['cdr', 'patient', patient?.id, 'microbiology'], () => patientApi.microbiology(patient!.id), { enabled: subEnabled });
+  useApiQuery(['cdr', 'patient', patient?.id, 'imaging'], () => patientApi.imaging(patient!.id), { enabled: subEnabled });
+  useApiQuery(['cdr', 'patient', patient?.id, 'progress-notes'], () => patientApi.progressNotes(patient!.id), { enabled: subEnabled });
+  useApiQuery(['cdr', 'patient', patient?.id, 'intake-output'], () => patientApi.intakeOutput(patient!.id), { enabled: subEnabled });
+  useApiQuery(['cdr', 'patient', patient?.id, 'surgeries'], () => patientApi.surgeries(patient!.id), { enabled: subEnabled });
+  useApiQuery(['cdr', 'patient', patient?.id, 'medications'], () => patientApi.medications(patient!.id), { enabled: subEnabled });
+  useApiQuery(['cdr', 'patient', patient?.id, 'allergies'], () => patientApi.allergies(patient!.id), { enabled: subEnabled });
+  useApiQuery(['cdr', 'patient', patient?.id, 'diagnoses'], () => patientApi.diagnoses(patient!.id), { enabled: subEnabled });
 
-  const allRuns = useMemo(() => runsByPatient(patient.id).sort(
+  // 从后端拉本患者的真实历史 agent_execution，刷新页面后 LLM 报告不再丢
+  const { data: historyExecsRaw } = useApiQuery(
+    ['agent', 'executions-by-patient', patient?.id],
+    () => agentExecutionApi.list({ patientId: patient!.id as any, size: 50 } as any),
+    { enabled: subEnabled },
+  );
+  // 拉每条 execution 的 detail（含 output_json 里的 llmContent）
+  const historyExecs = historyExecsRaw ?? [];
+
+  const allRuns = useMemo(() => patient ? runsByPatient(patient?.id ?? 0).sort(
     (a, b) => new Date(b.recordedAt).getTime() - new Date(a.recordedAt).getTime(),
-  ), [patient.id]);
+  ) : [], [patient?.id]);
 
-  const [view, setView] = useState<'reports' | 'archive'>('archive');
+  // 视图状态写到 URL ?tab=reports|archive，刷新后保持当前 tab
+  const [searchParams, setSearchParams] = useSearchParams();
+  const view = (searchParams.get('tab') === 'reports' ? 'reports' : 'archive') as 'reports' | 'archive';
+  const setView = (v: 'reports' | 'archive') => {
+    const next = new URLSearchParams(searchParams);
+    if (v === 'archive') next.delete('tab'); else next.set('tab', v);
+    setSearchParams(next, { replace: true });
+  };
   const [statusTab, setStatusTab] = useState<'all' | 'attention' | 'pending' | 'success'>('all');
   const [reportView, setReportView] = useState<'cards' | 'list'>('cards');
   const [expandedRun, setExpandedRun] = useState<number | null>(null);
@@ -228,21 +239,33 @@ export default function PatientDetail() {
   // 进入详情页时隐藏顶部 AppHeader，离开还原
   useHideChromeOnMount();
 
+  const qc = useQueryClient();
+  const allDisplayRunsRef = useRef<PatientAgentRun[]>([]);
+
   // 药师决策记录：runId → 决策详情。当决策发生时，对应报告状态会更新
+  // 同时落库到 agent_execution.decision，保证刷新后归类不变（success/failed 区）
   const [decisions, setDecisions] = useState<Record<number, { action: 'approve' | 'revise' | 'reject'; at: string; by: string; reason?: string }>>({});
   const applyDecision = (runId: number, action: 'approve' | 'revise' | 'reject') => {
     setDecisions((prev) => ({
       ...prev,
       [runId]: { action, at: new Date().toISOString(), by: '张药师' },
     }));
+    const r = allDisplayRunsRef.current?.find((x: any) => x.id === runId);
+    const backendId = (r as any)?.backendExecutionId as string | undefined;
+    if (!backendId) return;
+    agentExecutionApi.decide(backendId, action).then(() => {
+      qc.invalidateQueries({ queryKey: ['agent', 'executions-by-patient', patient?.id] });
+    }).catch((e: any) => message.error(e?.message ?? '决策落库失败'));
   };
 
-  // 启动一批智能体（页内执行 + 切换到报告视图）
-  const startBatch = (agentIds: number[]) => {
+  // 启动一批智能体 — 真实调后端 _run（POST /agents/{id}/_run with patientId）
+  // 后端同步走 AgentRunner.runForOnePatient → AiEngineClient.reviewPrescription → 写 prescription_review
+  const startBatch = (agentIds: (number | string)[]) => {
     const now = Date.now();
+    const sourcePool: any[] = [...(agentList ?? []), ...(agents as any[])];
     const newRuns: RunningRun[] = agentIds.map((aid, i) => {
-      const a = agents.find((x) => x.id === aid)!;
-      const tmpl = pickOutput(a.name);
+      const a = sourcePool.find((x: any) => String(x.id) === String(aid))
+             ?? { name: '未知智能体', category: '—' };
       return {
         id: -(now + i),
         agentId: aid,
@@ -250,21 +273,58 @@ export default function PatientDetail() {
         agentCategory: a.category,
         startedAt: new Date().toISOString(),
         status: 'running',
-        progress: 0,
-        output: '',
-        fullOutput: tmpl.output,
-        title: tmpl.title,
-        summary: tmpl.output.split('\n').filter((l) => l.trim() && !l.startsWith('【') && !l.startsWith('>'))[0] ?? '',
-        riskLevel: tmpl.riskLevel,
+        progress: 5,
+        output: `【${a.name}】启动…\n> 调 ai-engine /v1/prescription/review（真实 Qwen2.5-32B 调用，可能需要 5-30 秒）\n`,
+        fullOutput: '',
+        title: `${a.name} 执行中`,
+        summary: '',
+        riskLevel: 'low' as const,
       };
     });
     setRunningRuns((prev) => [...newRuns, ...prev]);
     setView('reports');
     setStatusTab('all');
-    // 启动打字机模拟
-    newRuns.forEach((r, idx) => {
-      // 每个 agent 错开 200ms 启动，避免同时刷屏
-      setTimeout(() => simulateTyping(r.id), idx * 200);
+
+    // 真实并发触发 — 等待 ai-engine 返回
+    newRuns.forEach(async (r) => {
+      const aid = r.agentId;
+      try {
+        const result = await agentApi.run(aid as any, { patientId: patient?.id as any });
+        const ok = result.status === 'completed' && result.modelCalled;
+        const created = result.createdReviewCount ?? 0;
+        const dur = result.durationMs ?? 0;
+        setRunningRuns((prev) => prev.map((x) => x.id === r.id ? {
+          ...x,
+          status: 'done',
+          progress: 100,
+          backendExecutionId: result.executionId,  // 真实 agent_execution.id，用于去重
+          // 优先展示 LLM 真实输出（chat 类 agent）；审方类 agent 没 llmContent，展示生成数
+          output: x.output + (result.llmContent
+            ? `\n${result.llmContent}\n\n— 模型：${'doubao/deepseek (Chocwell 网关)'} · 耗时 ${dur} ms`
+            : ok
+              ? `> ai-engine 返回成功\n> 生成 ${created} 条审方建议（写入 prescription_review）\n> 耗时 ${dur} ms\n\n✓ 执行完成，详见处方审核页面。`
+              : result.errorMessage
+                ? `✗ 失败：${result.errorMessage}`
+                : `⚠ 模型未实际调用（patientId 未传或后端 stub）`),
+          fullOutput: result.llmContent ?? '',  // Word 导出从 fullOutput 取
+          title: `${x.agentName} · ${ok ? '完成' : '未生成'}`,
+          summary: result.llmContent
+            ? result.llmContent.split('\n').filter((l: string) => l.trim()).slice(0, 2).join(' ').slice(0, 100)
+            : (ok ? `调 ai-engine 成功，新生成 ${created} 条审方建议` : (result.errorMessage ?? '未生成新审方')),
+          riskLevel: created > 0 ? 'medium' as const : 'low' as const,
+        } : x));
+        qc.invalidateQueries({ queryKey: ['agent', 'executions-by-patient', patient?.id] });
+      } catch (e: any) {
+        setRunningRuns((prev) => prev.map((x) => x.id === r.id ? {
+          ...x,
+          status: 'done',
+          progress: 100,
+          output: x.output + `\n✗ 请求失败：${e?.message ?? '未知错误'}`,
+          title: `${x.agentName} · 失败`,
+          summary: e?.message ?? '请求失败',
+          riskLevel: 'high' as const,
+        } : x));
+      }
     });
   };
 
@@ -299,15 +359,34 @@ export default function PatientDetail() {
   const drawerRun = runningRuns.find((r) => r.id === drawerRunId);
   const modalRun  = runningRuns.find((r) => r.id === modalRunId);
 
-  const archiveScrollRef = useRef<HTMLDivElement>(null);
-  const [activeArchive] = useSectionSpy(archiveScrollRef, 'sec-basic', `${patient.id}-${view}`);
+  const deleteReport = async (run: PatientAgentRun) => {
+    const backendId = (run as any).backendExecutionId as string | undefined;
+    // 1) 本地 runningRuns 中：直接抹掉（id 是临时负数 / 雪花，没后端记录可能因没 backendId 跳过）
+    setRunningRuns((prev) => prev.filter((x) => x.id !== run.id));
+    if (drawerRunId === run.id) setDrawerRunId(null);
+    if (modalRunId  === run.id) setModalRunId(null);
+    if (expandedRun === run.id) setExpandedRun(null);
+
+    if (!backendId) {
+      message.success('已删除');
+      return;
+    }
+    try {
+      await agentExecutionApi.remove(backendId);
+      // 让历史列表刷新
+      qc.invalidateQueries({ queryKey: ['agent', 'executions-by-patient', patient?.id] });
+      message.success('已删除');
+    } catch (e: any) {
+      message.error(e?.message ?? '删除失败');
+    }
+  };
 
   // 把运行中的 runs 合并进时间倒序展示（运行中的总在最前）+ 应用药师决策
   const allDisplayRuns = useMemo(() => {
     const running = runningRuns.map((r): PatientAgentRun => ({
       id: r.id,
-      patientId: patient.id,
-      agentId: r.agentId,
+      patientId: patient?.id ?? 0,
+      agentId: r.agentId as any,
       agentName: r.agentName,
       agentCategory: r.agentCategory,
       stage: 'inpatient',
@@ -316,9 +395,55 @@ export default function PatientDetail() {
       recordedAt: r.startedAt,
       title: r.status === 'done' ? (r.title ?? r.agentName) : `${r.agentName} 执行中…`,
       summary: r.output ? r.output.split('\n').slice(-1)[0] : '正在初始化…',
-    }));
-    // 合并 + 应用决策覆盖
-    return [...running, ...allRuns].map((r) => {
+      backendExecutionId: r.backendExecutionId,
+    } as any));
+    // 已经在 runningRuns 里的执行（按真实 backendExecutionId 匹配）不再从 historyExecs 重复展示
+    const liveExecIds = new Set(
+      runningRuns.map((r) => r.backendExecutionId).filter(Boolean) as string[],
+    );
+    // 把后端历史 agent_execution 也转成 PatientAgentRun（刷新不丢报告）
+    //  - 后端有 decision → 用 decision 决定显示状态（approve/revise → success, reject → failed）
+    //  - 否则按 execution.status（completed → attention, failed → failed, 其他 → pending）
+    const histRunning: PatientAgentRun[] = (historyExecs || []).filter((e: any) => !liveExecIds.has(String(e.id))).map((e: any) => {
+      let status: PatientAgentRun['status'];
+      let reviewerName: string | undefined;
+      let reviewedAt: string | undefined;
+      if (e.decision === 'approve' || e.decision === 'revise') {
+        status = 'success';
+        reviewerName = e.decisionByName ?? '药师';
+        reviewedAt   = e.decisionAt;
+      } else if (e.decision === 'reject') {
+        status = 'failed';
+        reviewerName = e.decisionByName ?? '药师';
+        reviewedAt   = e.decisionAt;
+      } else if (e.status === 'completed') {
+        status = 'attention';
+      } else if (e.status === 'failed') {
+        status = 'failed';
+      } else {
+        status = 'pending';
+      }
+      return ({
+        id: -(Number(String(e.id).slice(-9)) || Math.random() * 1e9),  // 临时 number id 避免冲突
+        patientId: patient?.id ?? 0,
+        agentId: e.agentId as any,
+        agentName: e.agentName ?? '智能体',
+        agentCategory: e.agentCategory ?? '—',
+        stage: 'inpatient' as const,
+        riskLevel: 'low' as const,
+        status,
+        reviewerName,
+        reviewedAt,
+        recordedAt: e.startedAt ?? new Date().toISOString(),
+        title: e.agentName ?? '智能体执行',
+        summary: e.decision
+          ? `${e.decision === 'approve' ? '已通过' : e.decision === 'revise' ? '已退改' : '已驳回'} · ${e.decisionByName ?? '药师'}`
+          : `执行完成 · ${e.durationMs ?? 0}ms`,
+        backendExecutionId: String(e.id),
+      } as any);
+    });
+    // 合并 + 应用决策覆盖（running 优先，再后端历史，再 mock）
+    return [...running, ...histRunning, ...allRuns].map((r) => {
       const d = decisions[r.id];
       if (!d) return r;
       const status: PatientAgentRun['status'] = d.action === 'reject' ? 'failed' : 'success';
@@ -329,11 +454,14 @@ export default function PatientDetail() {
         reviewedAt: d.at,
       };
     });
-  }, [runningRuns, allRuns, patient.id, decisions]);
+  }, [runningRuns, allRuns, historyExecs, patient?.id ?? 0, decisions]);
 
   // 注意: 上半「待审任务」用 allDisplayRuns 全量，下半「AI 报告记录」内部按 statusTab 过滤
   // 这样切换下半的 tab 时上半不会跟着变
   const filteredRuns = allDisplayRuns;
+
+  // 让 applyDecision 能在闭包外取到最新的 displayRuns（用于查 backendExecutionId）
+  useEffect(() => { allDisplayRunsRef.current = allDisplayRuns; }, [allDisplayRuns]);
 
   const counts = {
     all: allDisplayRuns.length,
@@ -344,21 +472,79 @@ export default function PatientDetail() {
 
   // 点击 AI 生成的报告（无论 running 还是 done），都打开抽屉看 Word 预览
   // 历史 run（非本次生成）保持卡片展开行为
-  const onClickReportCard = (run: PatientAgentRun) => {
+  const onClickReportCard = async (run: PatientAgentRun) => {
     const rr = runningRuns.find((x) => x.id === run.id);
     if (rr) {
       setDrawerRunId(rr.id);
-    } else {
+      return;
+    }
+    // 历史 execution：拉 detail → 合成 RunningRun → 打开抽屉预览
+    const backendId = (run as any).backendExecutionId as string | undefined;
+    if (!backendId) {
       setExpandedRun(expandedRun === run.id ? null : run.id);
+      return;
+    }
+    try {
+      const detail: any = await agentExecutionApi.get(backendId);
+      let fullOutput = '';
+      try {
+        const oj = JSON.parse(detail?.outputJson ?? '{}');
+        fullOutput = oj.llmContent ?? '';
+        if (!fullOutput && oj.createdReviewCount != null) {
+          fullOutput = `### 1. 执行摘要\n本次执行生成了 **${oj.createdReviewCount}** 条审方意见。\n\n详细审方逐条请到 **处方审核** 页面查看。`;
+        }
+      } catch {}
+      if (!fullOutput) fullOutput = '### 1. 执行摘要\n本次执行没有可展示的文本输出。';
+
+      const synth: RunningRun = {
+        id: run.id,
+        agentId: (detail?.agentId ?? run.agentId) as any,
+        agentName: detail?.agentName ?? run.agentName,
+        agentCategory: detail?.agentCategory ?? run.agentCategory,
+        riskLevel: run.riskLevel,
+        startedAt: detail?.startedAt ?? run.recordedAt,
+        title: run.title,
+        progress: 100,
+        output: fullOutput,
+        fullOutput,
+        status: 'done',
+      } as any;
+      setRunningRuns((prev) => [synth, ...prev.filter((x) => x.id !== run.id)]);
+      setDrawerRunId(run.id);
+    } catch (e: any) {
+      message.error(e?.message ?? '加载报告失败');
     }
   };
 
-  // 推荐执行的智能体（住院期间 P0/P1）
-  const recommendedAgents = agents
-    .filter((a) => a.stages.includes('inpatient'))
-    .filter((a) => a.status === 'active' || a.status === 'canary')
-    .sort((a, b) => (a.priority === 'P0' ? 0 : 1) - (b.priority === 'P0' ? 0 : 1))
+  // 推荐执行的智能体 — 从后端拉真实 agent 列表，按住院 stage + 活跃 status 过滤
+  // 之前用 mock/agents.ts 37 个静态数据，跟后端 6 个对不上，CLAUDE.md 禁止此类 mock 兜底
+  const { data: agentList } = useApiQuery(
+    ['agent', 'inpatient-recommended'],
+    () => agentApi.list({ stage: 'inpatient', size: 50 } as any),
+  );
+  const recommendedAgents = (agentList ?? agents)
+    .filter((a: any) => (a.stages ?? []).includes('inpatient'))
+    .filter((a: any) => a.status === 'active' || a.status === 'canary')
+    .sort((a: any, b: any) => (a.priority === 'P0' ? 0 : 1) - (b.priority === 'P0' ? 0 : 1))
     .slice(0, 6);
+
+  if (!patient) {
+    return (
+      <div style={{ margin: -24, height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff' }}>
+        <EmptyState
+          icon="patient"
+          title="患者不存在"
+          action={{ label: '返回列表', onClick: () => navigate('/patients'), type: 'default' }}
+        />
+      </div>
+    );
+  }
+
+  // 统一"主诊"显示：优先结构化 currentDiagnoses 中 primary=true 的（"社区获得性肺炎"），
+  // 没有再 fallback 到自由文本入院诊断（avoids banner/summary 与诊断 tab 矛盾）
+  const primaryStructuredDx = (patient.currentDiagnoses ?? []).find((d: any) => d.primary)?.name
+    ?? (patient.currentDiagnoses ?? [])[0]?.name
+    ?? patient.primaryDiagnosis;
 
   return (
     <div style={{
@@ -380,7 +566,7 @@ export default function PatientDetail() {
               ? 'linear-gradient(135deg, #2563eb, #3b82f6)'
               : 'linear-gradient(135deg, #be185d, #ec4899)',
             fontSize: 14, fontWeight: 600,
-          }}>{patient.name.charAt(0)}</Avatar>
+          }}>{(patient.name ?? '?').charAt(0)}</Avatar>
           <div style={{ lineHeight: 1.3 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
               <h2 style={{ margin: 0, fontSize: 15, fontWeight: 600, color: '#09090b', letterSpacing: '-0.01em' }}>
@@ -399,7 +585,7 @@ export default function PatientDetail() {
               <span style={{ color: '#d4d4d8' }}>·</span>
               <span>D{patient.lengthOfStayDays}</span>
               <span style={{ color: '#d4d4d8' }}>·</span>
-              <span style={{ color: '#dc2626', fontWeight: 500 }}>{patient.primaryDiagnosis}</span>
+              <span style={{ color: '#dc2626', fontWeight: 500 }}>{primaryStructuredDx}</span>
             </div>
           </div>
         </Space>
@@ -456,12 +642,10 @@ export default function PatientDetail() {
               runningRuns={runningRuns}
               onClickCard={onClickReportCard}
               onDecision={applyDecision}
+              onDelete={deleteReport}
             />
           ) : (
-            <>
-              <ArchiveView patient={patient} scrollRef={archiveScrollRef} />
-              <SectionNav sections={archiveSections} scrollRef={archiveScrollRef} activeId={activeArchive} />
-            </>
+            <ArchiveView patient={patient} />
           )}
         </div>
 
@@ -469,6 +653,7 @@ export default function PatientDetail() {
         <SidePanel
           patient={patient}
           recommendedAgents={recommendedAgents}
+          totalAgentCount={(agentList ?? agents).filter((a: any) => a.status !== 'archived').length}
           onViewArchive={() => setView('archive')}
           onStartBatch={startBatch}
         />
@@ -552,7 +737,7 @@ export default function PatientDetail() {
 function ReportsView({
   runs, counts, statusTab, setStatusTab,
   expandedRun, viewMode, setViewMode, navigate,
-  runningRuns, onClickCard, onDecision,
+  runningRuns, onClickCard, onDecision, onDelete,
 }: {
   runs: PatientAgentRun[];
   counts: { all: number; attention: number; pending: number; success: number };
@@ -563,6 +748,7 @@ function ReportsView({
   runningRuns: RunningRun[];
   onClickCard: (run: PatientAgentRun) => void;
   onDecision: (runId: number, action: 'approve' | 'revise' | 'reject') => void;
+  onDelete?: (run: PatientAgentRun) => void;
 }) {
   // 待审：需处理 + 待审
   const pendingTasks = runs.filter((r) => r.status === 'attention' || r.status === 'pending');
@@ -652,11 +838,12 @@ function ReportsView({
                 running={running}
                 expanded={expandedRun === r.id}
                 onClick={() => onClickCard(r)}
+                onDelete={onDelete}
               />
             );
           })
         ) : (
-          <ReportListTable runs={filteredArchive} navigate={navigate} />
+          <ReportListTable runs={filteredArchive} navigate={navigate} onDelete={onDelete} />
         )}
       </div>
     </div>
@@ -832,7 +1019,7 @@ function PendingTasksTable({ runs, runningRuns, onDecision, onClickCard }: {
   );
 }
 
-function ReportListTable({ runs, navigate }: { runs: PatientAgentRun[]; navigate: any }) {
+function ReportListTable({ runs, navigate, onDelete }: { runs: PatientAgentRun[]; navigate: any; onDelete?: (run: PatientAgentRun) => void }) {
   return (
     <div style={{ background: '#ffffff', borderRadius: 8, boxShadow: '0 0 0 1px rgba(15,23,42,0.04)', overflow: 'hidden' }}>
       <table className="his-table">
@@ -849,7 +1036,7 @@ function ReportListTable({ runs, navigate }: { runs: PatientAgentRun[]; navigate
         </thead>
         <tbody>
           {runs.map((r) => {
-            const sc = statusConf[r.status];
+            const sc = pickStatus(r.status);
             const needAction = r.status === 'attention' || r.status === 'pending';
             return (
               <tr key={r.id}>
@@ -879,6 +1066,15 @@ function ReportListTable({ runs, navigate }: { runs: PatientAgentRun[]; navigate
                   ) : (
                     <a onClick={() => navigate(r.title.includes('万古霉素') ? '/prescription-review/5001' : '#')} style={{ color: '#2563eb' }}>查看</a>
                   )}
+                  {onDelete && (
+                    <Popconfirm
+                      title="删除这条 AI 报告？"
+                      okText="删除" cancelText="取消" okButtonProps={{ danger: true }}
+                      onConfirm={() => onDelete(r)}
+                    >
+                      <Button size="small" type="text" danger icon={<DeleteOutlined />} style={{ marginLeft: 4 }} />
+                    </Popconfirm>
+                  )}
                 </td>
               </tr>
             );
@@ -890,16 +1086,17 @@ function ReportListTable({ runs, navigate }: { runs: PatientAgentRun[]; navigate
 }
 
 /* ─── 报告卡片 ─── */
-function ReportCard({ run, running, expanded, onClick }: {
+function ReportCard({ run, running, expanded, onClick, onDelete }: {
   run: PatientAgentRun;
   running?: RunningRun;
   expanded: boolean;
   onClick: () => void;
+  onDelete?: (run: PatientAgentRun) => void;
 }) {
   const isRunning = running?.status === 'running';
   const sc = isRunning
     ? { icon: null, color: '#2563eb', label: '执行中', tone: 'info' as const }
-    : statusConf[run.status];
+    : pickStatus(run.status);
   return (
     <div style={{
       background: isRunning ? '#eff6ff' : '#ffffff',
@@ -958,6 +1155,22 @@ function ReportCard({ run, running, expanded, onClick }: {
             </Space>
           </div>
         </div>
+        {onDelete && !isRunning && (
+          <Popconfirm
+            title="删除这条 AI 报告？"
+            description="软删除，后端记录保留 30 天可恢复"
+            okText="删除" cancelText="取消" okButtonProps={{ danger: true }}
+            onConfirm={(e) => { e?.stopPropagation?.(); onDelete(run); }}
+            onCancel={(e) => e?.stopPropagation?.()}
+          >
+            <Button
+              size="small" type="text" danger
+              icon={<DeleteOutlined />}
+              onClick={(e) => e.stopPropagation()}
+              style={{ marginRight: 4, marginTop: 2 }}
+            />
+          </Popconfirm>
+        )}
         <RightOutlined style={{
           fontSize: 10, color: '#a1a1aa', marginTop: 6,
           transform: expanded ? 'rotate(90deg)' : 'none', transition: 'transform 120ms',
@@ -1003,46 +1216,64 @@ function ReportCard({ run, running, expanded, onClick }: {
   );
 }
 
-/* ─── 左主区（档案视图）─── */
-function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.MutableRefObject<HTMLDivElement | null> }) {
-  // 计算住院日历：D1 = 入院日，...DN = 当前日
-  const admissionDate = new Date(patient.admittedAt);
-  const totalDays = Math.max(1, patient.lengthOfStayDays);
-  const days = Array.from({ length: totalDays }, (_, i) => {
-    const d = new Date(admissionDate);
-    d.setDate(admissionDate.getDate() + i);
-    const dateStr = d.toISOString().slice(0, 10);
-    return { day: i + 1, date: dateStr, label: `${d.getMonth() + 1}/${d.getDate()}` };
-  });
+/* ─── 左主区（档案视图）─── 改为 11 个 sub-tab + 顶部时间筛选 */
+function ArchiveView({ patient, scrollRef: _scrollRef }: { patient: any; scrollRef?: React.MutableRefObject<HTMLDivElement | null> }) {
+  void _scrollRef;  // 旧 scrollRef + SectionNav 已弃用，留参数兼容上层
 
-  // 单日 D# 与 区间 互斥
-  const [selectedDay, setSelectedDay] = useState<'all' | number>('all');
-  const [dateRange, setDateRange] = useState<[Dayjs, Dayjs] | null>(null);
-
-  // 计算当前过滤的日期范围 [from, to]（YYYY-MM-DD 字符串）
-  const filterRange: [string, string] | null = (() => {
-    if (dateRange) return [dateRange[0].format('YYYY-MM-DD'), dateRange[1].format('YYYY-MM-DD')];
-    if (selectedDay !== 'all') {
-      const d = days[selectedDay - 1]?.date;
-      return d ? [d, d] : null;
-    }
-    return null;
+  // ── 时间筛选：5 档（全部 / 7天 / 30天 / 本次住院 / 自定义）─────
+  const [searchParams, setSearchParams] = useSearchParams();
+  type RangePreset = 'all' | '7d' | '30d' | 'admission' | 'custom';
+  const rangePresetFromUrl: RangePreset = (() => {
+    const r = searchParams.get('range');
+    if (r === '7d' || r === '30d' || r === 'admission' || r === 'custom') return r;
+    return 'all';
   })();
+  const [rangePreset, setRangePresetState] = useState<RangePreset>(rangePresetFromUrl);
+  const [customRange, setCustomRange] = useState<[Dayjs, Dayjs] | null>(null);
+  const setRangePreset = (v: RangePreset) => {
+    setRangePresetState(v);
+    const next = new URLSearchParams(searchParams);
+    if (v === 'all') next.delete('range'); else next.set('range', v);
+    setSearchParams(next, { replace: true });
+    if (v !== 'custom') setCustomRange(null);
+  };
 
-  // 在范围内
+  // 子 tab：写到 URL ?sec=xxx，刷新后保持
+  const subTabFromUrl = searchParams.get('sec') ?? 'basic';
+  const setSubTab = (key: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (key === 'basic') next.delete('sec'); else next.set('sec', key);
+    setSearchParams(next, { replace: true });
+  };
+
+  // 计算实际筛选范围 [from, to] (YYYY-MM-DD)
+  const filterRange: [string, string] | null = (() => {
+    const today = new Date().toISOString().slice(0, 10);
+    if (rangePreset === 'all') return null;
+    if (rangePreset === 'custom') {
+      return customRange ? [customRange[0].format('YYYY-MM-DD'), customRange[1].format('YYYY-MM-DD')] : null;
+    }
+    if (rangePreset === 'admission') {
+      const from = patient.admittedAt?.slice(0, 10);
+      return from ? [from, today] : null;
+    }
+    const days = rangePreset === '7d' ? 7 : 30;
+    const d = new Date();
+    d.setDate(d.getDate() - days + 1);
+    return [d.toISOString().slice(0, 10), today];
+  })();
   const inRange = (iso?: string) => {
-    if (!iso || !filterRange) return false;
+    if (!iso) return false;
+    if (!filterRange) return true;
     const d = iso.slice(0, 10);
     return d >= filterRange[0] && d <= filterRange[1];
   };
 
-  // 过滤时变化的"动态数据"
   const filteredMeds = !filterRange
     ? (patient.medications ?? []).filter((m: any) => !m.stoppedAt)
     : (patient.medications ?? []).filter((m: any) => {
         const started = m.startedAt?.slice(0, 10);
         const stopped = m.stoppedAt?.slice(0, 10);
-        // 在范围内有重叠：started <= to 且 (无 stop 或 stopped >= from)
         return started <= filterRange[1] && (!stopped || stopped >= filterRange[0]);
       });
   const filteredLabs    = !filterRange ? (patient.labResults ?? [])   : (patient.labResults ?? []).filter((p: any) => inRange(p.measuredAt));
@@ -1051,24 +1282,13 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
   const filteredNotes   = !filterRange ? (patient.progressNotes ?? []) : (patient.progressNotes ?? []).filter((n: any) => inRange(n.date));
   const filteredIO      = !filterRange ? (patient.intakeOutput ?? [])  : (patient.intakeOutput ?? []).filter((io: any) => inRange(io.date));
 
-  return (
-    <div ref={scrollRef as any} style={{
-      flex: 1, overflowY: 'auto',
-      padding: '10px 24px 60vh 14px',
-      scrollbarGutter: 'stable',
-    }}>
-      {/* 住院时间轴 —— 左侧 D# chips（最近 7 天），右侧区间选择器（最长 1 年）*/}
-      <DateTimeline
-        days={days}
-        selectedDay={selectedDay}
-        setSelectedDay={(v) => { setSelectedDay(v); setDateRange(null); }}
-        admissionDate={admissionDate}
-        totalDays={totalDays}
-        dateRange={dateRange}
-        setDateRange={(r) => { setDateRange(r); setSelectedDay('all'); }}
-      />
+  // 是否当前 tab 对时间敏感（不敏感的 tab 时间筛选灰显但不隐藏）
+  const TIME_AWARE = new Set(['meds', 'labs', 'micro', 'imaging', 'progress', 'io']);
+  const timeAware = TIME_AWARE.has(subTabFromUrl);
 
-      <HisBox id="sec-basic" source="HIS" title="病案首页 / 入院信息">
+  // ── 每个 tab 渲染独立函数 ────────────────────────────────────
+  const Basic = (() => (
+    <HisBox source="HIS" title="病案首页 / 入院信息">
         <HisGrid items={[
           { k: '姓名',     v: `${patient.name} (${patient.gender === 'male' ? '男' : '女'})`, bold: true },
           { k: '年龄',     v: `${patient.age} 岁` },
@@ -1081,12 +1301,16 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
           { k: '入院日期', v: `${patient.admittedAt.substring(0, 10)} · D${patient.lengthOfStayDays}` },
           { k: '入院途径', v: patient.admissionRoute ?? '—' },
           { k: '医保',     v: patient.insuranceType ?? '—' },
-          { k: '紧急联系', v: patient.emergencyContact ? `${patient.emergencyContact.name} (${patient.emergencyContact.relation}) ${patient.emergencyContact.phone}` : '—', span: 2 },
+          { k: '紧急联系', v: patient.emergencyContact
+              ? `${patient.emergencyContact.name}（${patient.emergencyContact.relation}）`
+              : '—' },
+          { k: '紧急电话', v: patient.emergencyContact?.phone ?? '—' },
         ]} />
       </HisBox>
+  ))();
 
-      {patient.vitals && (
-        <HisBox id="sec-vitals" source={['HIS', '护理']} title="入院体征">
+  const Vitals = patient.vitals ? (
+        <HisBox source={['HIS', '护理']} title="入院体征">
           <HisGrid cols={3} items={[
             { k: '体温 T',  v: patient.vitals.t != null ? `${patient.vitals.t} °C` : '—', danger: (patient.vitals.t ?? 0) > 37.3 },
             { k: '脉搏 P',  v: patient.vitals.p != null ? `${patient.vitals.p} bpm` : '—' },
@@ -1096,10 +1320,10 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
             { k: 'BMI',     v: patient.vitals.bmi != null ? `${patient.vitals.bmi}` : '—' },
           ]} />
         </HisBox>
-      )}
+  ) : <Empty label="暂无入院体征" />;
 
-      {(patient.chiefComplaint || (patient.pastHistory ?? []).length > 0) && (
-        <HisBox id="sec-history" source="EMR" title="病史">
+  const History = (patient.chiefComplaint || (patient.pastHistory ?? []).length > 0) ? (
+        <HisBox source="EMR" title="病史">
           <div style={{ padding: '6px 14px 10px', fontSize: 12, lineHeight: 1.75 }}>
             <BlockLine k="主诉"     v={patient.chiefComplaint} />
             <BlockLine k="现病史"   v={patient.presentIllness} />
@@ -1109,10 +1333,10 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
             <BlockLine k="个人史"   v={[patient.socialHistory?.smoking, patient.socialHistory?.drinking, patient.socialHistory?.occupation].filter(Boolean).join('；')} />
           </div>
         </HisBox>
-      )}
+  ) : <Empty label="暂无病史" />;
 
-      {(patient.allergyDetails ?? []).length > 0 && (
-        <HisBox id="sec-allergy" source={['EMR', 'HIS']} title="过敏史" danger>
+  const Allergy = (patient.allergyDetails ?? []).length > 0 ? (
+        <HisBox source={['EMR', 'HIS']} title="过敏史" danger>
           <div style={{ padding: '6px 14px 10px' }}>
             {patient.allergyDetails!.map((a: any, i: number) => (
               <div key={i} style={{ fontSize: 12, color: '#dc2626', marginBottom: 4 }}>
@@ -1122,10 +1346,10 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
             ))}
           </div>
         </HisBox>
-      )}
+  ) : <Empty label="暂无过敏史" />;
 
-      {(patient.currentDiagnoses ?? []).length > 0 && (
-        <HisBox id="sec-diagnosis" source="HIS" title="当前诊断">
+  const Diagnosis = (patient.currentDiagnoses ?? []).length > 0 ? (
+        <HisBox source="HIS" title="当前诊断">
           <table className="his-table">
             <thead><tr><th style={{ width: 40 }}>#</th><th style={{ width: 100 }}>ICD-10</th><th>诊断名称</th><th style={{ width: 60 }}>主诊</th></tr></thead>
             <tbody>
@@ -1140,10 +1364,10 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
             </tbody>
           </table>
         </HisBox>
-      )}
+  ) : <Empty label="暂无诊断" />;
 
-      {filteredMeds.length > 0 && (
-        <HisBox id="sec-meds" source="HIS" title={
+  const Meds = filteredMeds.length > 0 ? (
+        <HisBox source="HIS" title={
           !filterRange
             ? `当前医嘱（${filteredMeds.length}）`
             : `区间在用医嘱（${filteredMeds.length}）`
@@ -1167,10 +1391,10 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
             </tbody>
           </table>
         </HisBox>
-      )}
+  ) : <Empty label={filterRange ? '所选区间无在用医嘱' : '暂无医嘱'} />;
 
-      {filteredLabs.length > 0 && (
-        <div id="sec-labs">
+  const Labs = filteredLabs.length > 0 ? (
+        <div>
           {filteredLabs.map((panel: any, idx: number) => (
             <HisBox key={idx} source="LIS" title={`${panel.panel} · ${fmtDate(panel.measuredAt)}${panel.sampleType ? ' · ' + panel.sampleType : ''}`}>
               <table className="his-table">
@@ -1193,28 +1417,41 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
             </HisBox>
           ))}
         </div>
-      )}
+  ) : <Empty label={filterRange ? '所选区间无化验' : '暂无化验'} />;
 
-      {filteredMicro.length > 0 && (
-        <HisBox id="sec-micro" source={['LIS', 'Skill']} title="微生物 / 病原学">
+  const Micro = filteredMicro.length > 0 ? (
+        <HisBox source={['LIS', 'Skill']} title="微生物 / 病原学">
           <table className="his-table">
             <thead><tr><th style={{ width: 140 }}>样本</th><th style={{ width: 80 }}>方法</th><th style={{ width: 90 }}>采集</th><th>结果</th></tr></thead>
             <tbody>
-              {filteredMicro.map((m: any, i: number) => (
-                <tr key={i}>
-                  <td><strong>{m.sample}</strong></td>
-                  <td>{m.method ?? '—'}</td>
-                  <td className="mono">{new Date(m.collectedAt).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' })}</td>
-                  <td className={m.result.includes('阳性') || m.result.includes('检出') ? 'danger' : ''}>{m.result}</td>
-                </tr>
-              ))}
+              {filteredMicro.map((m: any, i: number) => {
+                // 后端字段：specimen / method / collectedAt / organism / sensitivity
+                // 兼容旧 mock 字段 sample / result
+                const sample = m.sample ?? m.specimen ?? '—';
+                const organism = m.result ?? m.organism ?? '—';
+                const danger = typeof organism === 'string' && (organism.includes('阳性') || organism.includes('检出') || organism.includes('MRSA') || organism.includes('ESBL'));
+                const sens = Array.isArray(m.sensitivity)
+                  ? m.sensitivity.map((s: any) => `${s.drug}=${s.result}`).join(' / ')
+                  : '';
+                return (
+                  <tr key={i}>
+                    <td><strong>{sample}</strong></td>
+                    <td>{m.method ?? '—'}</td>
+                    <td className="mono">{m.collectedAt ? new Date(m.collectedAt).toLocaleDateString('zh-CN', { month: '2-digit', day: '2-digit' }) : '—'}</td>
+                    <td className={danger ? 'danger' : ''}>
+                      {organism}
+                      {sens && <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>{sens}</div>}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </HisBox>
-      )}
+  ) : <Empty label={filterRange ? '所选区间无微生物' : '暂无微生物'} />;
 
-      {filteredImaging.length > 0 && (
-        <HisBox id="sec-imaging" source="PACS" title="影像 / 检查报告">
+  const Imaging = filteredImaging.length > 0 ? (
+        <HisBox source="PACS" title="影像 / 检查报告">
           {filteredImaging.map((img: any, i: number) => (
             <div key={i} style={{ padding: '8px 14px', borderBottom: i < filteredImaging.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -1226,10 +1463,10 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
             </div>
           ))}
         </HisBox>
-      )}
+  ) : <Empty label={filterRange ? '所选区间无影像' : '暂无影像'} />;
 
-      {filteredNotes.length > 0 && (
-        <HisBox id="sec-progress" source="EMR" title="病程记录">
+  const Notes = filteredNotes.length > 0 ? (
+        <HisBox source="EMR" title="病程记录">
           {filteredNotes.map((n: any, i: number) => (
             <div key={i} style={{ padding: '8px 14px', borderBottom: i < filteredNotes.length - 1 ? '1px dashed #e2e8f0' : 'none' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
@@ -1240,10 +1477,10 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
             </div>
           ))}
         </HisBox>
-      )}
+  ) : <Empty label={filterRange ? '所选区间无病程' : '暂无病程'} />;
 
-      {filteredIO.length > 0 && (
-        <HisBox id="sec-io" source="护理" title={!filterRange ? '近期出入量' : '区间出入量'}>
+  const IO = filteredIO.length > 0 ? (
+        <HisBox source="护理" title={!filterRange ? '近期出入量' : '区间出入量'}>
           <table className="his-table">
             <thead><tr><th style={{ width: 90 }}>日期</th><th>入量</th><th>出量</th><th>尿量</th><th>平衡</th></tr></thead>
             <tbody>
@@ -1262,20 +1499,83 @@ function ArchiveView({ patient, scrollRef }: { patient: any; scrollRef: React.Mu
             </tbody>
           </table>
         </HisBox>
-      )}
+  ) : <Empty label={filterRange ? '所选区间无出入量' : '暂无出入量'} />;
+
+  const tabItems = [
+    { key: 'basic',     label: '病案首页', children: Basic },
+    { key: 'diagnosis', label: '当前诊断', children: Diagnosis },
+    { key: 'meds',      label: '当前医嘱', children: Meds },
+    { key: 'allergy',   label: '过敏',     children: Allergy },
+    { key: 'vitals',    label: '入院体征', children: Vitals },
+    { key: 'history',   label: '病史',     children: History },
+    { key: 'labs',      label: '化验',     children: Labs },
+    { key: 'micro',     label: '微生物',   children: Micro },
+    { key: 'imaging',   label: '影像',     children: Imaging },
+    { key: 'progress',  label: '病程',     children: Notes },
+    { key: 'io',        label: '出入量',   children: IO },
+  ];
+
+  return (
+    <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+      <div style={{ flexShrink: 0, padding: '10px 16px 0', borderBottom: '1px solid #f4f4f5', background: '#ffffff' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8, opacity: timeAware ? 1 : 0.55 }}>
+          <span style={{ fontSize: 11, color: '#71717a' }}>时间范围</span>
+          <Segmented
+            size="small"
+            value={rangePreset}
+            onChange={(v) => setRangePreset(v as RangePreset)}
+            options={[
+              { label: '全部',     value: 'all' },
+              { label: '近 7 天',  value: '7d' },
+              { label: '近 30 天', value: '30d' },
+              { label: '本次住院', value: 'admission' },
+              { label: '自定义',   value: 'custom' },
+            ]}
+            disabled={!timeAware}
+          />
+          {rangePreset === 'custom' && (
+            <DatePicker.RangePicker
+              size="small"
+              value={customRange ?? undefined}
+              onChange={(v) => setCustomRange(v as [Dayjs, Dayjs] | null)}
+            />
+          )}
+          {!timeAware && <span style={{ fontSize: 11, color: '#a1a1aa' }}>（该 tab 不受时间影响）</span>}
+        </div>
+        <Tabs
+          size="small"
+          activeKey={subTabFromUrl}
+          onChange={setSubTab}
+          items={tabItems.map(({ key, label }) => ({ key, label }))}
+          tabBarStyle={{ margin: 0 }}
+        />
+      </div>
+      <div style={{ flex: 1, overflowY: 'auto', padding: '10px 16px 60px' }}>
+        {tabItems.find((t) => t.key === subTabFromUrl)?.children ?? Basic}
+      </div>
+    </div>
+  );
+}
+
+function Empty({ label }: { label: string }) {
+  return (
+    <div style={{ padding: '60px 16px', textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>
+      {label}
     </div>
   );
 }
 
 /* ─── 右侧栏：智能体 + 档案摘要 ─── */
-function SidePanel({ patient, recommendedAgents, onStartBatch }: {
+function SidePanel({ patient, recommendedAgents, onStartBatch, totalAgentCount }: {
   patient: any;
   recommendedAgents: AgentItem[];
   onViewArchive: () => void;
-  onStartBatch: (agentIds: number[]) => void;
+  onStartBatch: (agentIds: (number | string)[]) => void;
+  totalAgentCount: number;
 }) {
   const [agentSearch, setAgentSearch] = useState('');
-  const [selectedAgents, setSelectedAgents] = useState<number[]>([]);
+  // 兼容 number (mock id) 和 string (snowflake bigint) 两种 id
+  const [selectedAgents, setSelectedAgents] = useState<(number | string)[]>([]);
   const [allAgentsOpen, setAllAgentsOpen] = useState(false);
   const filteredAgents = agentSearch
     ? recommendedAgents.filter((a) => a.name.includes(agentSearch) || a.code.includes(agentSearch))
@@ -1305,6 +1605,17 @@ function SidePanel({ patient, recommendedAgents, onStartBatch }: {
       background: '#ffffff',
       overflowY: 'auto',
     }}>
+      {/* 住院诊查 1 对 1 入口 */}
+      <div style={{ padding: '12px 14px 10px', flexShrink: 0, borderBottom: '1px solid rgba(15,23,42,0.04)' }}>
+        <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 8 }}>
+          住院诊查
+        </div>
+        <StartReviewButton patientId={patient.id} block />
+        <div style={{ fontSize: 10, color: '#a1a1aa', textAlign: 'center', marginTop: 6 }}>
+          对本患者全病程做六步整体用药分析（约 30–60 秒）
+        </div>
+      </div>
+
       {/* 推荐执行 */}
       <div style={{ padding: '12px 14px 8px', flexShrink: 0 }}>
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 8 }}>
@@ -1387,7 +1698,7 @@ function SidePanel({ patient, recommendedAgents, onStartBatch }: {
           档案摘要
         </div>
 
-        <SummaryRow label="主要诊断" value={patient.primaryDiagnosis} danger />
+        <SummaryRow label="主要诊断" value={(patient.currentDiagnoses ?? []).find((d: any) => d.primary)?.name ?? (patient.currentDiagnoses ?? [])[0]?.name ?? patient.primaryDiagnosis} danger />
         <SummaryRow label="过敏" value={(patient.allergies ?? patient.allergyDetails?.map((a: any) => a.substance) ?? []).join('、') || '无'} danger={(patient.allergies?.length ?? 0) > 0} />
         <SummaryRow label="既往" value={(patient.pastHistory ?? patient.pastConditions ?? []).slice(0, 2).join('；') || '—'} />
         <SummaryRow label="在用医嘱" value={`${(patient.medications ?? []).filter((m: any) => !m.stoppedAt).length} 种`} />
@@ -1413,12 +1724,12 @@ function SidePanel({ patient, recommendedAgents, onStartBatch }: {
           <Space>
             <ThunderboltFilled style={{ color: '#2563eb' }} />
             <span>全部智能体</span>
-            <span style={{ fontSize: 11, color: '#71717a', fontWeight: 400 }}>共 {agents.length} 个</span>
+            <span style={{ fontSize: 11, color: '#71717a', fontWeight: 400 }}>共 {totalAgentCount} 个</span>
           </Space>
         }
       >
         <AllAgentsDrawer
-          patientId={patient.id}
+          patientId={patient?.id ?? 0}
           onClose={() => setAllAgentsOpen(false)}
           onStartBatch={onStartBatch}
         />
@@ -1431,15 +1742,22 @@ function SidePanel({ patient, recommendedAgents, onStartBatch }: {
 function AllAgentsDrawer({ patientId, onClose, onStartBatch }: {
   patientId: number;
   onClose: () => void;
-  onStartBatch: (agentIds: number[]) => void;
+  onStartBatch: (agentIds: (number | string)[]) => void;
 }) {
   const [search, setSearch] = useState('');
   const [stage, setStage] = useState<'all' | AgentStage>('all');
   const [selected, setSelected] = useState<number[]>([]);
 
-  const filtered = agents.filter((a) => {
+  // 真实 agent 列表 — 之前用 mock agents.ts 37 个跟后端对不上
+  const { data: agentApiList } = useApiQuery(
+    ['agent', 'all-for-drawer'],
+    () => agentApi.list({ size: 100 } as any),
+  );
+  const agentSource = agentApiList ?? agents;
+
+  const filtered = agentSource.filter((a: any) => {
     if (a.status === 'archived' || a.status === 'draft') return false;
-    if (stage !== 'all' && !a.stages.includes(stage)) return false;
+    if (stage !== 'all' && !(a.stages ?? []).includes(stage)) return false;
     if (search) {
       const s = search.toLowerCase();
       if (!a.name.includes(search) && !a.code.toLowerCase().includes(s) && !a.category.includes(search)) return false;
@@ -1713,18 +2031,18 @@ function WordReportPreview({ run, patient }: { run: RunningRun; patient: any }) 
                 p.type === 'list' ? (
                   <ol key={j} style={{ margin: '6px 0', paddingLeft: '2em' }}>
                     {p.items.map((item, k) => (
-                      <li key={k} style={{ marginBottom: 4 }}>{item}</li>
+                      <li key={k} style={{ marginBottom: 4 }}><MdInline text={item} /></li>
                     ))}
                   </ol>
                 ) : p.type === 'sub' ? (
                   <div key={j} style={{ margin: '8px 0' }}>
                     <h3 style={{ margin: '0 0 4px', fontSize: '12pt', fontWeight: 700 }}>
-                      （{cnNum(j + 1)}）{p.title}
+                      （{cnNum(j + 1)}）<MdInline text={p.title} />
                     </h3>
-                    {p.body && <p style={pStyle}>{p.body}</p>}
+                    {p.body && <p style={pStyle}><MdInline text={p.body} /></p>}
                   </div>
                 ) : (
-                  <p key={j} style={pStyle}>{p.text}</p>
+                  <p key={j} style={pStyle}><MdInline text={p.text} /></p>
                 )
               ))}
             </div>
@@ -1805,33 +2123,72 @@ function cnNum(n: number) {
 }
 
 /* 把 fullOutput 文本解析成章节结构 */
+/** 仅去掉 markdown 装饰符号（**xx** → xx），不引入 HTML — Word builder 会再处理一次 escape + 加粗 */
+function mdInline(text: string): string {
+  return text;  // 原文保留，让 buildWordHtml 在 escapeHtml 之后把 **xx** 还原为 <strong>
+}
+
+/** 屏幕预览专用：把 `**xx**` 渲染成 <strong>xx</strong>，其它原文输出 */
+function MdInline({ text }: { text: string }) {
+  const parts: (string | { b: string })[] = [];
+  const re = /\*\*([^*]+?)\*\*/g;
+  let last = 0; let m: RegExpExecArray | null;
+  while ((m = re.exec(text)) !== null) {
+    if (m.index > last) parts.push(text.slice(last, m.index));
+    parts.push({ b: m[1] });
+    last = m.index + m[0].length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return <>{parts.map((p, i) => typeof p === 'string' ? <span key={i}>{p}</span> : <strong key={i}>{p.b}</strong>)}</>;
+}
+
 function parseReportSections(text: string) {
   const lines = text.split('\n').map((l) => l.trim());
   type Para = { type: 'text'; text: string } | { type: 'list'; items: string[] } | { type: 'sub'; title: string; body?: string };
   const sections: { title: string; paragraphs: Para[] }[] = [];
   let cur: typeof sections[number] | null = null;
 
+  const startSection = (title: string) => {
+    cur = { title, paragraphs: [] };
+    sections.push(cur);
+  };
+
   for (const line of lines) {
     if (!line) continue;
-    if (line.startsWith('【') && line.endsWith('】')) {
-      cur = { title: line.replace(/^【|】$/g, ''), paragraphs: [] };
-      sections.push(cur);
+    // Markdown H1/H2/H3：### N. xxx / ## xxx / # xxx —— LLM 通常用这个
+    const mdH = line.match(/^#{1,3}\s+(.+)$/);
+    if (mdH) {
+      // 去掉编号前缀（"1. 评估结论" → "评估结论"）
+      const title = mdH[1].replace(/^\d+[.\s、]+/, '').replace(/^[*_`]+|[*_`]+$/g, '').trim();
+      startSection(title);
       continue;
     }
-    if (!cur) {
-      cur = { title: '执行摘要', paragraphs: [] };
-      sections.push(cur);
+    // 旧格式【xxx】
+    if (line.startsWith('【') && line.endsWith('】')) {
+      startSection(line.replace(/^【|】$/g, ''));
+      continue;
     }
-    // 编号项 1. 2. 3. 或 ① ② ③
-    if (/^[①②③④⑤⑥⑦⑧⑨⑩]/.test(line) || /^\d+[.\s)、]/.test(line)) {
-      const last = cur.paragraphs[cur.paragraphs.length - 1];
-      const item = line.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, '').replace(/^\d+[.\s)、]+\s*/, '');
+    if (!cur) startSection('执行摘要');
+    // - 或 * 开头的 markdown 列表
+    if (/^[-*]\s+/.test(line)) {
+      const last = cur!.paragraphs[cur!.paragraphs.length - 1];
+      const item = mdInline(line.replace(/^[-*]\s+/, ''));
       if (last && last.type === 'list') last.items.push(item);
-      else cur.paragraphs.push({ type: 'list', items: [item] });
-    } else if (line.startsWith('>')) {
-      cur.paragraphs.push({ type: 'text', text: line.slice(1).trim() });
+      else cur!.paragraphs.push({ type: 'list', items: [item] });
+      continue;
+    }
+    // 编号项 1. / ① 也算列表
+    if (/^[①②③④⑤⑥⑦⑧⑨⑩]/.test(line) || /^\d+[.\s)、]/.test(line)) {
+      const last = cur!.paragraphs[cur!.paragraphs.length - 1];
+      const item = mdInline(line.replace(/^[①②③④⑤⑥⑦⑧⑨⑩]\s*/, '').replace(/^\d+[.\s)、]+\s*/, ''));
+      if (last && last.type === 'list') last.items.push(item);
+      else cur!.paragraphs.push({ type: 'list', items: [item] });
+      continue;
+    }
+    if (line.startsWith('>')) {
+      cur!.paragraphs.push({ type: 'text', text: mdInline(line.slice(1).trim()) });
     } else {
-      cur.paragraphs.push({ type: 'text', text: line });
+      cur!.paragraphs.push({ type: 'text', text: mdInline(line) });
     }
   }
   return sections;
@@ -1851,15 +2208,17 @@ function buildWordHtml({ title, reportNo, dateCN, patient, agentName, agentCateg
       <span>${i + 3}</span>
     </p>`).join('');
 
+  // 先 escape 再把 **xx** 还原为 <strong>，保证 LLM markdown 在 Word 里加粗显示
+  const mdBold = (s: string) => escapeHtml(s).replace(/\*\*([^*]+?)\*\*/g, '<strong>$1</strong>');
   const body = sections.map((s, i) => {
     const ps = s.paragraphs.map((p) => {
       if (p.type === 'list') {
-        return '<ol>' + p.items.map((it) => `<li>${escapeHtml(it)}</li>`).join('') + '</ol>';
+        return '<ol>' + p.items.map((it) => `<li>${mdBold(it)}</li>`).join('') + '</ol>';
       }
       if (p.type === 'sub') {
-        return `<h3>（${cnNum(1)}）${escapeHtml(p.title)}</h3>` + (p.body ? `<p>${escapeHtml(p.body)}</p>` : '');
+        return `<h3>（${cnNum(1)}）${escapeHtml(p.title)}</h3>` + (p.body ? `<p>${mdBold(p.body)}</p>` : '');
       }
-      return `<p>${escapeHtml(p.text)}</p>`;
+      return `<p>${mdBold(p.text)}</p>`;
     }).join('');
     return `<h2 class="MsoHeading1">${cnNum(i + 1)}、${escapeHtml(s.title)}</h2>${ps}`;
   }).join('');

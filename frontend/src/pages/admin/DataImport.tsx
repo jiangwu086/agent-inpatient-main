@@ -5,8 +5,10 @@ import {
   ExclamationCircleOutlined, CheckCircleOutlined,
 } from '@ant-design/icons';
 import { Surface, StatusPill } from '@/components/ui';
-import { importTasks, connectorsFull } from '@/mock';
-import type { ImportTaskItem } from '@/types';
+import { TableEmpty, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { importTaskApi, connectorApi } from '@/api/connector';
+import type { ImportTaskItem, ConnectorItem } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
@@ -29,18 +31,25 @@ export default function DataImport() {
   const [drawerTask, setDrawerTask] = useState<ImportTaskItem | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
 
+  const { data: taskPage, isLoading, refetch } = useApiQuery(['connector', 'import-tasks'], () => importTaskApi.list({ page: 1, size: 200 }));
+  const { data: connectorPage } = useApiQuery(['connector', 'connectors'], () => connectorApi.list({ page: 1, size: 200 }));
+  const importTasks: ImportTaskItem[] = taskPage?.items ?? [];
+  const connectorsFull: ConnectorItem[] = connectorPage?.items ?? [];
+  const hasActiveFilter = statusFilter !== 'all' || !!search;
+  const clearFilters = () => { setStatusFilter('all'); setSearch(''); };
+
   const filtered = useMemo(() => importTasks.filter((j) => {
     if (statusFilter !== 'all' && j.status !== statusFilter) return false;
     if (search && !(`${j.name}${j.source}`.toLowerCase().includes(search.toLowerCase()))) return false;
     return true;
-  }), [search, statusFilter]);
+  }), [search, statusFilter, importTasks]);
 
   const stats = useMemo(() => ({
     total: importTasks.length,
     running: importTasks.filter((j) => j.status === 'running').length,
     done: importTasks.reduce((s, j) => s + j.done, 0),
     failed: importTasks.reduce((s, j) => s + j.failed, 0),
-  }), []);
+  }), [importTasks]);
 
   const openDrawer = (j: ImportTaskItem) => {
     setDrawerTask(j);
@@ -62,7 +71,7 @@ export default function DataImport() {
           <Space.Compact size="small">
             <Button type={statusFilter === 'all' ? 'primary' : 'default'} onClick={() => setStatusFilter('all')}>全部</Button>
             {(Object.keys(statusConf) as ImportTaskItem['status'][]).map((s) => (
-              <Button key={s} type={statusFilter === s ? 'primary' : 'default'} onClick={() => setStatusFilter(s)}>{statusConf[s].label}</Button>
+              <Button key={s} type={statusFilter === s ? 'primary' : 'default'} onClick={() => setStatusFilter(s)}>{statusConf[s]?.label ?? '—'}</Button>
             ))}
           </Space.Compact>
           <span style={{ fontSize: 11, color: '#94a3b8', fontFamily: MONO }}>
@@ -75,12 +84,17 @@ export default function DataImport() {
       </div>
 
       <Surface padding={0}>
-        <Table
+        <Table loading={isLoading}
           dataSource={filtered}
           rowKey="id"
           size="middle"
           pagination={false}
           scroll={{ x: 'max-content' }}
+          locale={{ emptyText: <TableEmpty
+            icon={hasActiveFilter ? 'filter' : 'connector'}
+            title={hasActiveFilter ? '没有匹配的导入任务' : '历史数据回灌就绪'}
+            action={hasActiveFilter ? { label: '清空筛选', onClick: clearFilters, type: 'default' } : { label: '新建导入任务', onClick: () => setCreateOpen(true), type: 'primary' }}
+          /> }}
           onRow={(r) => ({ onClick: () => openDrawer(r), style: { cursor: 'pointer' } })}
           columns={[
             { title: 'ID', dataIndex: 'id', width: 80, render: (v) => <code style={{ fontFamily: MONO, fontSize: 11, color: '#94a3b8' }}>#{v}</code> },
@@ -129,16 +143,34 @@ export default function DataImport() {
             },
             {
               title: '状态', dataIndex: 'status', width: 90,
-              render: (s: ImportTaskItem['status']) => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill>,
+              render: (s: ImportTaskItem['status']) => <StatusPill tone={statusConf[s]?.tone} dot>{statusConf[s]?.label ?? '—'}</StatusPill>,
             },
             { title: 'ETA', dataIndex: 'eta', width: 100, render: (v) => <span style={{ fontFamily: MONO, fontSize: 11, color: '#64748b' }}>{v}</span> },
             {
               title: '', width: 110, align: 'right' as const,
               render: (_, j: ImportTaskItem) => (
                 <Space size={2} onClick={(e) => e.stopPropagation()}>
-                  {j.status === 'running' && <Button size="small" type="text" icon={<PauseOutlined />} title="暂停" onClick={() => message.info('已暂停（mock）')} />}
-                  {(j.status === 'paused' || j.status === 'pending') && <Button size="small" type="text" icon={<ReloadOutlined />} title="启动" onClick={() => message.success('已启动（mock）')} />}
-                  {j.status === 'failed' && <Button size="small" type="text" icon={<ReloadOutlined />} title="重试" onClick={() => message.success('已重试（mock）')} />}
+                  {j.status === 'running' && (
+                    <Button size="small" type="text" icon={<PauseOutlined />} title="暂停"
+                      onClick={async () => {
+                        try { await importTaskApi.pause(j.id); message.success('已暂停'); refetch(); }
+                        catch (e: any) { message.error(e?.message || '操作失败'); }
+                      }} />
+                  )}
+                  {(j.status === 'paused' || j.status === 'pending') && (
+                    <Button size="small" type="text" icon={<ReloadOutlined />} title="启动"
+                      onClick={async () => {
+                        try { await importTaskApi.resume(j.id); message.success('已启动'); refetch(); }
+                        catch (e: any) { message.error(e?.message || '操作失败'); }
+                      }} />
+                  )}
+                  {j.status === 'failed' && (
+                    <Button size="small" type="text" icon={<ReloadOutlined />} title="重试"
+                      onClick={async () => {
+                        try { await importTaskApi.retry(j.id); message.success('已触发重试'); refetch(); }
+                        catch (e: any) { message.error(e?.message || '操作失败'); }
+                      }} />
+                  )}
                   <Button size="small" type="link" onClick={() => openDrawer(j)}>详情</Button>
                 </Space>
               ),
@@ -148,7 +180,7 @@ export default function DataImport() {
       </Surface>
 
       <TaskDrawer open={drawerOpen} task={drawerTask} onClose={() => setDrawerOpen(false)} />
-      <CreateModal open={createOpen} onClose={() => setCreateOpen(false)} />
+      <CreateModal open={createOpen} onClose={() => setCreateOpen(false)} onCreated={refetch} connectorsFull={connectorsFull} />
     </div>
   );
 }
@@ -165,7 +197,7 @@ function TaskDrawer({ open, task, onClose }: { open: boolean; task: ImportTaskIt
         <Space>
           <span style={{ fontWeight: 600 }}>{task.name}</span>
           <code style={{ fontFamily: MONO, fontSize: 11, color: '#94a3b8' }}>#{task.id}</code>
-          <StatusPill tone={statusConf[task.status].tone} dot>{statusConf[task.status].label}</StatusPill>
+          <StatusPill tone={statusConf[task.status]?.tone} dot>{statusConf[task.status]?.label ?? '—'}</StatusPill>
         </Space>
       }
       extra={
@@ -272,8 +304,11 @@ function TaskDrawer({ open, task, onClose }: { open: boolean; task: ImportTaskIt
   );
 }
 
-function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+function CreateModal({ open, onClose, onCreated, connectorsFull }: {
+  open: boolean; onClose: () => void; onCreated?: () => void; connectorsFull: ConnectorItem[];
+}) {
   const [form] = Form.useForm();
+  const [saving, setSaving] = useState(false);
   return (
     <Modal
       open={open}
@@ -281,11 +316,19 @@ function CreateModal({ open, onClose }: { open: boolean; onClose: () => void }) 
       title="新建回灌任务"
       okText="创建并启动"
       cancelText="取消"
-      onOk={() => {
-        form.validateFields().then(() => {
-          message.success('已创建回灌任务（mock）');
+      confirmLoading={saving}
+      onOk={async () => {
+        try {
+          const values = await form.validateFields();
+          setSaving(true);
+          await importTaskApi.create(values);
+          message.success('已创建回灌任务');
+          onCreated?.();
           onClose();
-        });
+        } catch (e: any) {
+          if (e?.errorFields) return;
+          message.error(e?.message || '创建失败');
+        } finally { setSaving(false); }
       }}
       width={600}
     >

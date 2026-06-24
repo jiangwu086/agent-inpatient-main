@@ -2,9 +2,11 @@ import { useState, useMemo } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Table, Space, Button, Input } from 'antd';
 import { PlusOutlined, EditOutlined, SearchOutlined, FileSearchOutlined, ThunderboltOutlined } from '@ant-design/icons';
-import { mappingRules, connectorsFull } from '@/mock';
 import { StatusPill, Surface } from '@/components/ui';
-import type { MappingRuleItem } from '@/types';
+import { EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { connectorApi, mappingApi } from '@/api/connector';
+import type { MappingRuleItem, ConnectorItem } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
@@ -24,15 +26,22 @@ export default function MappingList() {
   const [searchParams] = useSearchParams();
   const connectorIdFilter = searchParams.get('connectorId');
 
+  const { data: mappingPage, isLoading } = useApiQuery(['connector', 'mappings'], () => mappingApi.list({ page: 1, size: 200 }));
+  const { data: connectorPage } = useApiQuery(['connector', 'connectors'], () => connectorApi.list({ page: 1, size: 200 }));
+  const mappingRules: MappingRuleItem[] = mappingPage?.items ?? [];
+  const connectorsFull: ConnectorItem[] = connectorPage?.items ?? [];
+  const hasActiveFilter = !!search || !!connectorIdFilter;
+  const clearFilters = () => { setSearch(''); };
+
   const filtered = useMemo(() => mappingRules.filter((m) => {
     if (connectorIdFilter && String(m.connectorId) !== connectorIdFilter) return false;
     if (search && !(`${m.code}${m.connectorName}${m.resourceType}${m.resourceLabel}`.toLowerCase().includes(search.toLowerCase()))) return false;
     return true;
-  }), [search, connectorIdFilter]);
+  }), [search, connectorIdFilter, mappingRules]);
 
   // 按 connector 分组
   const grouped = useMemo(() => {
-    const map = new Map<number, { connector: typeof connectorsFull[number]; items: MappingRuleItem[] }>();
+    const map = new Map<number, { connector: ConnectorItem; items: MappingRuleItem[] }>();
     filtered.forEach((m) => {
       const conn = connectorsFull.find((c) => c.id === m.connectorId);
       if (!conn) return;
@@ -40,7 +49,7 @@ export default function MappingList() {
       map.get(conn.id)!.items.push(m);
     });
     return Array.from(map.values());
-  }, [filtered]);
+  }, [filtered, connectorsFull]);
 
   const stats = useMemo(() => ({
     total: mappingRules.length,
@@ -48,7 +57,7 @@ export default function MappingList() {
     draft: mappingRules.filter((m) => m.status === 'draft').length,
     avgCov: mappingRules.reduce((s, m) => s + m.coverage, 0) / Math.max(1, mappingRules.length),
     llmFields: mappingRules.reduce((s, m) => s + m.llmFieldCount, 0),
-  }), []);
+  }), [mappingRules]);
 
   return (
     <div>
@@ -97,7 +106,7 @@ export default function MappingList() {
               onClick={() => navigate(`/admin/connectors/${g.connector.id}`)}>查看 Connector →</Button>
           </div>
 
-          <Table
+          <Table loading={isLoading}
             dataSource={g.items}
             rowKey="id"
             size="middle"
@@ -126,7 +135,7 @@ export default function MappingList() {
               },
               {
                 title: '状态', dataIndex: 'status', width: 90,
-                render: (s: 'active' | 'draft' | 'archived') => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill>,
+                render: (s: 'active' | 'draft' | 'archived') => <StatusPill tone={statusConf[s]?.tone} dot>{statusConf[s]?.label ?? '—'}</StatusPill>,
               },
               {
                 title: '字段构成', width: 220,
@@ -185,8 +194,12 @@ export default function MappingList() {
       ))}
 
       {grouped.length === 0 && (
-        <Surface padding={40} style={{ textAlign: 'center' }}>
-          <div style={{ color: '#a1a1aa', fontSize: 13 }}>无匹配的 Mapping</div>
+        <Surface padding={0}>
+          <EmptyState
+            icon={hasActiveFilter ? 'filter' : 'connector'}
+            title={hasActiveFilter ? '没有匹配的 Mapping' : 'Mapping 引擎就绪'}
+            action={hasActiveFilter ? { label: '清空搜索', onClick: clearFilters, type: 'default' } : { label: '新建 Mapping', onClick: () => navigate('/admin/mappings/new'), type: 'primary' }}
+          />
         </Surface>
       )}
     </div>

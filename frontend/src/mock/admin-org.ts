@@ -1,4 +1,4 @@
-// 管理后台 / 组织 RBAC mock —— 协和医院药学场景
+// 管理后台 / 组织 RBAC mock —— 南充市中心医院药学场景
 import type {
   UserItem, RoleItem, Permission, DepartmentItem,
   UserActivity, UserSession, UserLoginRecord, DeptBusinessStat,
@@ -214,7 +214,7 @@ function genStats(seed: number, base: { p: number; o: number; r: number; c: numb
 export const departments: DepartmentItem[] = [
   // L1
   {
-    id: 1, code: 'PUMCH', name: '北京协和医院',
+    id: 1, code: 'PUMCH', name: '南充市中心医院',
     parentId: null, path: '/1/', kind: 'hospital', level: 1,
     hisCode: 'PUMCH-001', managerName: '院办',
     bedCount: 1800, staffCount: 4200, status: 'active',
@@ -633,7 +633,7 @@ export const users: UserItem[] = [
     username: 'admin',
     remark: '系统超级管理员（实施期默认账号）',
   }),
-  mkUser(19, 'AUD-001', 'auditor1', '苏明月', '审计员', 1, '北京协和医院', ['auditor'], 'active', {
+  mkUser(19, 'AUD-001', 'auditor1', '苏明月', '审计员', 1, '南充市中心医院', ['auditor'], 'active', {
     joinedAt: '2025-04-10T00:00:00Z', lastLoginAt: '2026-05-19T16:30:00Z', mfaEnabled: true,
     remark: '院感办 / 等保审计专员',
   }),

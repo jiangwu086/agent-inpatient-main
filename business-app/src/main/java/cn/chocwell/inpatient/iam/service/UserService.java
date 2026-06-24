@@ -143,10 +143,12 @@ public class UserService {
         if (Boolean.FALSE.equals(u.getEditableLocally())) {
             throw new BusinessException(ErrorCode.FORBIDDEN, "HIS 同步用户不允许本地编辑");
         }
+        if (req.getStaffNo() != null) u.setStaffNo(req.getStaffNo());
         if (req.getDisplayName() != null) u.setDisplayName(req.getDisplayName());
         if (req.getPhone() != null) u.setPhone(req.getPhone());
         if (req.getEmail() != null) u.setEmail(req.getEmail());
         if (req.getStatus() != null) u.setStatus(req.getStatus());
+        if (req.getMustChangePassword() != null) u.setMustChangePassword(req.getMustChangePassword());
         userMapper.updateById(u);
 
         UserExt ext = new UserExt();
@@ -300,16 +302,26 @@ public class UserService {
         d.setSourceId((String) row.get("sourceId"));
         d.setSyncVersion((String) row.get("syncVersion"));
         d.setEditableLocally((Boolean) row.get("editableLocally"));
-        Object la = row.get("lastLoginAt");
-        if (la instanceof OffsetDateTime) d.setLastLoginAt((OffsetDateTime) la);
-        Object ja = row.get("joinedAt");
-        if (ja instanceof OffsetDateTime) d.setJoinedAt((OffsetDateTime) ja);
-        Object sa = row.get("syncedAt");
-        if (sa instanceof OffsetDateTime) d.setSyncedAt((OffsetDateTime) sa);
+        d.setLastLoginAt(asOdt(row.get("lastLoginAt")));
+        d.setJoinedAt(asOdt(row.get("joinedAt")));
+        d.setSyncedAt(asOdt(row.get("syncedAt")));
+    }
+
+    private static OffsetDateTime asOdt(Object v) {
+        if (v == null) return null;
+        if (v instanceof OffsetDateTime o) return o;
+        if (v instanceof java.sql.Timestamp t) return t.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        if (v instanceof java.util.Date d) return d.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        return null;
     }
 
     public User findByUsername(String username) {
         QueryWrapper<User> qw = new QueryWrapper<User>().eq("username", username).isNull("deleted_at");
         return userMapper.selectOne(qw);
+    }
+
+    public User findById(Long id) {
+        if (id == null) return null;
+        return userMapper.selectById(id);
     }
 }

@@ -44,7 +44,7 @@ public class AdrReportController {
     @RequiresPermission("adr:create")
     @AuditLog(action = "adr_create", resourceType = "adr_report",
               module = "workbench", category = "data", risk = "high")
-    public Result<AdrReportDto> create(@RequestBody AdrReportDto req) {
+    public Result<AdrReportDto> create(@RequestBody @jakarta.validation.Valid AdrReportDto req) {
         return Result.ok(service.create(req));
     }
 }

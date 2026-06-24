@@ -7,9 +7,10 @@
         g.code,
         g.name,
         g.description,
+        g.dag_json AS "dagJson",
         g.status,
-        g.created_at  AS createdAt,
-        g.updated_at  AS lastModifiedAt
+        g.created_at  AS "createdAt",
+        g.updated_at  AS "lastModifiedAt"
     </sql>
 
     <select id="selectGroupPage" resultType="java.util.LinkedHashMap">

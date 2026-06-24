@@ -155,6 +155,15 @@ export const billingChargeApi = {
       () => ({ ok: true }),
     );
   },
+
+  /** 取消加收：标记为不再向 HIS 推送 */
+  cancel(id: string, reason?: string): Promise<{ ok: true }> {
+    return call<{ ok: true }>(
+      `/api/v1/his/billing-charges/${id}/_cancel`,
+      { method: 'POST', data: { reason } },
+      () => ({ ok: true }),
+    );
+  },
 };
 
 // ─── 2) HIS Push Logs ─────────────────────────────────────
@@ -298,8 +307,8 @@ export interface PharmacistDecidePayload {
 }
 
 export interface SignoffResult {
-  prescriptionId: number;
-  signoff: PrescriptionSignoff;
+  prescriptionId: number | string;
+  signoff?: PrescriptionSignoff | null;
 }
 
 function pickSignoff(prescriptionId: number): PrescriptionSignoff | undefined {
@@ -324,14 +333,15 @@ export const signoffApi = {
   },
 
   pharmacistDecide(prescriptionId: number | string, payload: PharmacistDecidePayload): Promise<SignoffResult> {
+    const decision = payload.decision === 'approve' ? 'accept' : payload.decision;
     return call<SignoffResult>(
-      `/api/v1/his/signoffs/${prescriptionId}/_pharmacist-decide`,
-      { method: 'POST', data: payload },
+      '/api/v1/his/signoffs/_pharmacist-decide',
+      { method: 'POST', data: { reviewId: prescriptionId, decision, comment: payload.note, ssoTicket: payload.ssoTicket } },
       () => {
         const sg = pickSignoff(Number(prescriptionId)) ?? ({ status: 'pharmacist_decided' } as PrescriptionSignoff);
         return {
-          prescriptionId: Number(prescriptionId),
-          signoff: { ...sg, status: 'pharmacist_decided', pharmacistDecision: payload.decision },
+          prescriptionId,
+          signoff: { ...sg, status: 'pharmacist_decided', pharmacistDecision: decision },
         };
       },
     );

@@ -36,8 +36,19 @@ public class AdrSubmissionController {
     @GetMapping("/{id}")
     @Operation(summary = "ADR 外报详情")
     @RequiresPermission("adr:submit_nmpa")
-    public Result<Map<String, Object>> detail(@PathVariable Long id) {
-        return Result.ok(service.detail(id));
+    public Result<Map<String, Object>> detail(@PathVariable String id) {
+        return Result.ok(service.detail(parseAdrId(id)));
+    }
+
+    /** 兼容前端"ADR-9000001"和裸"9000001"两种 id 形式。 */
+    private static Long parseAdrId(String raw) {
+        if (raw == null) return null;
+        String s = raw.startsWith("ADR-") ? raw.substring(4) : raw;
+        try { return Long.parseLong(s); }
+        catch (Exception e) {
+            throw new cn.chocwell.inpatient.common.api.BusinessException(
+                cn.chocwell.inpatient.common.api.ErrorCode.NOT_FOUND, "adr id 无效: " + raw);
+        }
     }
 
     @PostMapping("/_submit")
@@ -53,8 +64,8 @@ public class AdrSubmissionController {
     @PostMapping("/{id}/_query-ack")
     @Operation(summary = "主动查国家系统状态")
     @RequiresPermission("adr:submit_nmpa")
-    public Result<Map<String, Object>> queryAck(@PathVariable Long id) {
-        var s = service.queryAck(id);
+    public Result<Map<String, Object>> queryAck(@PathVariable String id) {
+        var s = service.queryAck(parseAdrId(id));
         return Result.ok(service.detail(s.getId()));
     }
 
@@ -63,10 +74,10 @@ public class AdrSubmissionController {
     @RequiresPermission("adr:submit_nmpa")
     @AuditLog(action = "adr_withdraw", resourceType = "adr_external_submission",
               module = "his", category = "data", risk = "high")
-    public Result<Map<String, Object>> withdraw(@PathVariable Long id,
+    public Result<Map<String, Object>> withdraw(@PathVariable String id,
                                                 @RequestBody(required = false) Map<String, Object> body) {
         String reason = body == null ? null : String.valueOf(body.get("reason"));
-        var s = service.withdraw(id, reason);
+        var s = service.withdraw(parseAdrId(id), reason);
         return Result.ok(service.detail(s.getId()));
     }
 
@@ -75,8 +86,8 @@ public class AdrSubmissionController {
     @RequiresPermission("adr:submit_nmpa")
     @AuditLog(action = "adr_resubmit", resourceType = "adr_external_submission",
               module = "his", category = "data", risk = "high")
-    public Result<Map<String, Object>> resubmit(@PathVariable Long id) {
-        var s = service.resubmit(id);
+    public Result<Map<String, Object>> resubmit(@PathVariable String id) {
+        var s = service.resubmit(parseAdrId(id));
         return Result.ok(service.detail(s.getId()));
     }
 }

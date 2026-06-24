@@ -37,6 +37,18 @@ public class SettingsController {
         this.licenseService = licenseService;
     }
 
+    // ─── 聚合读取（页面初始化一次拉全部 section）────
+    @GetMapping("/_all")
+    @Operation(summary = "聚合返回所有配置 section，页面初始化用")
+    @RequiresPermission("system:settings_manage")
+    public Result<Map<String, Object>> getAll() {
+        Map<String, Object> out = new LinkedHashMap<>();
+        for (String section : List.of("llm", "smtp", "sms", "password", "security", "backup", "system")) {
+            out.put(section, configService.getSection(section));
+        }
+        return Result.ok(out);
+    }
+
     // ─── LLM ────────────────────────────────────────
     @GetMapping("/llm")
     @Operation(summary = "LLM 配置")
@@ -123,7 +135,9 @@ public class SettingsController {
     @PostMapping("/smtp/_test")
     @RequiresPermission("system:settings_manage")
     public Result<Map<String, Object>> testSmtp(@RequestBody(required = false) Map<String, Object> body) {
-        return Result.ok(Map.of("ok", true, "message", "SMTP test stub (B6 placeholder)"));
+        throw new cn.chocwell.inpatient.common.api.BusinessException(
+            cn.chocwell.inpatient.common.api.ErrorCode.BUSINESS,
+            "SMTP 真实连通性测试尚未接入，不能返回模拟成功");
     }
 
     // ─── SMS ────────────────────────────────────────

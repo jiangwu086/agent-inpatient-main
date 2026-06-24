@@ -1,18 +1,19 @@
 // 智能体详情页 (/agents/:id)
-import { useMemo, useState } from 'react';
+import { useState, useEffect } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Space, Tabs, Table, Tooltip, message, Modal } from 'antd';
 import {
   ArrowLeftOutlined, EditOutlined, PlayCircleOutlined, RobotOutlined,
   PoweroffOutlined, BranchesOutlined, RollbackOutlined, CopyOutlined,
-  PlusOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { agents as mockAgents, stageInfo } from '@/mock/agents';
+import { stageInfo } from '@/mock/agents';  // 静态枚举（stage 显示用）
 import { Surface, StatusPill } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApi';
-import { agentApi } from '@/api/agent';
-import type { AgentItem, AgentDailyStat, AgentVersion } from '@/types';
+import { useQueryClient } from '@tanstack/react-query';
+import { agentApi, agentExecutionApi } from '@/api/agent';
+import type { AgentItem, AgentDailyStat, AgentVersion, AgentExecutionItem } from '@/types';
 
 // ─── helpers ───────────────────────────────────────────
 const fmtNum = (n: number) => n.toLocaleString('zh-CN');
@@ -41,65 +42,57 @@ const versionStatusTone = (s: AgentVersion['status']) => {
 const versionStatusLabel = (s: AgentVersion['status']) =>
   ({ active: '当前版本', testing: '测试中', canary: '灰度', draft: '草稿', archived: '历史' }[s] ?? s);
 
-// 假执行历史 mock
-function genExecutions(agent: AgentItem) {
-  const seed = agent.id;
-  const out: Array<{
-    id: string; date: string; time: string; patient: string;
-    trigger: string; status: 'completed' | 'failed'; risk: string;
-    durationMs: number; tokens: number; accepted: boolean;
-  }> = [];
-  const names = ['王某某', '李某某', '赵某某', '钱某某', '孙某某', '吴某某', '周某某', '郑某某'];
-  for (let i = 0; i < 20; i++) {
-    const d = new Date('2026-05-19');
-    d.setHours(d.getHours() - i * 3);
-    const failed = (seed + i) % 11 === 0;
-    out.push({
-      id: `exec-${9900 - i}`,
-      date: d.toISOString().slice(0, 10),
-      time: d.toISOString().slice(11, 16),
-      patient: `${names[(seed + i) % names.length]} ${String(i % 28 + 1).padStart(2, '0')}-${String((i * 3) % 28 + 1).padStart(2, '0')}`,
-      trigger: ['event', 'manual', 'cron', 'cohort'][(seed + i) % 4],
-      status: failed ? 'failed' : 'completed',
-      risk: failed ? '' : ['high', 'medium', 'normal'][(seed + i) % 3],
-      durationMs: 1800 + ((seed * 11 + i * 37) % 7000),
-      tokens: failed ? 0 : 500 + ((seed * 5 + i * 17) % 800),
-      accepted: !failed && (seed + i) % 4 !== 0,
-    });
-  }
-  return out;
-}
-
 // ─── 主组件 ─────────────────────────────────────────────
 export default function AgentDetail() {
   useHideChromeOnMount();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const numericId = Number(id);
+  const qc = useQueryClient();
+  const numericId = String(id ?? '');
+  const valid = !!numericId && numericId !== 'undefined';
   const { data: agentData } = useApiQuery(
     ['agent', numericId],
-    () => agentApi.get(numericId),
-    { enabled: !Number.isNaN(numericId) },
+    () => agentApi.get(numericId as any),
+    { enabled: valid },
   );
-  const agent: AgentItem = useMemo(
-    () => agentData ?? mockAgents.find((a) => String(a.id) === id) ?? mockAgents[0],
-    [agentData, id],
+  const { data: executionData } = useApiQuery(
+    ['agent', numericId, 'executions'],
+    () => agentExecutionApi.list({ agentId: numericId, page: 1, size: 50 } as any),
+    { enabled: valid },
   );
-
-  const [paused, setPaused] = useState(agent.status === 'paused');
-
-  const executions = useMemo(() => genExecutions(agent), [agent]);
+  const agent: AgentItem | undefined = agentData;
+  const [paused, setPaused] = useState(false);
+  useEffect(() => { if (agent) setPaused(agent.status === 'paused'); }, [agent]);
+  const executions = executionData ?? [];
+  if (!agent) {
+    return (
+      <div style={{ margin: -24, height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff' }}>
+        <EmptyState
+          icon="agent"
+          title="Agent 不存在"
+          action={{ label: '返回列表', onClick: () => navigate('/agents'), type: 'default' }}
+        />
+      </div>
+    );
+  }
   const stats = agent.dailyStats ?? [];
 
-  // 7d 调用 = 后 7 天 sum
-  const last7d = stats.slice(-7);
-  const sum7dInvocations = last7d.reduce((s, x) => s + x.invocations, 0);
-  const sum7dAccepted = last7d.reduce((s, x) => s + x.accepted, 0);
-  const avgDur7d = last7d.length > 0
-    ? Math.round(last7d.reduce((s, x) => s + x.avgDurationMs, 0) / last7d.length)
-    : agent.avgDurationMs ?? 0;
-  const sum7dTokens = last7d.reduce((s, x) => s + x.tokenCost, 0);
-  const acceptRate7d = sum7dInvocations > 0 ? sum7dAccepted / sum7dInvocations : (agent.acceptanceRate ?? 0);
+  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const recent7d = executions.filter((e) => e.startedAt && new Date(e.startedAt).getTime() >= sevenDaysAgo);
+  const completed7d = recent7d.filter((e) => {
+    const status = e.status as string;
+    return status === 'completed' || status === 'success';
+  });
+  const durations7d = completed7d
+    .map((e) => e.durationMs)
+    .filter((v): v is number => typeof v === 'number' && v > 0);
+  const sum7dInvocations = recent7d.length;
+  const avgDur7d = durations7d.length > 0
+    ? Math.round(durations7d.reduce((s, x) => s + x, 0) / durations7d.length)
+    : 0;
+  const decided7d = recent7d.filter((e) => !!e.decision);
+  const accepted7d = decided7d.filter((e) => e.decision === 'approve');
+  const acceptRate7d = decided7d.length > 0 ? accepted7d.length / decided7d.length : undefined;
 
   const togglePause = () => {
     setPaused((p) => {
@@ -173,7 +166,7 @@ export default function AgentDetail() {
             <Button size="small" icon={<EditOutlined />}
               onClick={() => navigate(`/agents/${agent.id}/edit`)}>编辑</Button>
             <Button size="small" type="primary" icon={<PlayCircleOutlined />}
-              onClick={() => message.info('立即执行（mock）')}>立即执行</Button>
+              onClick={() => message.info('请在患者或群组上下文中执行该智能体')}>立即执行</Button>
           </Space>
         </div>
         {agent.description && (
@@ -196,7 +189,7 @@ export default function AgentDetail() {
                 sum7dInvocations={sum7dInvocations}
                 acceptRate7d={acceptRate7d}
                 avgDur7d={avgDur7d}
-                sum7dTokens={sum7dTokens}
+                stats={stats}
                 executions={executions}
               /> },
             { key: 'config', label: 'Prompt + 模型 + 工具',
@@ -214,46 +207,50 @@ export default function AgentDetail() {
 }
 
 // ─── Tab 1: 概览 ───────────────────────────────────────
-function OverviewTab({ agent, sum7dInvocations, acceptRate7d, avgDur7d, sum7dTokens, executions }: {
+function OverviewTab({ agent, sum7dInvocations, acceptRate7d, avgDur7d, stats, executions }: {
   agent: AgentItem;
   sum7dInvocations: number;
-  acceptRate7d: number;
+  acceptRate7d?: number;
   avgDur7d: number;
-  sum7dTokens: number;
-  executions: ReturnType<typeof genExecutions>;
+  stats: AgentDailyStat[];
+  executions: AgentExecutionItem[];
 }) {
-  const stats = agent.dailyStats ?? [];
   return (
     <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 16 }}>
       {/* KPI 4 卡 */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
         <KpiCard label="近 7 天调用" value={fmtNum(sum7dInvocations)} sub={`日均 ${fmtNum(Math.round(sum7dInvocations / 7))}`} color="#0f172a" />
-        <KpiCard label="采纳率" value={`${Math.round(acceptRate7d * 100)}%`} sub="药师确认/输出" color="#16a34a" />
-        <KpiCard label="平均耗时" value={`${(avgDur7d / 1000).toFixed(1)}s`} sub="P50 单次调用" color="#0f172a" />
-        <KpiCard label="Token 成本" value={`¥${(sum7dTokens / 1000 * 0.02).toFixed(2)}`} sub={`${fmtNum(Math.round(sum7dTokens / 1000))}K tokens`} color="#2563eb" />
+        {acceptRate7d != null && (
+          <KpiCard label="采纳率" value={`${Math.round(acceptRate7d * 100)}%`} sub="药师确认/输出" color="#16a34a" />
+        )}
+        {avgDur7d > 0 && (
+          <KpiCard label="平均耗时" value={formatDuration(avgDur7d)} sub="真实执行均值" color="#0f172a" />
+        )}
       </div>
 
       {/* 两个趋势图 */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
-        <Surface padding={14}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>
-              14 天调用趋势
+      {stats.length > 0 && (
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+          <Surface padding={14}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>
+                14 天调用趋势
+              </div>
+              <div style={{ fontSize: 11, color: '#94a3b8' }}>柱：每日调用次数</div>
             </div>
-            <div style={{ fontSize: 11, color: '#94a3b8' }}>柱：每日调用次数</div>
-          </div>
-          <InvocationBars stats={stats} />
-        </Surface>
-        <Surface padding={14}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
-            <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>
-              14 天采纳率趋势
+            <InvocationBars stats={stats} />
+          </Surface>
+          <Surface padding={14}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 10 }}>
+              <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a' }}>
+                14 天采纳率趋势
+              </div>
+              <div style={{ fontSize: 11, color: '#94a3b8' }}>线：药师采纳率</div>
             </div>
-            <div style={{ fontSize: 11, color: '#94a3b8' }}>线：药师采纳率</div>
-          </div>
-          <AcceptanceLine stats={stats} />
-        </Surface>
-      </div>
+            <AcceptanceLine stats={stats} />
+          </Surface>
+        </div>
+      )}
 
       {/* 最近 5 条执行 + 关联群组 */}
       <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 12 }}>
@@ -262,6 +259,7 @@ function OverviewTab({ agent, sum7dInvocations, acceptRate7d, avgDur7d, sum7dTok
             最近 5 条执行
           </div>
           <div style={{ display: 'flex', flexDirection: 'column' }}>
+            {executions.length === 0 && <EmptyInline text="暂无真实执行记录" />}
             {executions.slice(0, 5).map((e) => (
               <div key={e.id} style={{
                 display: 'flex', alignItems: 'center', gap: 10,
@@ -271,18 +269,17 @@ function OverviewTab({ agent, sum7dInvocations, acceptRate7d, avgDur7d, sum7dTok
                 <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb', minWidth: 80 }}>
                   {e.id}
                 </code>
-                <span style={{ flex: 1, color: '#0f172a' }}>{e.patient}</span>
-                <StatusPill tone={
-                  e.status === 'failed' ? 'danger' :
-                  e.risk === 'high' ? 'danger' : e.risk === 'medium' ? 'warning' : 'success'
-                }>
-                  {e.status === 'failed' ? '失败' : e.risk === 'high' ? '高' : e.risk === 'medium' ? '中' : '正常'}
+                <span style={{ flex: 1, color: '#0f172a' }}>
+                  {e.patientName || e.patientMrn || '—'}
+                </span>
+                <StatusPill tone={executionStatusTone(e.status)}>
+                  {executionStatusLabel(e.status)}
                 </StatusPill>
                 <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#64748b', minWidth: 50, textAlign: 'right' }}>
-                  {(e.durationMs / 1000).toFixed(1)}s
+                  {formatDuration(e.durationMs)}
                 </span>
                 <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#64748b', minWidth: 90, textAlign: 'right' }}>
-                  {e.date} {e.time}
+                  {fmtDateTime(e.startedAt)}
                 </span>
               </div>
             ))}
@@ -297,9 +294,9 @@ function OverviewTab({ agent, sum7dInvocations, acceptRate7d, avgDur7d, sum7dTok
           <KVRow k="适用阶段" v={agent.stages.map((s) => stageInfo[s].label).join(' / ')} />
           <KVRow k="触发方式" v={agent.triggerTypes.map((t) => ({ event: '事件', cohort: '群组', cron: '定时', manual: '人工' } as Record<string, string>)[t] ?? t).join(' / ')} />
           <KVRow k="触发事件" v={agent.triggerEvent ?? '—'} mono />
-          <KVRow k="关联工具" v={`${agent.skills?.length ?? agent.toolCount} 个`} />
+          {(agent.skills?.length ?? 0) > 0 && <KVRow k="关联工具" v={`${agent.skills?.length ?? 0} 个`} />}
           <KVRow k="当前版本" v={`v${agent.currentVersion}`} mono />
-          <KVRow k="模型" v={agent.model} mono />
+          {agent.model && <KVRow k="模型" v={agent.model} mono />}
           <KVRow k="优先级" v={agent.priority ?? '—'} />
         </Surface>
       </div>
@@ -310,90 +307,117 @@ function OverviewTab({ agent, sum7dInvocations, acceptRate7d, avgDur7d, sum7dTok
 // ─── Tab 2: Prompt + 模型 + 工具 ─────────────────────
 function ConfigTab({ agent }: { agent: AgentItem }) {
   const [showSchema, setShowSchema] = useState(false);
+  const defaultSystemPrompt = '你是临床药师，请基于患者档案做专业判断。';
+  const hasSystemPrompt = !!agent.systemPrompt?.trim() && agent.systemPrompt.trim() !== defaultSystemPrompt;
+  const hasUserPrompt = !!agent.promptTemplate?.trim();
+  const hasInputSchema = !!agent.inputSchema?.trim() && agent.inputSchema.trim() !== '{}';
+  const hasOutputSchema = !!agent.outputSchema?.trim() && agent.outputSchema.trim() !== '{}';
+  const hasSchema = hasInputSchema || hasOutputSchema;
+  const hasModelConfig = !!agent.model || agent.temperature != null || agent.maxTokens != null;
+  const skills = agent.skills ?? [];
+  const hasAnyConfig = hasSystemPrompt || hasUserPrompt || hasModelConfig || skills.length > 0 || hasSchema;
   return (
     <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* 系统 Prompt */}
-      <SectionHeader title="系统 Prompt" subtitle="角色定义 / 输出约束" />
-      <CodeBlock value={agent.systemPrompt ?? '（未配置）'} />
+      {hasSystemPrompt && (
+        <>
+          <SectionHeader title="系统 Prompt" subtitle="角色定义 / 输出约束" />
+          <CodeBlock value={agent.systemPrompt!} />
+        </>
+      )}
 
       {/* 用户 Prompt 模板 */}
-      <SectionHeader title="用户 Prompt 模板" subtitle={`运行时占位符以 {{xxx}} 形式注入`} />
-      <PromptWithHighlight value={agent.promptTemplate ?? '（未配置）'} />
+      {hasUserPrompt && (
+        <>
+          <SectionHeader title="用户 Prompt 模板" subtitle={`运行时占位符以 {{xxx}} 形式注入`} />
+          <PromptWithHighlight value={agent.promptTemplate!} />
+        </>
+      )}
 
       {/* 模型卡片 */}
-      <SectionHeader title="模型配置" />
-      <Surface padding={14}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-          <ModelStat label="LLM" value={agent.model} mono />
-          <ModelStat label="Temperature" value={(agent.temperature ?? 0.3).toFixed(2)} mono />
-          <ModelStat label="Max Tokens" value={String(agent.maxTokens ?? 2048)} mono />
-          <ModelStat label="上下文长度" value="32K" mono />
-        </div>
-      </Surface>
+      {hasModelConfig && (
+        <>
+          <SectionHeader title="模型配置" />
+          <Surface padding={14}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
+              {agent.model && <ModelStat label="LLM" value={agent.model} mono />}
+              {agent.temperature != null && <ModelStat label="Temperature" value={agent.temperature.toFixed(2)} mono />}
+              {agent.maxTokens != null && <ModelStat label="Max Tokens" value={String(agent.maxTokens)} mono />}
+            </div>
+          </Surface>
+        </>
+      )}
 
       {/* 工具 / Skill */}
-      <SectionHeader title="关联工具 / Skill" subtitle={`共 ${agent.skills?.length ?? agent.toolCount} 个`} />
-      <Surface padding={0}>
-        {(agent.skills ?? []).length === 0 && (
-          <div style={{ padding: 24, textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>
-            未配置工具
-          </div>
-        )}
-        {(agent.skills ?? []).map((s, i) => (
-          <div key={s.id} style={{
-            display: 'flex', alignItems: 'center', gap: 12,
-            padding: '12px 14px',
-            borderBottom: i < (agent.skills?.length ?? 0) - 1 ? '1px solid rgba(9,9,11,0.04)' : 'none',
-          }}>
-            <StatusPill tone={s.type === 'rag' ? 'info' : s.type === 'external_api' ? 'warning' : 'accent'}>
-              {s.type}
-            </StatusPill>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontSize: 13, fontWeight: 500, color: '#09090b' }}>{s.name}</div>
-              <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>{s.description}</div>
-            </div>
-            <span style={{
-              fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#64748b',
-              fontVariantNumeric: 'tabular-nums', minWidth: 80, textAlign: 'right',
-            }}>
-              调用 {fmtNum(100 + s.id % 700)} 次
-            </span>
-          </div>
-        ))}
-      </Surface>
+      {skills.length > 0 && (
+        <>
+          <SectionHeader title="关联工具 / Skill" subtitle={`共 ${skills.length} 个`} />
+          <Surface padding={0}>
+            {skills.map((s, i) => (
+              <div key={s.id} style={{
+                display: 'flex', alignItems: 'center', gap: 12,
+                padding: '12px 14px',
+                borderBottom: i < skills.length - 1 ? '1px solid rgba(9,9,11,0.04)' : 'none',
+              }}>
+                <StatusPill tone={s.type === 'rag' ? 'info' : s.type === 'external_api' ? 'warning' : 'accent'}>
+                  {s.type}
+                </StatusPill>
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <div style={{ fontSize: 13, fontWeight: 500, color: '#09090b' }}>{s.name}</div>
+                  {s.description && <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>{s.description}</div>}
+                </div>
+                <StatusPill tone="success">已关联</StatusPill>
+              </div>
+            ))}
+          </Surface>
+        </>
+      )}
 
       {/* Input/Output Schema */}
-      <SectionHeader
-        title="输入 / 输出 Schema"
-        action={
-          <Button size="small" type="link" onClick={() => setShowSchema((v) => !v)}>
-            {showSchema ? '收起' : '展开'} JSON
-          </Button>
-        }
-      />
-      {showSchema && (
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
-          <Surface padding={0}>
-            <div style={{ padding: '8px 12px', fontSize: 11, color: '#71717a', borderBottom: '1px solid rgba(9,9,11,0.04)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-              Input Schema
+      {hasSchema && (
+        <>
+          <SectionHeader
+            title="输入 / 输出 Schema"
+            action={
+              <Button size="small" type="link" onClick={() => setShowSchema((v) => !v)}>
+                {showSchema ? '收起' : '展开'} JSON
+              </Button>
+            }
+          />
+          {showSchema && (
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              {hasInputSchema && (
+                <Surface padding={0}>
+                  <div style={{ padding: '8px 12px', fontSize: 11, color: '#71717a', borderBottom: '1px solid rgba(9,9,11,0.04)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+                    Input Schema
+                  </div>
+                  <pre style={{
+                    margin: 0, padding: 12, background: '#0f172a', color: '#e2e8f0',
+                    fontFamily: "'JetBrains Mono', monospace", fontSize: 11, lineHeight: 1.55,
+                    maxHeight: 320, overflow: 'auto',
+                  }}>{agent.inputSchema}</pre>
+                </Surface>
+              )}
+              {hasOutputSchema && (
+                <Surface padding={0}>
+                  <div style={{ padding: '8px 12px', fontSize: 11, color: '#71717a', borderBottom: '1px solid rgba(9,9,11,0.04)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+                    Output Schema
+                  </div>
+                  <pre style={{
+                    margin: 0, padding: 12, background: '#0f172a', color: '#e2e8f0',
+                    fontFamily: "'JetBrains Mono', monospace", fontSize: 11, lineHeight: 1.55,
+                    maxHeight: 320, overflow: 'auto',
+                  }}>{agent.outputSchema}</pre>
+                </Surface>
+              )}
             </div>
-            <pre style={{
-              margin: 0, padding: 12, background: '#0f172a', color: '#e2e8f0',
-              fontFamily: "'JetBrains Mono', monospace", fontSize: 11, lineHeight: 1.55,
-              maxHeight: 320, overflow: 'auto',
-            }}>{agent.inputSchema ?? '（未配置）'}</pre>
-          </Surface>
-          <Surface padding={0}>
-            <div style={{ padding: '8px 12px', fontSize: 11, color: '#71717a', borderBottom: '1px solid rgba(9,9,11,0.04)', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-              Output Schema
-            </div>
-            <pre style={{
-              margin: 0, padding: 12, background: '#0f172a', color: '#e2e8f0',
-              fontFamily: "'JetBrains Mono', monospace", fontSize: 11, lineHeight: 1.55,
-              maxHeight: 320, overflow: 'auto',
-            }}>{agent.outputSchema ?? '（未配置）'}</pre>
-          </Surface>
-        </div>
+          )}
+        </>
+      )}
+      {!hasAnyConfig && (
+        <Surface padding={0}>
+          <EmptyInline text="暂无 Prompt、工具或 Schema 配置" />
+        </Surface>
       )}
     </div>
   );
@@ -404,6 +428,8 @@ function VersionTriggerTab({ agent }: { agent: AgentItem }) {
   const versions = agent.versionHistory ?? [];
   const current = versions.find((v) => v.status === 'active') ?? versions[0];
   const [triggers, setTriggers] = useState(agent.triggers ?? []);
+  const qc = useQueryClient();
+  const numericId = agent.id;
 
   const toggleTrigger = (tid: string) => {
     setTriggers((arr) => arr.map((t) => t.id === tid ? { ...t, enabled: !t.enabled } : t));
@@ -421,7 +447,7 @@ function VersionTriggerTab({ agent }: { agent: AgentItem }) {
                 v{current.version}
               </span>
               <StatusPill tone={versionStatusTone(current.status)} dot>{versionStatusLabel(current.status)}</StatusPill>
-              {current.canaryPct != null && (
+              {(current.canaryPct ?? 0) > 0 && (
                 <StatusPill tone="info">灰度 {current.canaryPct}%</StatusPill>
               )}
             </Space>
@@ -430,9 +456,11 @@ function VersionTriggerTab({ agent }: { agent: AgentItem }) {
             </Space>
           </div>
           <div style={{ marginTop: 10, fontSize: 13, color: '#475569', lineHeight: 1.6 }}>{current.changelog}</div>
-          <div style={{ marginTop: 8, fontSize: 11, color: '#71717a' }}>
-            {current.createdBy} · {fmtDateTime(current.createdAt)}
-          </div>
+          {formatVersionMeta(current) && (
+            <div style={{ marginTop: 8, fontSize: 11, color: '#71717a' }}>
+              {formatVersionMeta(current)}
+            </div>
+          )}
         </Surface>
       )}
 
@@ -460,14 +488,16 @@ function VersionTriggerTab({ agent }: { agent: AgentItem }) {
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
                 <StatusPill tone={versionStatusTone(v.status)} dot>{versionStatusLabel(v.status)}</StatusPill>
-                {v.canaryPct != null && <StatusPill tone="info">{v.canaryPct}%</StatusPill>}
+                {(v.canaryPct ?? 0) > 0 && <StatusPill tone="info">{v.canaryPct}%</StatusPill>}
               </div>
               <div style={{ fontSize: 12, color: '#3f3f46', lineHeight: 1.6, marginBottom: 4 }}>
                 {v.changelog}
               </div>
-              <div style={{ fontSize: 11, color: '#94a3b8' }}>
-                {v.createdBy} · {fmtDateTime(v.createdAt)}
-              </div>
+              {formatVersionMeta(v) && (
+                <div style={{ fontSize: 11, color: '#94a3b8' }}>
+                  {formatVersionMeta(v)}
+                </div>
+              )}
             </div>
             <div style={{ display: 'flex', alignItems: 'flex-start', gap: 4 }}>
               {v.status !== 'active' && (
@@ -480,7 +510,18 @@ function VersionTriggerTab({ agent }: { agent: AgentItem }) {
                       onClick={() => Modal.confirm({
                         title: `确认回滚到 v${v.version}？`,
                         content: '当前 active 版本会被存档，此版本将成为新的 active。',
-                        onOk: () => message.success(`已回滚到 v${v.version}`),
+                        centered: true,
+                        onOk: async () => {
+                          try {
+                            await agentApi.rollback(numericId, v.version);
+                            message.success(`已回滚到 v${v.version}`);
+                            qc.invalidateQueries({ queryKey: ['agent', 'agent', numericId] });
+                            qc.invalidateQueries({ queryKey: ['agent', 'agent', numericId, 'versions'] });
+                          } catch (e: any) {
+                            message.error(e?.message || '回滚失败');
+                            throw e;
+                          }
+                        },
                       })}>回滚</Button>
                   </Tooltip>
                 </>
@@ -494,11 +535,6 @@ function VersionTriggerTab({ agent }: { agent: AgentItem }) {
       <SectionHeader
         title="触发规则"
         subtitle="决定智能体何时被自动调用"
-        action={
-          <Button size="small" icon={<PlusOutlined />} onClick={() => message.info('打开新增触发规则（mock）')}>
-            新建触发规则
-          </Button>
-        }
       />
       <Surface padding={0}>
         {triggers.length === 0 && (
@@ -545,65 +581,81 @@ function VersionTriggerTab({ agent }: { agent: AgentItem }) {
 // ─── Tab 4: 执行历史 + 统计 ──────────────────────────
 function HistoryTab({ agent, executions }: {
   agent: AgentItem;
-  executions: ReturnType<typeof genExecutions>;
+  executions: AgentExecutionItem[];
 }) {
   const stats = agent.dailyStats ?? [];
-  const totalInv = stats.reduce((s, x) => s + x.invocations, 0);
-  const weekInv = stats.slice(-7).reduce((s, x) => s + x.invocations, 0);
-  const avgDur = stats.length > 0
-    ? Math.round(stats.reduce((s, x) => s + x.avgDurationMs, 0) / stats.length)
+  const sevenDaysAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const weekExecutions = executions.filter((e) => e.startedAt && new Date(e.startedAt).getTime() >= sevenDaysAgo);
+  const durations = executions
+    .map((e) => e.durationMs)
+    .filter((v): v is number => typeof v === 'number' && v > 0);
+  const avgDur = durations.length > 0
+    ? Math.round(durations.reduce((s, x) => s + x, 0) / durations.length)
     : 0;
-  const totalTokens = stats.reduce((s, x) => s + x.tokenCost, 0);
+  const hasDuration = executions.some((e) => typeof e.durationMs === 'number' && e.durationMs > 0);
+  const hasDecision = executions.some((e) => !!e.decision);
+  const executionColumns = [
+    { title: 'Exec ID', dataIndex: 'id', width: 100, render: (v: string) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb' }}>{v}</code> },
+    { title: '时间', dataIndex: 'startedAt', width: 150, render: (v: string) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#64748b' }}>{fmtDateTime(v)}</span> },
+    { title: '患者', width: 160, render: (_: unknown, r: AgentExecutionItem) => r.patientName || r.patientMrn || '—' },
+    { title: '触发', dataIndex: 'trigger', width: 80, render: (t: string) => <StatusPill tone="neutral">{({ event: '事件', manual: '人工', cron: '定时', cohort: '群组' } as Record<string, string>)[t] ?? t}</StatusPill> },
+    { title: '状态', dataIndex: 'status', width: 90, render: (s: string) => <StatusPill tone={executionStatusTone(s)} dot>{executionStatusLabel(s)}</StatusPill> },
+    ...(hasDuration ? [
+      { title: '耗时', dataIndex: 'durationMs', width: 90, align: 'right' as const, render: (v: number) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{formatDuration(v)}</span> },
+    ] : []),
+    ...(hasDecision ? [
+      { title: '决策', dataIndex: 'decision', width: 90, render: (v: string) => <StatusPill tone={v === 'approve' ? 'success' : v === 'reject' ? 'danger' : 'warning'}>{decisionLabel(v)}</StatusPill> },
+    ] : []),
+  ];
 
   return (
     <div style={{ padding: 16, overflowY: 'auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
       {/* 统计 4 卡 */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12 }}>
-        <KpiCard label="累计调用 (14d)" value={fmtNum(totalInv)} sub="近 14 天总量" color="#0f172a" />
-        <KpiCard label="本周调用" value={fmtNum(weekInv)} sub="近 7 天" color="#2563eb" />
-        <KpiCard label="平均耗时" value={`${(avgDur / 1000).toFixed(1)}s`} sub="P50" color="#0f172a" />
-        <KpiCard label="累计 Tokens" value={`${fmtNum(Math.round(totalTokens / 1000))}K`} sub={`约 ¥${(totalTokens / 1000 * 0.02).toFixed(2)}`} color="#16a34a" />
+        <KpiCard label="累计调用" value={fmtNum(executions.length)} sub="真实执行记录" color="#0f172a" />
+        <KpiCard label="本周调用" value={fmtNum(weekExecutions.length)} sub="近 7 天" color="#2563eb" />
+        {avgDur > 0 && <KpiCard label="平均耗时" value={formatDuration(avgDur)} sub="真实执行均值" color="#0f172a" />}
       </div>
 
       {/* 14 天分组表 */}
-      <SectionHeader title="14 天统计分组" />
-      <Surface padding={0}>
-        <Table
-          dataSource={[...stats].reverse()}
-          rowKey="date"
-          size="middle"
-          pagination={false}
-          scroll={{ x: 'max-content' }}
-          columns={[
-            { title: '日期', dataIndex: 'date', width: 120, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v}</span> },
-            { title: '调用', dataIndex: 'invocations', width: 80, align: 'right' as const,
-              render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 500 }}>{fmtNum(v)}</span> },
-            { title: '采纳', dataIndex: 'accepted', width: 80, align: 'right' as const,
-              render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", color: '#16a34a' }}>{fmtNum(v)}</span> },
-            { title: '驳回', dataIndex: 'rejected', width: 80, align: 'right' as const,
-              render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", color: '#dc2626' }}>{fmtNum(v)}</span> },
-            { title: '采纳率', width: 100, align: 'right' as const,
-              render: (_, r: AgentDailyStat) => {
-                const rate = r.invocations > 0 ? r.accepted / r.invocations : 0;
-                return <span style={{ fontFamily: "'JetBrains Mono'", color: rate >= 0.85 ? '#16a34a' : rate >= 0.7 ? '#d97706' : '#dc2626' }}>
-                  {(rate * 100).toFixed(1)}%
-                </span>;
-              } },
-            { title: '平均耗时', dataIndex: 'avgDurationMs', width: 110, align: 'right' as const,
-              render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{(v / 1000).toFixed(1)}s</span> },
-            { title: 'Tokens', dataIndex: 'tokenCost', width: 110, align: 'right' as const,
-              render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12, color: '#64748b' }}>{fmtNum(v)}</span> },
-            { title: '成本', width: 100, align: 'right' as const,
-              render: (_, r: AgentDailyStat) => <span style={{ fontFamily: "'JetBrains Mono'", color: '#2563eb' }}>¥{(r.tokenCost / 1000 * 0.02).toFixed(2)}</span> },
-          ]}
-        />
-      </Surface>
+      {stats.length > 0 && (
+        <>
+          <SectionHeader title="14 天统计分组" />
+          <Surface padding={0}>
+            <Table
+              dataSource={[...stats].reverse()}
+              rowKey="date"
+              size="middle"
+              pagination={false}
+              scroll={{ x: 'max-content' }}
+              columns={[
+                { title: '日期', dataIndex: 'date', width: 120, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v}</span> },
+                { title: '调用', dataIndex: 'invocations', width: 80, align: 'right' as const,
+                  render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 500 }}>{fmtNum(v)}</span> },
+                { title: '采纳', dataIndex: 'accepted', width: 80, align: 'right' as const,
+                  render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", color: '#16a34a' }}>{fmtNum(v)}</span> },
+                { title: '驳回', dataIndex: 'rejected', width: 80, align: 'right' as const,
+                  render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", color: '#dc2626' }}>{fmtNum(v)}</span> },
+                { title: '采纳率', width: 100, align: 'right' as const,
+                  render: (_, r: AgentDailyStat) => {
+                    const rate = r.invocations > 0 ? r.accepted / r.invocations : 0;
+                    return <span style={{ fontFamily: "'JetBrains Mono'", color: rate >= 0.85 ? '#16a34a' : rate >= 0.7 ? '#d97706' : '#dc2626' }}>
+                      {(rate * 100).toFixed(1)}%
+                    </span>;
+                  } },
+                { title: '平均耗时', dataIndex: 'avgDurationMs', width: 110, align: 'right' as const,
+                  render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{formatDuration(v)}</span> },
+              ]}
+            />
+          </Surface>
+        </>
+      )}
 
       {/* 详细执行记录 */}
       <SectionHeader
         title="详细执行记录"
         action={
-          <Button size="small" type="link" onClick={() => window.location.assign(`/agents/${agent.id}/executions`)}>
+          <Button size="small" type="link" href={`/agents/${agent.id}/executions`}>
             查看全部执行历史 →
           </Button>
         }
@@ -615,17 +667,8 @@ function HistoryTab({ agent, executions }: {
           size="middle"
           pagination={{ pageSize: 10 }}
           scroll={{ x: 'max-content' }}
-          columns={[
-            { title: 'Exec ID', dataIndex: 'id', width: 100, render: (v) => <code style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#2563eb' }}>{v}</code> },
-            { title: '时间', width: 130, render: (_, r) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#64748b' }}>{r.date} {r.time}</span> },
-            { title: '患者', dataIndex: 'patient', width: 130 },
-            { title: '触发', dataIndex: 'trigger', width: 80, render: (t) => <StatusPill tone="neutral">{({ event: '事件', manual: '人工', cron: '定时', cohort: '群组' } as Record<string, string>)[t] ?? t}</StatusPill> },
-            { title: '状态', dataIndex: 'status', width: 90, render: (s) => <StatusPill tone={s === 'failed' ? 'danger' : 'success'} dot>{s === 'failed' ? '失败' : '完成'}</StatusPill> },
-            { title: '风险', dataIndex: 'risk', width: 80, render: (r) => r ? <StatusPill tone={r === 'high' ? 'danger' : r === 'medium' ? 'warning' : 'success'}>{r === 'high' ? '高' : r === 'medium' ? '中' : '正常'}</StatusPill> : <span style={{ color: '#cbd5e1' }}>—</span> },
-            { title: '耗时', dataIndex: 'durationMs', width: 80, align: 'right' as const, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{(v / 1000).toFixed(1)}s</span> },
-            { title: 'Tokens', dataIndex: 'tokens', width: 80, align: 'right' as const, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v}</span> },
-            { title: '采纳', dataIndex: 'accepted', width: 80, render: (v, r) => r.status === 'failed' ? <span style={{ color: '#cbd5e1' }}>—</span> : v ? <StatusPill tone="success">采纳</StatusPill> : <StatusPill tone="neutral">未采纳</StatusPill> },
-          ]}
+          columns={executionColumns}
+          locale={{ emptyText: <EmptyInline text="暂无真实执行记录" /> }}
         />
       </Surface>
     </div>
@@ -731,6 +774,50 @@ function KVRow({ k, v, mono }: { k: string; v: string; mono?: boolean }) {
       }}>{v}</span>
     </div>
   );
+}
+
+function EmptyInline({ text }: { text: string }) {
+  return (
+    <div style={{ padding: 18, textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>
+      {text}
+    </div>
+  );
+}
+
+function formatDuration(v?: number) {
+  return typeof v === 'number' && v > 0 ? `${(v / 1000).toFixed(1)}s` : '—';
+}
+
+function executionStatusTone(status?: string) {
+  if (status === 'failed') return 'danger' as const;
+  if (status === 'timeout') return 'warning' as const;
+  if (status === 'running') return 'info' as const;
+  return 'success' as const;
+}
+
+function executionStatusLabel(status?: string) {
+  return ({
+    completed: '完成',
+    success: '完成',
+    partial: '部分完成',
+    failed: '失败',
+    timeout: '超时',
+    running: '运行中',
+    cancelled: '取消',
+    suspended: '暂停',
+  } as Record<string, string>)[status ?? ''] ?? (status || '—');
+}
+
+function decisionLabel(v?: string) {
+  return ({
+    approve: '通过',
+    revise: '退改',
+    reject: '驳回',
+  } as Record<string, string>)[v ?? ''] ?? (v || '—');
+}
+
+function formatVersionMeta(v: AgentVersion) {
+  return [v.createdBy, v.createdAt ? fmtDateTime(v.createdAt) : undefined].filter(Boolean).join(' · ');
 }
 
 // ─── 内联 SVG 趋势图 ─────────────────────────────────

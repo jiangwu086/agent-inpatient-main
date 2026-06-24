@@ -17,7 +17,7 @@ import java.util.Map;
 /**
  * 证据包：从 signoff + billing + 病程 + push log 拼装。
  * 取证时重算所有 hash，比对存证。
- * 真实归档接 MinIO 占位（写 URI 返回）。
+ * 证据包归档需接 MinIO 后才能落盘；未接入时不返回伪 URI。
  */
 @Service
 public class EvidenceBundleService {
@@ -103,12 +103,11 @@ public class EvidenceBundleService {
     }
 
     /**
-     * 归档：真实接 MinIO；这里仅生成 URI 字符串占位。
+     * 归档：真实接 MinIO 后才能返回 evidence_bundle_uri。
      * @return evidence_bundle_uri
      */
     public String buildAndArchive(Long billingChargeId) {
-        // 占位：生成 minio://bucket/path 形式
-        return "minio://evidence/billing/" + billingChargeId + "/bundle.json";
+        throw new BusinessException(ErrorCode.BUSINESS, "证据包对象存储归档尚未接入，不能返回占位 MinIO URI");
     }
 
     /**

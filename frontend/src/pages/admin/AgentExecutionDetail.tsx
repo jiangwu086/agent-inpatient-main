@@ -1,13 +1,15 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Space, Tabs, message } from 'antd';
 import {
-  ArrowLeftOutlined, ReloadOutlined, RedoOutlined, ExportOutlined,
+  ArrowLeftOutlined, ReloadOutlined,
   RobotOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { agentExecutionDetail, agentExecutions } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
+import { EmptyState } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { agentExecutionApi } from '@/api/agent';
 import type {
   AgentExecutionDetail as Detail, AgentExecutionStep,
   AgentExecutionStatus, AgentExecutionTrigger, AgentExecutionStepType,
@@ -15,12 +17,17 @@ import type {
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
-const statusConf: Record<AgentExecutionStatus, { tone: 'success' | 'info' | 'warning' | 'danger' | 'neutral'; label: string; color: string }> = {
-  success: { tone: 'success', label: '成功',     color: '#16a34a' },
-  partial: { tone: 'warning', label: '部分成功', color: '#d97706' },
-  failed:  { tone: 'danger',  label: '失败',     color: '#dc2626' },
-  timeout: { tone: 'danger',  label: '超时',     color: '#dc2626' },
-  running: { tone: 'info',    label: '运行中',   color: '#2563eb' },
+const statusConf: Record<string, { tone: 'success' | 'info' | 'warning' | 'danger' | 'neutral'; label: string; color: string }> = {
+  // 后端 agent_execution.ck_agent_exec_status 真实枚举
+  completed: { tone: 'success', label: '已完成',   color: '#16a34a' },
+  running:   { tone: 'info',    label: '运行中',   color: '#2563eb' },
+  suspended: { tone: 'warning', label: '已挂起',   color: '#d97706' },
+  failed:    { tone: 'danger',  label: '失败',     color: '#dc2626' },
+  cancelled: { tone: 'neutral', label: '已取消',   color: '#71717a' },
+  timeout:   { tone: 'danger',  label: '超时',     color: '#dc2626' },
+  // 兼容 mock 老枚举
+  success:   { tone: 'success', label: '成功',     color: '#16a34a' },
+  partial:   { tone: 'warning', label: '部分成功', color: '#d97706' },
 };
 
 const triggerLabel: Record<AgentExecutionTrigger, string> = {
@@ -39,8 +46,10 @@ const stepTypeConf: Record<AgentExecutionStepType, { color: string; bg: string; 
   branch: { color: '#475569', bg: '#f1f5f9', label: 'BRANCH'},
 };
 
-const fmtDateTime = (s: string) => {
+const fmtDateTime = (s?: string) => {
+  if (!s) return '—';
   const d = new Date(s);
+  if (Number.isNaN(d.getTime())) return '—';
   const yyyy = d.getFullYear();
   const mm = String(d.getMonth() + 1).padStart(2, '0');
   const dd = String(d.getDate()).padStart(2, '0');
@@ -50,8 +59,8 @@ const fmtDateTime = (s: string) => {
   return `${yyyy}-${mm}-${dd} ${hh}:${mi}:${ss}`;
 };
 
-const fmtDuration = (ms: number) => {
-  if (ms === 0) return '—';
+const fmtDuration = (ms?: number) => {
+  if (typeof ms !== 'number' || ms <= 0) return '—';
   if (ms >= 1000) return `${(ms / 1000).toFixed(2)}s`;
   return `${ms}ms`;
 };
@@ -61,32 +70,34 @@ export default function AgentExecutionDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
 
-  // 用一份固定的 detail mock 作为底；其他执行用 list 数据 + 模拟生成
-  const exec = useMemo<Detail>(() => {
-    if (!id || id === agentExecutionDetail.id) return agentExecutionDetail;
-    const found = agentExecutions.find((e) => e.id === id);
-    if (!found) return agentExecutionDetail;
-    // 拼一个 mock detail 出来，复用 base 的 steps 但替换 metadata
-    return {
-      ...found,
-      finishedAt: new Date(new Date(found.startedAt).getTime() + found.durationMs).toISOString(),
-      inputJson: JSON.stringify({
-        event: { type: found.trigger, source: '协和-HIS' },
-        patientId: found.patientMrn,
-        agent: { id: found.agentId, version: found.agentVersion },
-      }, null, 2),
-      outputJson: found.status === 'failed' || found.status === 'timeout'
-        ? JSON.stringify({ executionId: found.id, status: found.status, error: found.errorMessage ?? '' }, null, 2)
-        : JSON.stringify({ executionId: found.id, status: found.status, summary: '执行完成（mock 数据）' }, null, 2),
-      steps: scaleStepsForDuration(agentExecutionDetail.steps, found.durationMs, found.status),
-      errorStack: (found.status === 'failed' || found.status === 'timeout')
-        ? buildErrorStack(found.errorCode ?? 'ERROR', found.errorMessage ?? 'unknown')
-        : undefined,
-      contextLog: agentExecutionDetail.contextLog,
-    };
-  }, [id]);
+  const { data: execData, isLoading, refetch } = useApiQuery(['agent', 'exec', id], () => agentExecutionApi.get(id!), { enabled: !!id });
+  const exec: Detail | null = execData as unknown as Detail | null;
 
-  const st = statusConf[exec.status];
+  if (!exec) {
+    return (
+      <div style={{ margin: -24, height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff' }}>
+        <EmptyState
+          icon="agent"
+          title={isLoading ? '加载中…' : '执行记录不存在'}
+          action={{ label: '返回列表', onClick: () => navigate('/admin/agent-executions'), type: 'default' }}
+        />
+      </div>
+    );
+  }
+
+  const st = statusConf[exec.status] ?? { tone: 'neutral' as const, label: exec.status ?? '—', color: '#71717a' };
+  const hasDuration = typeof exec.durationMs === 'number' && exec.durationMs > 0;
+  const hasSteps = exec.stepCount > 0 || exec.steps.length > 0;
+  const hasTokens = (exec.tokensIn ?? 0) > 0 || (exec.tokensOut ?? 0) > 0;
+  const hasIo = hasUsefulJson(exec.inputJson) || hasUsefulJson(exec.outputJson);
+  const tabItems = [
+    { key: 'overview', label: '执行概览', children: <OverviewTab exec={exec} /> },
+    ...(hasSteps ? [{ key: 'trace', label: `执行链路 · ${exec.steps.length}`, children: <TraceTab steps={exec.steps} /> }] : []),
+    ...(hasIo ? [{ key: 'io', label: '输入输出', children: <IoTab exec={exec} /> }] : []),
+    ...(exec.errorStack || exec.status === 'failed' || exec.status === 'timeout'
+      ? [{ key: 'error', label: <span style={{ color: '#dc2626' }}>错误堆栈</span>, children: <ErrorTab exec={exec} /> }]
+      : []),
+  ];
 
   return (
     <div style={{
@@ -123,12 +134,24 @@ export default function AgentExecutionDetail() {
             </div>
             <div style={{ display: 'flex', gap: 10, fontSize: 11, color: '#71717a', marginTop: 3, fontFamily: MONO }}>
               <span>{fmtDateTime(exec.startedAt)}</span>
-              <span style={{ color: '#d4d4d8' }}>·</span>
-              <span style={{ color: exec.durationMs > 10000 ? '#dc2626' : '#475569' }}>{fmtDuration(exec.durationMs)}</span>
-              <span style={{ color: '#d4d4d8' }}>·</span>
-              <span>{exec.stepCount} 步骤</span>
-              <span style={{ color: '#d4d4d8' }}>·</span>
-              <span>in {exec.tokensIn} / out {exec.tokensOut}</span>
+              {hasDuration && (
+                <>
+                  <span style={{ color: '#d4d4d8' }}>·</span>
+                  <span style={{ color: exec.durationMs > 10000 ? '#dc2626' : '#475569' }}>{fmtDuration(exec.durationMs)}</span>
+                </>
+              )}
+              {hasSteps && (
+                <>
+                  <span style={{ color: '#d4d4d8' }}>·</span>
+                  <span>{exec.stepCount} 步骤</span>
+                </>
+              )}
+              {hasTokens && (
+                <>
+                  <span style={{ color: '#d4d4d8' }}>·</span>
+                  <span>in {exec.tokensIn} / out {exec.tokensOut}</span>
+                </>
+              )}
               {exec.patientName && (
                 <>
                   <span style={{ color: '#d4d4d8' }}>·</span>
@@ -139,10 +162,7 @@ export default function AgentExecutionDetail() {
           </div>
         </Space>
         <Space size={6}>
-          <Button size="small" icon={<ExportOutlined />} onClick={() => message.success('导出 JSON（mock）')}>导出</Button>
-          <Button size="small" icon={<ReloadOutlined />} onClick={() => message.success('已刷新')}>刷新</Button>
-          <Button size="small" type="primary" icon={<RedoOutlined />}
-            onClick={() => message.info('重跑（mock）')}>重跑</Button>
+          <Button size="small" icon={<ReloadOutlined />} onClick={async () => { await refetch(); message.success('已刷新'); }}>刷新</Button>
         </Space>
       </div>
 
@@ -151,14 +171,7 @@ export default function AgentExecutionDetail() {
         <Tabs
           defaultActiveKey="overview"
           tabBarStyle={{ margin: 0, padding: '0 20px', background: '#ffffff', borderBottom: '1px solid rgba(15,23,42,0.04)' }}
-          items={[
-            { key: 'overview', label: '执行概览', children: <OverviewTab exec={exec} /> },
-            { key: 'trace',    label: `执行链路 · ${exec.steps.length}`, children: <TraceTab steps={exec.steps} /> },
-            { key: 'io',       label: '输入输出', children: <IoTab exec={exec} /> },
-            ...(exec.errorStack || exec.status === 'failed' || exec.status === 'timeout'
-              ? [{ key: 'error', label: <span style={{ color: '#dc2626' }}>错误堆栈</span>, children: <ErrorTab exec={exec} /> }]
-              : []),
-          ]}
+          items={tabItems}
           style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
         />
       </div>
@@ -176,16 +189,21 @@ function OverviewTab({ exec }: { exec: Detail }) {
   const ragSteps = exec.steps.filter((s) => s.type === 'rag').length;
   const failedSteps = exec.steps.filter((s) => s.status !== 'success').length;
   const totalTokens = exec.steps.reduce((acc, s) => acc + (s.tokensIn ?? 0) + (s.tokensOut ?? 0), 0);
+  const hasDuration = typeof exec.durationMs === 'number' && exec.durationMs > 0;
+  const hasStepStats = exec.steps.length > 0;
+  const hasContext = (exec.contextLog ?? []).length > 0;
 
   return (
     <div style={{ padding: 16, overflowY: 'auto', flex: 1, display: 'flex', flexDirection: 'column', gap: 12 }}>
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
-        <KpiBox label="总耗时" value={fmtDuration(exec.durationMs)} color={exec.durationMs > 10000 ? '#dc2626' : '#0f172a'} />
-        <KpiBox label="Skill 调用" value={String(skillSteps)} color="#d97706" />
-        <KpiBox label="LLM 调用" value={String(llmSteps)} color="#dc2626" />
-        <KpiBox label="RAG 检索" value={String(ragSteps)} color="#5b21b6" />
-        <KpiBox label="Token 总消耗" value={totalTokens.toLocaleString('zh-CN')} color="#0f172a" />
-      </div>
+      {(hasDuration || hasStepStats || totalTokens > 0) && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12 }}>
+          {hasDuration && <KpiBox label="总耗时" value={fmtDuration(exec.durationMs)} color={exec.durationMs > 10000 ? '#dc2626' : '#0f172a'} />}
+          {skillSteps > 0 && <KpiBox label="Skill 调用" value={String(skillSteps)} color="#d97706" />}
+          {llmSteps > 0 && <KpiBox label="LLM 调用" value={String(llmSteps)} color="#dc2626" />}
+          {ragSteps > 0 && <KpiBox label="RAG 检索" value={String(ragSteps)} color="#5b21b6" />}
+          {totalTokens > 0 && <KpiBox label="Token 总消耗" value={totalTokens.toLocaleString('zh-CN')} color="#0f172a" />}
+        </div>
+      )}
 
       <div style={{ display: 'grid', gridTemplateColumns: '1.4fr 1fr', gap: 12 }}>
         <Surface padding={0}>
@@ -194,14 +212,14 @@ function OverviewTab({ exec }: { exec: Detail }) {
             <KvRow k="执行 ID" v={<code style={{ fontFamily: MONO, fontSize: 11, color: '#2563eb' }}>{exec.id}</code>} />
             <KvRow k="智能体" v={<span>{exec.agentName} <span style={{ fontFamily: MONO, color: '#94a3b8', fontSize: 11 }}>v{exec.agentVersion}</span></span>} />
             <KvRow k="触发方式" v={<StatusPill tone="neutral">{triggerLabel[exec.trigger]}</StatusPill>} />
-            <KvRow k="触发详情" v={<code style={{ fontFamily: MONO, fontSize: 11, color: '#475569' }}>{exec.triggerDetail ?? '—'}</code>} />
-            <KvRow k="触发人" v={exec.triggeredBy} />
+            {exec.triggerDetail && <KvRow k="触发详情" v={<code style={{ fontFamily: MONO, fontSize: 11, color: '#475569' }}>{exec.triggerDetail}</code>} />}
+            {exec.triggeredBy && <KvRow k="触发人" v={exec.triggeredBy} />}
             <KvRow k="患者" v={exec.patientName
               ? <span><StatusPill tone="info">{exec.patientName}</StatusPill> <code style={{ fontFamily: MONO, fontSize: 11, color: '#a1a1aa', marginLeft: 6 }}>{exec.patientMrn}</code></span>
               : '—'} />
             <KvRow k="开始时间" v={<span style={{ fontFamily: MONO, fontSize: 12 }}>{fmtDateTime(exec.startedAt)}</span>} />
-            <KvRow k="结束时间" v={<span style={{ fontFamily: MONO, fontSize: 12 }}>{fmtDateTime(exec.finishedAt)}</span>} />
-            <KvRow k="状态" v={<StatusPill tone={statusConf[exec.status].tone} dot>{statusConf[exec.status].label}</StatusPill>}
+            {exec.finishedAt && <KvRow k="结束时间" v={<span style={{ fontFamily: MONO, fontSize: 12 }}>{fmtDateTime(exec.finishedAt)}</span>} />}
+            <KvRow k="状态" v={<StatusPill tone={statusConf[exec.status]?.tone} dot>{statusConf[exec.status]?.label ?? '—'}</StatusPill>}
               last={failedSteps === 0} />
             {failedSteps > 0 && (
               <KvRow k="失败步骤" v={<span style={{ color: '#dc2626', fontWeight: 600 }}>{failedSteps} / {exec.steps.length}</span>} last />
@@ -212,6 +230,7 @@ function OverviewTab({ exec }: { exec: Detail }) {
         <Surface padding={0}>
           <SectionHead title="上下文链路" />
           <div style={{ padding: '8px 0 8px' }}>
+            {!hasContext && <EmptyInline text="暂无上下文链路记录" />}
             {(exec.contextLog ?? []).map((c, i) => {
               const isCurrent = c.id === exec.id;
               return (
@@ -380,7 +399,7 @@ function IoTab({ exec }: { exec: Detail }) {
         <JsonBlock json={exec.inputJson} />
       </Surface>
       <Surface padding={0}>
-        <SectionHead title="OUTPUT JSON" accent={statusConf[exec.status].color} />
+        <SectionHead title="OUTPUT JSON" accent={(statusConf[exec.status] ?? statusConf.completed)?.color} />
         <JsonBlock json={exec.outputJson} />
       </Surface>
     </div>
@@ -487,6 +506,20 @@ function JsonBlock({ json }: { json: string }) {
       maxHeight: 'calc(100vh - 220px)', whiteSpace: 'pre',
     }}>{json}</pre>
   );
+}
+
+function EmptyInline({ text }: { text: string }) {
+  return (
+    <div style={{ padding: 18, textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>
+      {text}
+    </div>
+  );
+}
+
+function hasUsefulJson(json?: string) {
+  if (!json) return false;
+  const trimmed = json.trim();
+  return trimmed !== '' && trimmed !== '{}' && trimmed !== '[]' && trimmed !== 'null';
 }
 
 // 把基础 steps 按目标 duration 缩放，根据状态调整最后步骤

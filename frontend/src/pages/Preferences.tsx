@@ -1,4 +1,6 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, useEffect } from 'react';
+import { useApiQuery } from '@/hooks/useApi';
+import { profileApi } from '@/api/profile';
 import { Button, Switch, Radio, Select, InputNumber, message as antdMessage } from 'antd';
 import {
   SaveOutlined, ReloadOutlined, BgColorsOutlined, AppstoreOutlined,
@@ -68,6 +70,12 @@ const chanLabel: Record<NotificationChannel, string> = {
 export default function PreferencesPage() {
   const [prefs, setPrefs] = useState<Preferences>(defaultPreferences);
   const [dirty, setDirty] = useState(false);
+  const { data: realPrefs } = useApiQuery(['iam', 'preferences'], () => profileApi.getPreferences());
+  useEffect(() => {
+    if (realPrefs && Object.keys(realPrefs).length > 0) {
+      setPrefs((p) => ({ ...p, ...realPrefs }));
+    }
+  }, [realPrefs]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const [activeId] = useSectionSpy(scrollRef, 'sec-appearance', 0);
   const currentRole = useCurrentRole();
@@ -300,11 +308,11 @@ export default function PreferencesPage() {
                   {(['inapp', 'email', 'sms', 'dingtalk'] as NotificationChannel[]).map((ch) => (
                     <div key={ch} style={{ padding: '10px 14px', textAlign: 'center' }}>
                       <Switch size="small"
-                        checked={prefs.notifications[cat][ch]}
+                        checked={(prefs.notifications?.[cat] ?? {})[ch] ?? false}
                         onChange={(v) => update({
                           notifications: {
                             ...prefs.notifications,
-                            [cat]: { ...prefs.notifications[cat], [ch]: v },
+                            [cat]: { ...(prefs.notifications?.[cat] ?? {}), [ch]: v },
                           },
                         })}
                       />

@@ -19,9 +19,11 @@ import java.util.Map;
 public class UserController {
 
     private final UserService userService;
+    private final cn.chocwell.inpatient.iam.service.AuthService authService;
 
-    public UserController(UserService userService) {
+    public UserController(UserService userService, cn.chocwell.inpatient.iam.service.AuthService authService) {
         this.userService = userService;
+        this.authService = authService;
     }
 
     @GetMapping
@@ -92,6 +94,15 @@ public class UserController {
     @AuditLog(action = "user_enable", resourceType = "user", module = "iam", category = "admin")
     public Result<Void> enable(@PathVariable Long id) {
         userService.setStatus(id, "active");
+        return Result.ok();
+    }
+
+    @PostMapping("/{id}/_reset-mfa")
+    @Operation(summary = "管理员重置该用户的 MFA（手机+备份码都丢失时的兜底）")
+    @RequiresPermission("iam:user_manage")
+    @AuditLog(action = "user_reset_mfa", resourceType = "user", module = "iam", category = "admin", risk = "high")
+    public Result<Void> resetMfa(@PathVariable Long id) {
+        authService.adminResetMfa(id);
         return Result.ok();
     }
 

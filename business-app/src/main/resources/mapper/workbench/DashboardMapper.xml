@@ -8,22 +8,22 @@
               WHERE r.deleted_at IS NULL
                 AND r.review_status = 'pending'
                 <if test="deptId != null">AND r.dept_id = #{deptId}</if>
-            ) AS pendingReviewCount,
+            ) AS "pendingReviewCount",
             (SELECT COUNT(*) FROM monitoring_task m
               WHERE m.deleted_at IS NULL
                 AND m.status IN ('pending','in_progress')
                 <if test="deptId != null">AND m.dept_id = #{deptId}</if>
-            ) AS pendingMonitoringCount,
+            ) AS "pendingMonitoringCount",
             (SELECT COUNT(*) FROM prescription_review r
               WHERE r.deleted_at IS NULL
                 AND r.review_status = 'amendment_requested'
                 <if test="deptId != null">AND r.dept_id = #{deptId}</if>
-            ) AS pendingDoubleCheckCount,
+            ) AS "pendingDoubleCheckCount",
             (SELECT COUNT(*) FROM prescription_review r
               WHERE r.deleted_at IS NULL
                 AND r.reviewed_at::date = CURRENT_DATE
                 <if test="deptId != null">AND r.dept_id = #{deptId}</if>
-            ) AS todayCompletedCount
+            ) AS "todayCompletedCount"
     </select>
 
     <select id="selectWeeklyChart" resultType="java.util.LinkedHashMap">

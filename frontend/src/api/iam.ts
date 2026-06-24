@@ -89,11 +89,8 @@ export const userApi = {
   },
 
   get(id: number | string): Promise<UserItem> {
-    return call<UserItem>(
-      `/api/v1/iam/users/${id}`,
-      { method: 'GET' },
-      () => adminUsers.find((u) => String(u.id) === String(id)) ?? adminUsers[0],
-    );
+    // 不再用 mock 兜底 404：detail 页通过 EmptyState 显示"不存在"
+    return call<UserItem>(`/api/v1/iam/users/${id}`, { method: 'GET' });
   },
 
   create(payload: Partial<UserItem>): Promise<UserItem> {
@@ -143,6 +140,14 @@ export const userApi = {
       () => ({ ...(adminUsers.find((u) => String(u.id) === String(id)) ?? adminUsers[0]), status: 'active' } as UserItem),
     );
   },
+
+  /** 管理员强制关闭某用户 MFA（手机+备份码都丢失时的兜底） */
+  resetMfa(id: number | string): Promise<void> {
+    return call<void>(
+      `/api/v1/iam/users/${id}/_reset-mfa`,
+      { method: 'POST' },
+    );
+  },
 };
 
 /* ───────────────────────────── Roles ────────────────────────────────── */
@@ -170,11 +175,8 @@ export const roleApi = {
   },
 
   get(id: string | number): Promise<RoleItem> {
-    return call<RoleItem>(
-      `/api/v1/iam/roles/${id}`,
-      { method: 'GET' },
-      () => adminRoles.find((r) => String(r.id) === String(id) || r.code === String(id)) ?? adminRoles[0],
-    );
+    // 不再用 mock 兜底，让 detail 页 EmptyState 处理 404
+    return call<RoleItem>(`/api/v1/iam/roles/${id}`, { method: 'GET' });
   },
 
   create(payload: Partial<RoleItem>): Promise<RoleItem> {
@@ -291,7 +293,7 @@ export interface AuditLogQuery extends PageQuery {
 export const auditApi = {
   list(query?: AuditLogQuery): Promise<PageResult<AuditLogEntryExtended>> {
     return call<PageResult<AuditLogEntryExtended>>(
-      `/api/v1/iam/audit-logs${qs(query)}`,
+      `/api/v1/audit-logs${qs(query)}`,
       { method: 'GET' },
       () => {
         const filtered = auditLogsFull.filter((e) => {
@@ -313,7 +315,7 @@ export const auditApi = {
 
   get(id: number | string): Promise<AuditLogEntryExtended> {
     return call<AuditLogEntryExtended>(
-      `/api/v1/iam/audit-logs/${id}`,
+      `/api/v1/audit-logs/${id}`,
       { method: 'GET' },
       () => auditLogsFull.find((e) => String(e.id) === String(id)) ?? auditLogsFull[0],
     );

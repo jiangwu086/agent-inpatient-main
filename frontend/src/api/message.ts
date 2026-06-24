@@ -119,10 +119,20 @@ export const messagesApi = {
   },
 
   unreadCount() {
-    return call<UnreadCountDto>(
+    return call<any>(
       `/api/v1/message/inbox/unread-count`,
       { method: 'GET' },
       () => computeUnread(),
-    );
+    ).then((raw: any) => {
+      if (raw?.byCategory) return raw as UnreadCountDto;
+      const byCategory = {
+        task: Number(raw?.task ?? 0),
+        alert: Number(raw?.alert ?? 0),
+        chat: Number(raw?.chat ?? 0),
+        system: Number(raw?.system ?? 0),
+        approval: Number(raw?.approval ?? 0),
+      };
+      return { total: Number(raw?.total ?? Object.values(byCategory).reduce((a, b) => a + b, 0)), byCategory };
+    });
   },
 };

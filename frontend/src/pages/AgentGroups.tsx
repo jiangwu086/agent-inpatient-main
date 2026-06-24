@@ -3,8 +3,8 @@ import { useState, useMemo } from 'react';
 import { Space, Button, Select, Table, Avatar } from 'antd';
 import { PlusOutlined, ApartmentOutlined, EditOutlined, PlayCircleOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
-import { agentGroups as mockAgentGroups } from '@/mock';
 import { Surface, StatusPill, ViewToggle } from '@/components/ui';
+import { EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
 import { useViewMode } from '@/hooks/useViewMode';
 import { useApiQuery } from '@/hooks/useApi';
 import { agentGroupApi } from '@/api/agent';
@@ -26,13 +26,20 @@ const fmtDateTime = (s?: string) => s
 
 // ─── DAG mini 示意（卡片用）────────────────────────────
 function DagMini({ group }: { group: AgentGroupItem }) {
-  const n = group.nodes.length;
+  const nodes = group.nodes ?? [];
+  const n = nodes.length;
+  if (n === 0) return (
+    <div style={{ padding: 14, background: '#fafaf9', borderRadius: 6, border: '1px solid #f1f5f9',
+                  color: '#94a3b8', fontSize: 12, textAlign: 'center' }}>
+      DAG 未配置
+    </div>
+  );
   return (
     <div style={{
       padding: 14, background: '#fafaf9', borderRadius: 6, border: '1px solid #f1f5f9',
       display: 'flex', alignItems: 'center', justifyContent: 'space-between',
     }}>
-      {group.nodes.map((node, i) => {
+      {nodes.map((node, i) => {
         const isLast = i === n - 1;
         const isFirst = i === 0;
         return (
@@ -67,7 +74,7 @@ function DagMini({ group }: { group: AgentGroupItem }) {
 // ─── 卡片 ──────────────────────────────────────────────
 function GroupCard({ g }: { g: AgentGroupItem }) {
   const navigate = useNavigate();
-  const conf = statusConf[g.status];
+  const conf = statusConf[g.status] ?? { tone: 'neutral' as const, label: g.status ?? '—' };
   return (
     <Surface hoverable onClick={() => navigate(`/agent-groups/${g.id}`)} style={{ marginBottom: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 12, gap: 12 }}>
@@ -94,7 +101,7 @@ function GroupCard({ g }: { g: AgentGroupItem }) {
       <div style={{
         display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 12, marginTop: 14,
       }}>
-        <Stat label="节点数" value={`${g.nodes.length}`} mono />
+        <Stat label="节点数" value={`${(g.nodes ?? []).length}`} mono />
         <Stat label="7d 调用" value={`${g.invocations7d}`} mono />
         <Stat label="采纳率" value={g.acceptanceRate != null ? `${Math.round(g.acceptanceRate * 100)}%` : '—'}
           color={g.acceptanceRate != null && g.acceptanceRate >= 0.85 ? '#16a34a' : '#0f172a'} mono />
@@ -141,12 +148,12 @@ function GroupTable({ data }: { data: AgentGroupItem[] }) {
   const navigate = useNavigate();
   return (
     <Surface padding={0}>
-      <Table dataSource={data} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+      <Table loading={false} dataSource={data} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
         scroll={{ x: 'max-content' }}
         onRow={(g) => ({ onClick: () => navigate(`/agent-groups/${g.id}`), style: { cursor: 'pointer' } })}
         columns={[
           { title: '状态', dataIndex: 'status', width: 90,
-            render: (s: AgentGroupItem['status']) => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill> },
+            render: (s: AgentGroupItem['status']) => <StatusPill tone={statusConf[s]?.tone} dot>{statusConf[s]?.label ?? '—'}</StatusPill> },
           { title: '编排', render: (_, g: AgentGroupItem) => (
             <div>
               <div style={{ fontWeight: 500 }}>{g.name}</div>
@@ -156,7 +163,7 @@ function GroupTable({ data }: { data: AgentGroupItem[] }) {
           { title: '类别', dataIndex: 'category', width: 90,
             render: (c) => c ? <StatusPill tone="accent">{c}</StatusPill> : <span style={{ color: '#cbd5e1' }}>—</span> },
           { title: '节点数', dataIndex: 'nodes', width: 80, align: 'right' as const,
-            render: (ns: AgentGroupItem['nodes']) => <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 600 }}>{ns.length}</span> },
+            render: (ns: AgentGroupItem['nodes']) => <span style={{ fontFamily: "'JetBrains Mono'", fontWeight: 600 }}>{(ns ?? []).length}</span> },
           { title: '触发', dataIndex: 'triggerType', width: 90,
             render: (t) => <StatusPill tone="neutral">{triggerLabel(t)}</StatusPill> },
           { title: '7d 调用', dataIndex: 'invocations7d', width: 100, align: 'right' as const,
@@ -186,8 +193,8 @@ export default function AgentGroups() {
   const [status, setStatus] = useState<string[]>([]);
   const [category, setCategory] = useState<string[]>([]);
 
-  const { data } = useApiQuery(['agent-group', 'list'], () => agentGroupApi.list());
-  const agentGroups: AgentGroupItem[] = data ?? mockAgentGroups;
+  const { data, isLoading } = useApiQuery(['agent-group', 'list'], () => agentGroupApi.list());
+  const agentGroups: AgentGroupItem[] = data ?? [];
 
   const stCount = (s: AgentGroupItem['status']) => agentGroups.filter((g) => g.status === s).length;
   const categories = useMemo(

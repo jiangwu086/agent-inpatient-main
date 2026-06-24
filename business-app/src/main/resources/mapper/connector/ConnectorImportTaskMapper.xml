@@ -4,26 +4,26 @@
 
     <sql id="cols">
         t.id,
-        t.task_name              AS taskName,
+        t.task_name              AS "taskName",
         t.source,
-        t.connector_id           AS connectorId,
-        t.resource_types_json::text AS resourceTypesJson,
-        t.range_from             AS rangeFrom,
-        t.range_to               AS rangeTo,
+        t.connector_id           AS "connectorId",
+        t.resource_types_json::text AS "resourceTypesJson",
+        t.range_from             AS "rangeFrom",
+        t.range_to               AS "rangeTo",
         t.status,
-        t.total_count            AS totalCount,
-        t.done_count             AS doneCount,
-        t.failed_count           AS failedCount,
-        t.rate_rows_per_sec      AS rateRowsPerSec,
-        t.eta_at                 AS etaAt,
+        t.total_count            AS "totalCount",
+        t.done_count             AS "doneCount",
+        t.failed_count           AS "failedCount",
+        t.rate_rows_per_sec      AS "rateRowsPerSec",
+        t.eta_at                 AS "etaAt",
         t.progress,
         t.description,
-        t.started_at             AS startedAt,
-        t.finished_at            AS finishedAt,
-        t.creator_id             AS creatorId,
-        t.extension_json::text   AS extensionJson,
-        t.created_at             AS createdAt,
-        t.updated_at             AS updatedAt
+        t.started_at             AS "startedAt",
+        t.finished_at            AS "finishedAt",
+        t.creator_id             AS "creatorId",
+        t.extension_json::text   AS "extensionJson",
+        t.created_at             AS "createdAt",
+        t.updated_at             AS "updatedAt"
     </sql>
 
     <select id="selectTaskPage" resultType="java.util.LinkedHashMap">

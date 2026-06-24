@@ -4,15 +4,15 @@
 
     <sql id="cols">
         id,
-        mapping_id        AS mappingId,
+        mapping_id        AS "mappingId",
         version,
         changelog,
         status,
-        fields_snapshot::text AS fieldsSnapshot,
-        field_diff_json::text AS fieldDiffJson,
-        created_at        AS createdAt,
-        created_by        AS createdBy,
-        published_at      AS publishedAt
+        fields_snapshot::text AS "fieldsSnapshot",
+        field_diff_json::text AS "fieldDiffJson",
+        created_at        AS "createdAt",
+        created_by        AS "createdBy",
+        published_at      AS "publishedAt"
     </sql>
 
     <select id="selectVersionsByMapping" resultType="java.util.LinkedHashMap">

@@ -2,8 +2,9 @@ import { Space, Button, Table, Select } from 'antd';
 import { PlusOutlined } from '@ant-design/icons';
 import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
-import { agents as mockAgents, stageInfo } from '@/mock/agents';
+import { stageInfo } from '@/mock/agents'; // 静态枚举 metadata
 import { StatusPill, Surface, ViewToggle } from '@/components/ui';
+import { EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
 import { useViewMode } from '@/hooks/useViewMode';
 import { useApiQuery } from '@/hooks/useApi';
 import { agentApi } from '@/api/agent';
@@ -37,8 +38,8 @@ function AgentCard({ a }: { a: AgentItem }) {
           </div>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
             <StatusPill tone={statusTone(a.status)} dot>{statusLabel(a.status, a.canaryPct)}</StatusPill>
-            {a.stages.map((s) => (
-              <StatusPill key={s} tone="accent">{stageInfo[s].label}</StatusPill>
+            {(a.stages ?? []).map((s) => (
+              <StatusPill key={s} tone="accent">{stageInfo[s]?.label ?? s}</StatusPill>
             ))}
           </div>
           {a.description && (
@@ -56,18 +57,18 @@ function AgentCard({ a }: { a: AgentItem }) {
       }}>
         <div>
           <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase' }}>7d 调用</div>
-          <div style={{ fontSize: 17, fontWeight: 600, color: '#0f172a', marginTop: 2 }}>{a.invocations7d.toLocaleString()}</div>
+          <div style={{ fontSize: 17, fontWeight: 600, color: '#0f172a', marginTop: 2 }}>{(a.invocations7d ?? 0).toLocaleString()}</div>
         </div>
         <div>
           <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase' }}>采纳率</div>
-          <div style={{ fontSize: 17, fontWeight: 600, color: a.acceptanceRate ? '#15803d' : '#cbd5e1', marginTop: 2 }}>
-            {a.acceptanceRate ? `${Math.round(a.acceptanceRate * 100)}%` : '—'}
+          <div style={{ fontSize: 17, fontWeight: 600, color: a.acceptanceRate ? '#15803d' : '#94a3b8', marginTop: 2 }}>
+            {a.acceptanceRate != null ? `${Math.round((a.acceptanceRate || 0) * 100)}%` : '—'}
           </div>
         </div>
         <div>
           <div style={{ fontSize: 10, color: '#94a3b8', letterSpacing: '0.08em', textTransform: 'uppercase' }}>平均耗时</div>
           <div style={{ fontSize: 17, fontWeight: 600, color: '#0f172a', marginTop: 2 }}>
-            {a.avgDurationMs ? `${(a.avgDurationMs / 1000).toFixed(1)}s` : '—'}
+            {a.avgDurationMs != null ? `${((a.avgDurationMs || 0) / 1000).toFixed(1)}s` : '—'}
           </div>
         </div>
       </div>
@@ -93,8 +94,8 @@ export default function AgentList() {
   const [stages, setStages] = useState<AgentStage[]>([]);
   const [statuses, setStatuses] = useState<string[]>([]);
 
-  const { data } = useApiQuery(['agent', 'list'], () => agentApi.list());
-  const agents: AgentItem[] = data ?? mockAgents;
+  const { data, isLoading } = useApiQuery(['agent', 'list'], () => agentApi.list());
+  const agents: AgentItem[] = data ?? [];
 
   const filtered = agents.filter((a) => {
     if (stages.length > 0 && !stages.some((s) => a.stages.includes(s))) return false;
@@ -114,7 +115,7 @@ export default function AgentList() {
             mode="multiple" allowClear placeholder="阶段" value={stages} onChange={setStages}
             style={{ minWidth: 200 }} maxTagCount="responsive"
             options={(['admission', 'inpatient', 'discharge', 'post_discharge', 'cross_stage'] as AgentStage[]).map((s) => ({
-              value: s, label: `${stageInfo[s].label} (${stageCount(s)})`,
+              value: s, label: `${stageInfo[s]?.label ?? s} (${stageCount(s)})`,
             }))}
           />
           <Select
@@ -151,12 +152,24 @@ export default function AgentList() {
       </div>
 
       {view === 'cards' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
-          {filtered.map((a) => <AgentCard key={a.id} a={a} />)}
-        </div>
+        isLoading && agents.length === 0 ? <CardListSkeleton count={9} />
+        : filtered.length === 0 ? (
+          <Surface padding={0}>
+            <EmptyState
+              icon={(stages.length > 0 || statuses.length > 0) ? 'filter' : 'agent'}
+              title={(stages.length > 0 || statuses.length > 0) ? '没有匹配的智能体' : '智能体管理就绪'}
+              action={(stages.length > 0 || statuses.length > 0) ? { label: '清空筛选', onClick: () => { setStages([]); setStatuses([]); }, type: 'default' } : { label: '新建智能体', onClick: () => navigate('/agents/new'), type: 'primary' }}
+            />
+          </Surface>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
+            {filtered.map((a) => <AgentCard key={a.id} a={a} />)}
+          </div>
+        )
       )}
 
       {view === 'list' && (
+        isLoading && agents.length === 0 ? <TableSkeleton rows={10} cols={8} /> :
         <Surface padding={0}>
           <Table dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
             scroll={{ x: 'max-content' }}
@@ -166,9 +179,9 @@ export default function AgentList() {
                 <div><div style={{ display: 'flex', alignItems: 'center', gap: 6 }}><strong>{a.name}</strong><span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#a1a1aa' }}>v{a.currentVersion}</span></div>{a.description && <div style={{ fontSize: 11, color: '#71717a', marginTop: 2, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 400 }}>{a.description}</div>}</div>
               )},
               { title: '分类', dataIndex: 'category', width: 120, render: (v) => <StatusPill tone="accent">{v}</StatusPill> },
-              { title: '阶段', dataIndex: 'stages', width: 200, render: (s: AgentStage[]) => <Space size={4}>{s.map((x) => <StatusPill key={x} tone="neutral">{stageInfo[x].label}</StatusPill>)}</Space> },
+              { title: '阶段', dataIndex: 'stages', width: 200, render: (s: AgentStage[]) => <Space size={4}>{(s ?? []).map((x) => <StatusPill key={x} tone="neutral">{stageInfo[x]?.label ?? x}</StatusPill>)}</Space> },
               { title: '状态', dataIndex: 'status', width: 100, render: (s, a: AgentItem) => <StatusPill tone={statusTone(s)} dot>{statusLabel(s, a.canaryPct)}</StatusPill> },
-              { title: '7d 调用', dataIndex: 'invocations7d', width: 90, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{v.toLocaleString()}</span> },
+              { title: '7d 调用', dataIndex: 'invocations7d', width: 90, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{(v ?? 0).toLocaleString()}</span> },
               { title: '采纳率', dataIndex: 'acceptanceRate', width: 90, render: (v) => v ? <span style={{ fontFamily: "'JetBrains Mono'", color: '#16a34a' }}>{Math.round(v * 100)}%</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
               { title: '耗时', dataIndex: 'avgDurationMs', width: 80, render: (v) => v ? <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 12 }}>{(v / 1000).toFixed(1)}s</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
               { title: '操作', width: 60, align: 'right' as const, render: (_, a: AgentItem) => (

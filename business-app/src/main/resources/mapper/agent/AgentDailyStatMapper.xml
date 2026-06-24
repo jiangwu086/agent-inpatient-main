@@ -4,18 +4,18 @@
 
     <select id="selectByAgentRange" resultType="java.util.LinkedHashMap">
         SELECT
-            agent_id          AS agentId,
-            stat_date         AS statDate,
+            agent_id          AS "agentId",
+            stat_date         AS "statDate",
             invocations,
             accepted,
             rejected,
             amended,
             failed,
-            avg_duration_ms   AS avgDurationMs,
+            avg_duration_ms   AS "avgDurationMs",
             p95_duration_ms   AS p95DurationMs,
-            tokens_in_total   AS tokensInTotal,
-            tokens_out_total  AS tokensOutTotal,
-            cost_cents        AS costCents
+            tokens_in_total   AS "tokensInTotal",
+            tokens_out_total  AS "tokensOutTotal",
+            cost_cents        AS "costCents"
         FROM agent_daily_stat
         WHERE agent_id = #{agentId}
         <if test="from != null">AND stat_date &gt;= #{from}</if>
@@ -25,11 +25,11 @@
 
     <select id="aggregateByDept" resultType="java.util.LinkedHashMap">
         SELECT
-            s.agent_id        AS agentId,
+            s.agent_id        AS "agentId",
             SUM(s.invocations) AS invocations,
             SUM(s.accepted)    AS accepted,
             SUM(s.rejected)    AS rejected,
-            AVG(s.avg_duration_ms)::INT AS avgDurationMs
+            AVG(s.avg_duration_ms)::INT AS "avgDurationMs"
         FROM agent_daily_stat s
         WHERE 1=1
         <if test="from != null">AND s.stat_date &gt;= #{from}</if>

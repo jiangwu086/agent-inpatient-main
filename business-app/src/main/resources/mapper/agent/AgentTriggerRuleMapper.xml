@@ -5,14 +5,14 @@
     <select id="selectByAgent" resultType="java.util.LinkedHashMap">
         SELECT
             r.id,
-            r.rule_type      AS ruleType,
-            r.trigger_event  AS triggerEvent,
-            r.cron_expr      AS cronExpr,
+            r.rule_type      AS "ruleType",
+            r.trigger_event  AS "triggerEvent",
+            r.cron_expr      AS "cronExpr",
             r.enabled,
             r.priority,
             r.description,
             r.detail,
-            r.conditions_json::text AS conditionsJson
+            r.conditions_json::text AS "conditionsJson"
         FROM agent_trigger_rule r
         WHERE r.agent_id = #{agentId} AND r.deleted_at IS NULL
         ORDER BY r.priority, r.id

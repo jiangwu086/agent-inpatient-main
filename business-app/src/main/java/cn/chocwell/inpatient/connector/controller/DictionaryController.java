@@ -76,4 +76,40 @@ public class DictionaryController {
                                                      @RequestBody List<DictionaryEntryDto> rows) {
         return Result.ok(service.importEntries(code, rows));
     }
+
+    @PostMapping(value = "/{code}/entries/_import-csv", consumes = {"text/csv", "text/plain"})
+    @Operation(summary = "CSV 文本导入：第一行表头 source_code,source_label,standard_code,standard_label,confidence")
+    @RequiresPermission("connector:dictionary")
+    @AuditLog(action = "dict_import_csv", resourceType = "dictionary", module = "connector", category = "dictionary", risk = "medium")
+    public Result<Map<String, Object>> importCsv(@PathVariable String code, @RequestBody String csv) {
+        List<DictionaryEntryDto> rows = new java.util.ArrayList<>();
+        if (csv == null || csv.isBlank()) return Result.ok(Map.of("imported", 0));
+        String[] lines = csv.split("\\r?\\n");
+        if (lines.length < 2) return Result.ok(Map.of("imported", 0));
+        String[] headers = lines[0].split(",");
+        java.util.Map<String, Integer> idx = new java.util.HashMap<>();
+        for (int i = 0; i < headers.length; i++) idx.put(headers[i].trim().toLowerCase(), i);
+        for (int i = 1; i < lines.length; i++) {
+            if (lines[i].isBlank()) continue;
+            String[] cells = lines[i].split(",", -1);
+            DictionaryEntryDto e = new DictionaryEntryDto();
+            e.setSourceCode(cell(cells, idx.get("source_code")));
+            e.setSourceLabel(cell(cells, idx.get("source_label")));
+            e.setStandardCode(cell(cells, idx.get("standard_code")));
+            e.setStandardLabel(cell(cells, idx.get("standard_label")));
+            String conf = cell(cells, idx.get("confidence"));
+            if (conf != null && !conf.isBlank()) {
+                try { e.setConfidence(Double.parseDouble(conf)); } catch (Exception ignore) {}
+            }
+            if (e.getSourceCode() != null && !e.getSourceCode().isBlank()) rows.add(e);
+        }
+        return Result.ok(service.importEntries(code, rows));
+    }
+
+    private String cell(String[] cells, Integer i) {
+        if (i == null || i >= cells.length) return null;
+        String v = cells[i] == null ? null : cells[i].trim();
+        if (v != null && v.startsWith("\"") && v.endsWith("\"")) v = v.substring(1, v.length() - 1).replace("\"\"", "\"");
+        return v;
+    }
 }

@@ -18,9 +18,29 @@ import java.util.List;
 @Tag(name = "Connector · Mapping")
 public class MappingController {
     private final MappingService service;
+    private final cn.chocwell.inpatient.connector.runtime.MappingDryRun dryRun;
 
-    public MappingController(MappingService service) {
+    public MappingController(MappingService service,
+                             cn.chocwell.inpatient.connector.runtime.MappingDryRun dryRun) {
         this.service = service;
+        this.dryRun = dryRun;
+    }
+
+    @PostMapping("/{id}/_dry-run")
+    @Operation(summary = "Mapping 上线前 dry-run：拉样本 → 跑映射 → 报覆盖率与 schema diff")
+    @RequiresPermission("connector:mapping")
+    public Result<cn.chocwell.inpatient.connector.runtime.MappingDryRun.Result> dryRun(
+            @PathVariable Long id,
+            @RequestBody(required = false) java.util.Map<String, Object> req) {
+        Long endpointId = null;
+        com.fasterxml.jackson.databind.JsonNode sample = null;
+        if (req != null) {
+            Object e = req.get("endpointId");
+            if (e instanceof Number n) endpointId = n.longValue();
+            Object s = req.get("sample");
+            if (s != null) sample = new com.fasterxml.jackson.databind.ObjectMapper().valueToTree(s);
+        }
+        return Result.ok(dryRun.run(id, endpointId, sample));
     }
 
     @GetMapping

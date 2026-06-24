@@ -1,5 +1,6 @@
 // 群组详情页 v1
-import { Button, Tabs, Table, Space, Avatar, Popconfirm, Tooltip, message } from 'antd';
+import { Button, Tabs, Table, Space, Avatar, Popconfirm, Tooltip, message, Modal, Select, Tag, Input } from 'antd';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   ArrowLeftOutlined, ApartmentOutlined, SnippetsOutlined,
   EditOutlined, PlayCircleOutlined, BellOutlined,
@@ -7,13 +8,13 @@ import {
 } from '@ant-design/icons';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { useState } from 'react';
-import { cohorts as mockCohorts, cohortAgentRuns as mockCohortAgentRuns } from '@/mock/cohorts';
-import { patients } from '@/mock';
+import { useState, useEffect } from 'react';
+import { EmptyState } from '@/components/EmptyState';
 import { StatusPill, RiskBadge, Surface } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApi';
 import { cohortApi } from '@/api/cohort';
-import type { Patient, CohortCondition, CohortOp, Cohort } from '@/types';
+import { agentApi, agentGroupApi } from '@/api/agent';
+import type { Patient, CohortCondition, CohortOp, Cohort, AgentItem, AgentGroupItem } from '@/types';
 
 const opLabel: Record<CohortOp, string> = {
   eq: '等于', neq: '不等于', in: '属于', notIn: '不属于', contains: '包含',
@@ -27,14 +28,25 @@ const fieldLabel: Record<string, string> = {
   attendingPhysician: '主治医师', admittedWithin: '入院 N 小时内',
 };
 
-function fmtTime(s: string) {
-  return new Date(s).toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+function fmtTime(s?: string | null) {
+  if (!s) return '—';
+  const d = new Date(s);
+  if (isNaN(d.getTime())) return '—';
+  return d.toLocaleString('zh-CN', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
 }
 
-// pseudo matcher：基于 rule.conditions 简单 filter patients
-function pseudoMatch(cohort: Cohort | undefined): Patient[] {
+function fmtRefreshInterval(v?: string) {
+  if (!v || v === 'manual') return '仅手动';
+  if (v === '1h') return '每小时';
+  if (v === '4h') return '每 4 小时';
+  if (v === '24h') return '每天';
+  return v;
+}
+
+// pseudo matcher：保留为静态测试函数。真实成员由 cohortApi.members(id) 返回。
+function pseudoMatch(cohort: Cohort | undefined, allPatients: Patient[]): Patient[] {
   if (!cohort) return [];
-  let result: Patient[] = patients.slice();
+  let result: Patient[] = allPatients.slice();
   if (cohort.rule) {
     for (const c of cohort.rule.conditions) {
       if (c.field === 'dept') {
@@ -58,7 +70,7 @@ function pseudoMatch(cohort: Cohort | undefined): Patient[] {
     }
   }
   // 控制数量按 memberCount 截断（但不超过实际 patients 数）
-  if (result.length === 0) result = patients.slice(0, 3);
+  if (result.length === 0) result = allPatients.slice(0, 3);
   return result.slice(0, cohort.memberCount);
 }
 
@@ -66,19 +78,89 @@ export default function CohortDetail() {
   useHideChromeOnMount();
   const { id } = useParams();
   const navigate = useNavigate();
-  const cohortId = Number(id);
-  const { data: cohortData } = useApiQuery(['cohort', cohortId], () => cohortApi.get(cohortId), { enabled: !Number.isNaN(cohortId) });
-  const cohort: Cohort = cohortData ?? mockCohorts.find((c) => c.id === cohortId) ?? mockCohorts[0];
-  const [subscribed, setSubscribed] = useState(cohort.isSubscribed ?? false);
+  // 保留为字符串，避免 Number() 把 19 位雪花 id 精度丢掉（≥2^53）
+  const cohortId = String(id ?? '');
+  const valid = !!cohortId && cohortId !== 'undefined';
+  const { data: cohortData } = useApiQuery(['cohort', cohortId], () => cohortApi.get(cohortId as any), { enabled: valid });
+  const cohort: Cohort | undefined = cohortData;
+  const [subscribed, setSubscribed] = useState(false);
+  useEffect(() => { if (cohort) setSubscribed(cohort.isSubscribed ?? false); }, [cohort]);
+
+  const qc = useQueryClient();
+  const [runAgentOpen, setRunAgentOpen] = useState(false);
+  const [selectedAgentIds, setSelectedAgentIds] = useState<(string | number)[]>([]);
+  const { data: agentListData } = useApiQuery(['agent', 'all-for-cohort'],
+    () => agentApi.list({ size: 100 } as any),
+    { enabled: valid });
+  const agentList: AgentItem[] = (agentListData ?? []).filter((a: any) => a.status === 'active' || a.status === 'canary');
+  const { data: groupListData } = useApiQuery(['agent-group', 'all-for-cohort'],
+    () => agentGroupApi.list({ size: 50 } as any),
+    { enabled: valid });
+  const groupList: AgentGroupItem[] = (groupListData ?? []).filter((g: any) => g.status === 'active' || g.status === 'canary');
+
+  const toggleSubscribe = async () => {
+    const next = !subscribed;
+    setSubscribed(next);
+    try {
+      await cohortApi.subscribe(cohortId as any, next);
+      qc.invalidateQueries({ queryKey: ['cohort', cohortId] });
+      message.success(next ? '已订阅' : '已取消订阅');
+    } catch (e: any) {
+      setSubscribed(!next);  // rollback
+      message.error(e?.message ?? '订阅失败');
+    }
+  };
+
+  const refreshMembers = async () => {
+    try {
+      await cohortApi.refresh(cohortId as any);
+      qc.invalidateQueries({ queryKey: ['cohort', cohortId] });
+      qc.invalidateQueries({ queryKey: ['cohort', cohortId, 'members'] });
+      message.success('已刷新群组成员');
+    } catch (e: any) {
+      message.error(e?.message ?? '刷新失败');
+    }
+  };
+
+  const runAgents = async () => {
+    if (selectedAgentIds.length === 0) { message.warning('请至少选择一个智能体'); return; }
+    try {
+      // 多 agent：逐个 dispatch；后端每个 runAgent 调用都会异步对所有成员触发
+      await Promise.all(selectedAgentIds.map((aid) =>
+        cohortApi.runAgent(cohortId as any, { agentId: aid as any, triggeredBy: 'manual' })
+      ));
+      message.success(`已对 ${cohort?.memberCount ?? 0} 名成员触发 ${selectedAgentIds.length} 个智能体`);
+      setRunAgentOpen(false);
+      setSelectedAgentIds([]);
+      qc.invalidateQueries({ queryKey: ['cohort', cohortId, 'agent-runs'] });
+    } catch (e: any) {
+      message.error(e?.message ?? '执行失败');
+    }
+  };
 
   const { data: runsData } = useApiQuery(
     ['cohort', cohortId, 'agent-runs'],
-    () => cohortApi.agentRuns(cohortId),
-    { enabled: !Number.isNaN(cohortId) },
+    () => cohortApi.agentRuns(cohortId as any),
+    { enabled: valid && !!cohort },
   );
-  const members = pseudoMatch(cohort);
-  const runs = runsData ?? mockCohortAgentRuns[cohort.id] ?? [];
+  const { data: realMembersResp } = useApiQuery(['cohort', cohortId, 'members'], () => cohortApi.members(cohortId), { enabled: valid && !!cohort });
+  // 兜底：即使 callList 已经拆包，也防一手对象/数组混入
+  const members: Patient[] = Array.isArray(realMembersResp)
+    ? realMembersResp
+    : ((realMembersResp as any)?.items ?? []);
+  const runs = runsData ?? [];
 
+  if (!cohort) {
+    return (
+      <div style={{ margin: -24, height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff' }}>
+        <EmptyState
+          icon="team"
+          title="群组不存在"
+          action={{ label: '返回列表', onClick: () => navigate('/cohorts'), type: 'default' }}
+        />
+      </div>
+    );
+  }
   const isDynamic = cohort.type === 'dynamic';
 
   return (
@@ -130,22 +212,21 @@ export default function CohortDetail() {
               {isDynamic && cohort.refreshInterval && cohort.refreshInterval !== 'manual' && (
                 <>
                   <span style={{ color: '#d4d4d8' }}>·</span>
-                  <span>每 {cohort.refreshInterval} 刷新</span>
+                  <span>{fmtRefreshInterval(cohort.refreshInterval)}刷新</span>
                 </>
               )}
             </div>
           </div>
         </Space>
         <Space size={6}>
-          <Button size="small" icon={subscribed ? <BellOutlined /> : <BellOutlined />}
-            onClick={() => setSubscribed(!subscribed)}>
+          <Button size="small" icon={<BellOutlined />} onClick={toggleSubscribe}>
             {subscribed ? '取消订阅' : '订阅'}
           </Button>
           <Button size="small" icon={<EditOutlined />} onClick={() => navigate(`/cohorts/${cohort.id}/edit`)}>
             编辑
           </Button>
           <Button size="small" type="primary" icon={<PlayCircleOutlined />}
-            onClick={() => message.info('启动智能体执行向导（mock）')}>
+            onClick={() => setRunAgentOpen(true)}>
             对此群组运行智能体
           </Button>
         </Space>
@@ -158,25 +239,78 @@ export default function CohortDetail() {
           tabBarStyle={{ margin: 0, padding: '0 20px', background: '#ffffff', borderBottom: '1px solid rgba(15,23,42,0.04)' }}
           items={[
             { key: 'members',  label: <span>成员列表 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{cohort.memberCount}</span></span>,
-              children: <MembersTab cohort={cohort} members={members} navigate={navigate} /> },
+              children: <MembersTab cohort={cohort} members={members} navigate={navigate} onRefresh={refreshMembers} /> },
             { key: 'rule',     label: <span>规则定义</span>,
               children: <RuleTab cohort={cohort} navigate={navigate} /> },
             { key: 'history',  label: <span>执行历史 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{cohort.agentRunCount ?? runs.length}</span></span>,
-              children: <HistoryTab cohort={cohort} runs={runs} /> },
-            { key: 'sub',      label: <span>订阅 / 设置 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{cohort.subscriberCount ?? 0}</span></span>,
-              children: <SubTab cohort={cohort} subscribed={subscribed} onToggleSub={() => setSubscribed(!subscribed)} navigate={navigate} /> },
+              children: <HistoryTab cohort={cohort} runs={runs} navigate={navigate} /> },
+            { key: 'sub',      label: <span>订阅 <span style={{ fontFamily: "'JetBrains Mono'", color: '#a1a1aa', marginLeft: 4 }}>{cohort.subscriberCount ?? 0}</span></span>,
+              children: <SubscribeTab cohort={cohort} subscribed={subscribed} onToggleSub={toggleSubscribe} /> },
+            { key: 'sched',    label: <span>定时任务</span>,
+              children: <ScheduleTab cohort={cohort} /> },
+            { key: 'settings', label: <span>设置</span>,
+              children: <SettingsTab cohort={cohort} navigate={navigate} /> },
             { key: 'analytic', label: <span>统计分析</span>,
               children: <AnalyticsTab cohort={cohort} /> },
           ]}
           style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
         />
       </div>
+
+      <Modal
+        title="对群组运行智能体"
+        open={runAgentOpen}
+        onCancel={() => { setRunAgentOpen(false); setSelectedAgentIds([]); }}
+        onOk={runAgents}
+        okText={`对 ${cohort.memberCount ?? 0} 名成员执行 ${selectedAgentIds.length || ''} 个智能体`}
+        okButtonProps={{ disabled: selectedAgentIds.length === 0 }}
+        width={560}
+      >
+        <div style={{ fontSize: 12, color: '#71717a', marginBottom: 12 }}>
+          可单选 / 多选 / 选择智能体组。每个都会异步对当前群组 {cohort.memberCount ?? 0} 名成员逐个触发，结果在「执行历史」tab 查看。
+        </div>
+
+        <div style={{ marginBottom: 6, fontSize: 11, color: '#71717a' }}>方式一：直接选 智能体（可多选）</div>
+        <Select
+          mode="multiple" showSearch optionFilterProp="label"
+          style={{ width: '100%' }}
+          placeholder="选择一个或多个智能体"
+          value={selectedAgentIds}
+          onChange={(v) => setSelectedAgentIds(v as (string | number)[])}
+          maxTagCount="responsive"
+          options={agentList.map((a: any) => ({
+            value: a.id,
+            label: `${a.name}（${a.category ?? '—'}）`,
+          }))}
+        />
+
+        <div style={{ marginTop: 14, marginBottom: 6, fontSize: 11, color: '#71717a' }}>
+          方式二：选 智能体组（自动展开为该组所有节点的 agent）
+        </div>
+        <Select
+          showSearch optionFilterProp="label"
+          allowClear
+          style={{ width: '100%' }}
+          placeholder="可选：从智能体组快速填充"
+          onChange={(gid) => {
+            const g: any = groupList.find((x: any) => String(x.id) === String(gid));
+            if (!g) return;
+            const ids = (g.nodes ?? []).map((n: any) => n.agentId).filter(Boolean);
+            setSelectedAgentIds(ids);
+            message.info(`已从 ${g.name} 展开 ${ids.length} 个智能体（忽略 DAG 编排，并行触发）`);
+          }}
+          options={groupList.map((g: any) => ({
+            value: g.id,
+            label: `${g.name}（${(g.nodes ?? []).length} 个节点）`,
+          }))}
+        />
+      </Modal>
     </div>
   );
 }
 
 /* ============ Tab 1: 成员列表 ============ */
-function MembersTab({ cohort, members, navigate }: { cohort: any; members: Patient[]; navigate: any }) {
+function MembersTab({ cohort, members, navigate, onRefresh }: { cohort: any; members: Patient[]; navigate: any; onRefresh: () => void }) {
   return (
     <div style={{ padding: 16, overflowY: 'auto' }}>
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10, flexWrap: 'wrap', gap: 12 }}>
@@ -190,7 +324,7 @@ function MembersTab({ cohort, members, navigate }: { cohort: any; members: Patie
           <span style={{ fontSize: 11, color: '#71717a' }}>
             最近刷新 <strong style={{ color: '#0f172a', fontFamily: "'JetBrains Mono'" }}>{fmtTime(cohort.lastRefreshedAt)}</strong>
           </span>
-          <Button size="small" icon={<ReloadOutlined />} onClick={() => message.success('已刷新群组成员')}>立即刷新</Button>
+          <Button size="small" icon={<ReloadOutlined />} onClick={onRefresh}>立即刷新</Button>
         </Space>
       </div>
       <Surface padding={0}>
@@ -204,7 +338,7 @@ function MembersTab({ cohort, members, navigate }: { cohort: any; members: Patie
               title: '患者', width: 140,
               render: (_, p: Patient) => (
                 <Space size={6}>
-                  <Avatar size={24} style={{ background: p.gender === 'male' ? 'linear-gradient(135deg, #0f766e, #14b8a6)' : 'linear-gradient(135deg, #be185d, #ec4899)', fontSize: 10, fontWeight: 600 }}>{p.name.charAt(0)}</Avatar>
+                  <Avatar size={24} style={{ background: p.gender === 'male' ? 'linear-gradient(135deg, #0f766e, #14b8a6)' : 'linear-gradient(135deg, #be185d, #ec4899)', fontSize: 10, fontWeight: 600 }}>{(p.name ?? '?').charAt(0)}</Avatar>
                   <div>
                     <div style={{ fontWeight: 500, fontSize: 13 }}>{p.name}</div>
                     <div style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa' }}>{p.age} · {p.gender === 'male' ? '男' : '女'}</div>
@@ -231,180 +365,237 @@ function MembersTab({ cohort, members, navigate }: { cohort: any; members: Patie
   );
 }
 
-/* ============ Tab 2: 规则定义 ============ */
+/* ============ Tab 2: 规则定义 ============ 列表风格 */
 function RuleTab({ cohort, navigate }: { cohort: any; navigate: any }) {
   const [showJson, setShowJson] = useState(false);
+  const conditions: CohortCondition[] = cohort.rule?.conditions ?? [];
   return (
     <div style={{ padding: 16, overflowY: 'auto' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-        <span style={{ fontSize: 12, color: '#71717a' }}>
-          群组规则（{cohort.type === 'dynamic' ? '动态匹配' : '静态快照'}）
-        </span>
-        <Button size="small" icon={<EditOutlined />} onClick={() => navigate(`/cohorts/${cohort.id}/edit`)}>编辑规则</Button>
+        <Space size={8}>
+          <span style={{ fontSize: 13, fontWeight: 600 }}>群组规则</span>
+          <StatusPill tone="neutral">{cohort.type === 'dynamic' ? '动态匹配' : '静态快照'}</StatusPill>
+          <StatusPill tone="accent">{cohort.rule?.combine === 'OR' ? '满足任意 (OR)' : '同时满足 (AND)'}</StatusPill>
+        </Space>
+        <Space>
+          <Button size="small" icon={<EditOutlined />} onClick={() => navigate(`/cohorts/${cohort.id}/edit`)}>编辑规则</Button>
+          <Button size="small" type="link" onClick={() => setShowJson(!showJson)}>
+            {showJson ? '隐藏 JSON' : '查看 JSON DSL'}
+          </Button>
+        </Space>
       </div>
 
-      <Surface>
-        <div style={{ marginBottom: 14 }}>
-          <span style={{ fontSize: 11, color: '#71717a', letterSpacing: '0.06em', textTransform: 'uppercase', marginRight: 8 }}>组合方式</span>
-          <StatusPill tone="accent">{cohort.rule?.combine === 'OR' ? '满足任意 (OR)' : '同时满足 (AND)'}</StatusPill>
+      {conditions.length === 0 ? (
+        <div style={{ padding: '40px 16px', textAlign: 'center', color: '#a1a1aa', fontSize: 12, background: '#ffffff', borderRadius: 8, boxShadow: '0 0 0 1px rgba(15,23,42,0.04)' }}>
+          暂无规则条件
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          {(cohort.rule?.conditions ?? []).map((c: CohortCondition, i: number) => (
-            <div key={c.id} style={{
-              display: 'flex', alignItems: 'center', gap: 10,
-              padding: '10px 12px',
-              background: '#fafaf9', borderRadius: 6, fontSize: 13,
-            }}>
-              <span style={{
-                width: 22, height: 22, borderRadius: 4,
-                background: '#ffffff', color: '#71717a', fontSize: 11,
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-                fontFamily: "'JetBrains Mono'", flexShrink: 0,
-                border: '1px solid rgba(15,23,42,0.06)',
-              }}>{i + 1}</span>
-              <span style={{ fontWeight: 500, color: '#0f172a' }}>
-                {fieldLabel[c.field] ?? c.field}
-                {c.fieldDetail && <span style={{ color: '#71717a', marginLeft: 4 }}>· {c.fieldDetail}</span>}
+      ) : (
+        <Table
+          size="small" pagination={false} rowKey={(r: any) => String(r.id ?? r.field)}
+          dataSource={conditions}
+          columns={[
+            { title: '#', width: 50, render: (_: any, __: any, i: number) => (
+              <span style={{ fontFamily: "'JetBrains Mono'", color: '#71717a' }}>{i + 1}</span>
+            ) },
+            { title: '字段', dataIndex: 'field', render: (v, r: any) => (
+              <span style={{ fontWeight: 500 }}>
+                {fieldLabel[v] ?? v}
+                {r.fieldDetail && <span style={{ color: '#71717a', marginLeft: 4 }}>· {r.fieldDetail}</span>}
               </span>
-              <span style={{ color: '#71717a' }}>{opLabel[c.op]}</span>
-              <span style={{ fontWeight: 500, color: '#2563eb' }}>
-                {Array.isArray(c.value) ? c.value.join(' / ') : String(c.value)}
-                {c.value2 != null && ` 至 ${c.value2}`}
-                {c.unit && <span style={{ color: '#71717a', marginLeft: 4, fontWeight: 400 }}>{c.unit}</span>}
+            ) },
+            { title: '比较', dataIndex: 'op', width: 90, render: (v) => (
+              <span style={{ color: '#71717a' }}>{opLabel[v as CohortOp] ?? v}</span>
+            ) },
+            { title: '取值', render: (_, r: any) => (
+              <span style={{ color: '#2563eb', fontWeight: 500 }}>
+                {Array.isArray(r.value) ? r.value.join(' / ') : String(r.value ?? '—')}
+                {r.value2 != null && ` 至 ${r.value2}`}
+                {r.unit && <span style={{ color: '#71717a', marginLeft: 4, fontWeight: 400 }}>{r.unit}</span>}
               </span>
-            </div>
-          ))}
-        </div>
-      </Surface>
+            ) },
+          ]}
+        />
+      )}
 
-      <Surface style={{ marginTop: 12 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-          <span style={{ fontSize: 11, color: '#71717a', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-            JSON DSL
-          </span>
-          <Button size="small" type="link" onClick={() => setShowJson(!showJson)}>
-            {showJson ? '隐藏' : '展开'} <RightOutlined style={{ fontSize: 10, transform: showJson ? 'rotate(90deg)' : 'none' }} />
-          </Button>
-        </div>
-        {showJson && (
-          <pre style={{
-            background: '#0f172a', color: '#e2e8f0',
-            padding: 14, borderRadius: 6,
-            fontSize: 11, lineHeight: 1.6,
-            margin: 0, overflowX: 'auto',
-            fontFamily: "'JetBrains Mono', monospace",
-          }}>{JSON.stringify(cohort.rule, null, 2)}</pre>
-        )}
-      </Surface>
+      {showJson && (
+        <pre style={{
+          marginTop: 12, background: '#0f172a', color: '#e2e8f0',
+          padding: 14, borderRadius: 6, fontSize: 11, lineHeight: 1.6,
+          margin: '12px 0 0', overflowX: 'auto', fontFamily: "'JetBrains Mono', monospace",
+        }}>{JSON.stringify(cohort.rule, null, 2)}</pre>
+      )}
     </div>
   );
 }
 
 /* ============ Tab 3: 执行历史 ============ */
-function HistoryTab({ cohort, runs }: { cohort: any; runs: any[] }) {
+function HistoryTab({ cohort, runs, navigate }: { cohort: any; runs: any[]; navigate: any }) {
   return (
     <div style={{ padding: 16, overflowY: 'auto' }}>
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 10 }}>
+      <div style={{ display: 'flex', alignItems: 'center', marginBottom: 10 }}>
         <Space size={8}>
-          <StatusPill tone="accent" dot>累计执行 {cohort.agentRunCount?.toLocaleString() ?? 0} 次</StatusPill>
+          <StatusPill tone="accent" dot>累计执行 {cohort.agentRunCount?.toLocaleString() ?? runs.length} 次</StatusPill>
           <StatusPill tone="warning" dot>累计预警 {cohort.alertCount ?? 0} 条</StatusPill>
+          <span style={{ fontSize: 11, color: '#a1a1aa', marginLeft: 8 }}>新建执行请用右上角「对此群组运行智能体」</span>
         </Space>
-        <Button size="small" type="primary" icon={<PlayCircleOutlined />}
-          onClick={() => message.info('启动新的智能体执行（mock）')}>
-          立即执行新智能体
-        </Button>
       </div>
       <Surface padding={0}>
         <Table
-          dataSource={runs} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+          dataSource={runs} rowKey={(r: any) => r.id ?? r.batchId} size="middle" pagination={{ pageSize: 20 }}
           scroll={{ x: 'max-content' }}
           columns={[
-            { title: '时间', dataIndex: 'date', width: 130, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmtTime(v)}</span> },
+            { title: '时间', dataIndex: 'triggeredAt', width: 150, render: (v, r: any) => (
+              <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmtTime(v ?? r.startedAt ?? r.date)}</span>
+            ) },
             { title: '智能体', dataIndex: 'agentName', render: (v, r: any) => (
               <div>
-                <div style={{ fontWeight: 500 }}>{v}</div>
-                <div style={{ fontSize: 10, color: '#a1a1aa' }}>{r.agentCategory}</div>
+                <div style={{ fontWeight: 500 }}>{v ?? r.agentNames ?? '—'}</div>
+                <div style={{ fontSize: 10, color: '#a1a1aa' }}>{r.agentCategory ?? r.status ?? '—'}</div>
               </div>
             ) },
-            { title: '触发方式', dataIndex: 'triggeredBy', width: 140 },
-            { title: '成员', dataIndex: 'membersTotal', width: 70, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'" }}>{v}</span> },
-            { title: '成功', dataIndex: 'success', width: 70, render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", color: '#16a34a' }}>{v}</span> },
-            { title: '需关注', dataIndex: 'attention', width: 80, render: (v) => v > 0 ? <span style={{ fontFamily: "'JetBrains Mono'", color: '#dc2626' }}>{v}</span> : <span style={{ color: '#cbd5e1' }}>—</span> },
-            { title: '操作', width: 80, align: 'right' as const, render: () => <a style={{ color: '#2563eb' }}>查看报告</a> },
+            { title: '触发方式', dataIndex: 'triggeredBy', width: 120, render: (v) => v ?? 'manual' },
+            { title: '成员', dataIndex: 'membersTotal', width: 70, render: (v, r: any) => (
+              <span style={{ fontFamily: "'JetBrains Mono'" }}>{v ?? r.totalCount ?? '—'}</span>
+            ) },
+            { title: '成功', dataIndex: 'success', width: 70, render: (v, r: any) => (
+              <span style={{ fontFamily: "'JetBrains Mono'", color: '#16a34a' }}>{v ?? r.successCount ?? 0}</span>
+            ) },
+            { title: '需关注', dataIndex: 'attention', width: 80, render: (v, r: any) => {
+              const n = v ?? r.attentionCount ?? 0;
+              return n > 0
+                ? <span style={{ fontFamily: "'JetBrains Mono'", color: '#dc2626' }}>{n}</span>
+                : <span style={{ color: '#cbd5e1' }}>—</span>;
+            } },
+            { title: '操作', width: 80, align: 'right' as const, render: (_, r: any) => (
+              <a style={{ color: '#2563eb' }} onClick={() => navigate(`/cohorts/${cohort.id}/runs/${r.id ?? r.batchId}`)}>
+                查看报告
+              </a>
+            ) },
           ]}
-          locale={{ emptyText: '暂无执行记录' }}
+          locale={{ emptyText: '暂无执行记录。点击右上角「对此群组运行智能体」开始。' }}
         />
       </Surface>
     </div>
   );
 }
 
-/* ============ Tab 4: 订阅 / 设置 ============ */
-function SubTab({ cohort, subscribed, onToggleSub, navigate }: { cohort: any; subscribed: boolean; onToggleSub: () => void; navigate: any }) {
-  void navigate;
+/* ============ Tab 4: 订阅（单独 tab） ============ */
+function SubscribeTab({ cohort, subscribed, onToggleSub }: { cohort: any; subscribed: boolean; onToggleSub: () => void }) {
+  const { data: subs } = useApiQuery(
+    ['cohort', cohort.id, 'subscribers'],
+    () => cohortApi.subscribers(cohort.id),
+    { enabled: !!cohort.id },
+  );
+  const list = subs ?? [];
   return (
-    <div style={{ padding: 16, overflowY: 'auto', display: 'grid', gap: 16, gridTemplateColumns: 'repeat(auto-fit, minmax(380px, 1fr))', alignItems: 'start' }}>
-      {/* 订阅 */}
-      <Surface>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12 }}>
-          <div style={{ minWidth: 0 }}>
-            <div style={{ fontSize: 13, fontWeight: 600 }}>订阅者管理</div>
-            <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>
-              共 {cohort.subscriberCount ?? 0} 人订阅 · 订阅后该群组的新 AI 预警会进入你的 inbox
-            </div>
+    <div style={{ padding: 16, overflowY: 'auto' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, gap: 12 }}>
+        <div>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>订阅者管理</div>
+          <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>
+            共 {list.length || cohort.subscriberCount || 0} 人订阅 · 订阅后该群组的新 AI 预警会进入你的 inbox
           </div>
-          <Button type={subscribed ? 'default' : 'primary'} icon={<BellOutlined />} onClick={onToggleSub}>
-            {subscribed ? '取消订阅' : '我要订阅'}
-          </Button>
         </div>
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-          {(cohort.subscriberNames ?? []).map((n: string) => (
-            <div key={n} style={{
-              display: 'inline-flex', alignItems: 'center', gap: 6,
-              padding: '4px 10px 4px 4px',
-              background: '#fafaf9', borderRadius: 16,
-              fontSize: 12,
-            }}>
-              <Avatar size={20} style={{ background: 'linear-gradient(135deg, #2563eb, #3b82f6)', fontSize: 10, fontWeight: 600 }}>{n.charAt(0)}</Avatar>
-              <span>{n}</span>
-            </div>
-          ))}
-          {(!cohort.subscriberNames || cohort.subscriberNames.length === 0) && (
-            <span style={{ fontSize: 12, color: '#a1a1aa' }}>暂无订阅者</span>
-          )}
+        <Button type={subscribed ? 'default' : 'primary'} icon={<BellOutlined />} onClick={onToggleSub}>
+          {subscribed ? '取消订阅' : '我要订阅'}
+        </Button>
+      </div>
+      {list.length === 0 ? (
+        <div style={{ padding: '40px 16px', textAlign: 'center', color: '#a1a1aa', fontSize: 12, background: '#ffffff', borderRadius: 8, boxShadow: '0 0 0 1px rgba(15,23,42,0.04)' }}>
+          暂无订阅者
         </div>
-      </Surface>
+      ) : (
+        <Table
+          size="small" pagination={false} rowKey="id"
+          dataSource={list}
+          columns={[
+            {
+              title: '订阅者',
+              dataIndex: 'name',
+              render: (v, r: any) => (
+                <Space size={10}>
+                  <Avatar size={28} style={{ background: 'linear-gradient(135deg, #2563eb, #3b82f6)', fontSize: 12, fontWeight: 600 }}>
+                    {(v ?? '?').charAt(0)}
+                  </Avatar>
+                  <div>
+                    <div style={{ fontWeight: 500, color: '#0f172a' }}>{v}</div>
+                    {r.username && <div style={{ fontSize: 10, color: '#a1a1aa', fontFamily: "'JetBrains Mono'" }}>@{r.username}</div>}
+                  </div>
+                </Space>
+              ),
+            },
+            { title: '邮箱', dataIndex: 'email', render: (v) => v ?? <span style={{ color: '#cbd5e1' }}>—</span> },
+            {
+              title: '订阅时间', dataIndex: 'subscribedAt', width: 150,
+              render: (v) => <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmtTime(v)}</span>,
+            },
+          ]}
+        />
+      )}
+    </div>
+  );
+}
 
-      {/* 设置 */}
-      <Surface>
-        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 12 }}>设置</div>
-        <SettingRow label="可见性" value={
-          cohort.visibility === 'private' ? '私有（仅创建者）' :
-          cohort.visibility === 'department' ? '科室共享' : '全院公开'
-        } />
-        <SettingRow label="刷新频率" value={
-          cohort.type === 'static' ? '静态快照（不刷新）' :
-          cohort.refreshInterval === '1h' ? '每 1 小时' :
-          cohort.refreshInterval === '4h' ? '每 4 小时' :
-          cohort.refreshInterval === '24h' ? '每 24 小时' : '手动刷新'
-        } />
-        <SettingRow label="创建时间" value={cohort.createdAt ? new Date(cohort.createdAt).toLocaleString('zh-CN') : '—'} />
-        <SettingRow label="最近刷新" value={fmtTime(cohort.lastRefreshedAt)} />
-        <SettingRow label="创建者" value={cohort.ownerName} />
-        <div style={{ marginTop: 18, padding: '12px 0', borderTop: '1px solid rgba(15,23,42,0.06)' }}>
-          <Popconfirm
-            title="删除群组"
-            description="删除后该群组规则、订阅、执行记录都会丢失，确认删除？"
-            okText="确认删除" okButtonProps={{ danger: true }}
-            cancelText="取消"
-            onConfirm={() => message.warning('已删除（mock）')}
-          >
-            <Tooltip title="仅创建者可删除">
-              <Button danger icon={<DeleteOutlined />}>删除此群组</Button>
-            </Tooltip>
-          </Popconfirm>
-        </div>
-      </Surface>
+/* ============ Tab 5: 定时任务（单独 tab） ============ */
+function ScheduleTab({ cohort }: { cohort: any }) {
+  return (
+    <div style={{ padding: 16, overflowY: 'auto' }}>
+      <ScheduleCard cohort={cohort} />
+    </div>
+  );
+}
+
+/* ============ Tab 6: 设置（单独 tab）— 列表风格 ============ */
+function SettingsTab({ cohort, navigate }: { cohort: any; navigate: any }) {
+  const doDelete = async () => {
+    try {
+      await cohortApi.remove(cohort.id);
+      message.success('已删除群组');
+      navigate('/cohorts');
+    } catch (e: any) {
+      message.error(e?.message ?? '删除失败');
+    }
+  };
+  const rows = [
+    { label: '可见性', value:
+      cohort.visibility === 'private' ? '私有（仅创建者）' :
+      cohort.visibility === 'department' ? '科室共享' : '全院公开' },
+    { label: '刷新频率', value:
+      cohort.type === 'static' ? '静态快照（不刷新）' :
+      cohort.refreshInterval === '1h' ? '每 1 小时' :
+      cohort.refreshInterval === '4h' ? '每 4 小时' :
+      cohort.refreshInterval === '24h' ? '每 24 小时' : '手动刷新' },
+    { label: '创建时间', value: cohort.createdAt ? new Date(cohort.createdAt).toLocaleString('zh-CN') : '—' },
+    { label: '最近刷新', value: fmtTime(cohort.lastRefreshedAt) },
+    { label: '创建者', value: cohort.ownerName },
+    { label: '群组类型', value: cohort.type === 'static' ? '静态快照' : '动态匹配' },
+    { label: '当前成员数', value: `${cohort.memberCount ?? 0} 人` },
+  ];
+  return (
+    <div style={{ padding: 16, overflowY: 'auto' }}>
+      <Table
+        size="small" pagination={false} showHeader={false} rowKey="label"
+        dataSource={rows}
+        columns={[
+          { dataIndex: 'label', width: 140, render: (v) => <span style={{ color: '#71717a', fontSize: 12 }}>{v}</span> },
+          { dataIndex: 'value', render: (v) => <span style={{ color: '#0f172a', fontSize: 13 }}>{v}</span> },
+          {
+            width: 50, align: 'right' as const, render: () => (
+              <Button type="text" size="small" icon={<EditOutlined />} style={{ color: '#a1a1aa' }} />
+            ),
+          },
+        ]}
+      />
+      <div style={{ marginTop: 18 }}>
+        <Popconfirm
+          title="删除群组" okText="确认删除" okButtonProps={{ danger: true }} cancelText="取消"
+          onConfirm={doDelete}
+        >
+          <Tooltip title="仅创建者可删除">
+            <Button danger icon={<DeleteOutlined />}>删除此群组</Button>
+          </Tooltip>
+        </Popconfirm>
+      </div>
     </div>
   );
 }
@@ -427,37 +618,36 @@ function SettingRow({ label, value }: { label: string; value: string }) {
 
 /* ============ Tab 5: 统计分析 ============ */
 function AnalyticsTab({ cohort }: { cohort: any }) {
-  // 假数据
-  const memberTrend = [22, 24, 23, 26, 25, 28, 30, 32, 31, 33, 35, 36, 35, 37, 38, 38, 37, 39, 40, 38, 41, 40, 38, 37, 38, 38, 36, 37, 38, cohort.memberCount];
-  const agentRuns = [
-    { name: '医嘱审核 & 实时干预', count: 4286 },
-    { name: '药学监护',             count: 2104 },
-    { name: 'TDM 解读',             count: 1287 },
-    { name: '药学查房',             count: 528 },
-    { name: 'ADR 监测',             count: 216 },
+  const { data: stats } = useApiQuery(
+    ['cohort', cohort.id, 'stats'],
+    () => cohortApi.stats(cohort.id),
+    { enabled: !!cohort.id },
+  );
+  const agentFreq = stats?.agentFreqTop5 ?? [];
+  const alertTypes = stats?.alertTypeTop5 ?? [];
+  const total = Math.max(1, cohort.memberCount || 0);
+  const riskRows = [
+    { label: '高危', value: cohort.riskDistribution?.high ?? 0,    color: '#dc2626' },
+    { label: '中危', value: cohort.riskDistribution?.medium ?? 0,  color: '#d97706' },
+    { label: '关注', value: cohort.riskDistribution?.low ?? 0,     color: '#2563eb' },
+    { label: '正常', value: cohort.riskDistribution?.normal ?? 0,  color: '#16a34a' },
   ];
-  const maxRun = Math.max(...agentRuns.map((a) => a.count));
+  const maxAgentRun  = Math.max(1, ...agentFreq.map((a: any) => a.count || 0));
+  const maxAlertHits = Math.max(1, ...alertTypes.map((a: any) => a.count || 0));
 
   return (
     <div style={{ padding: 16, overflowY: 'auto', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
       <Surface>
         <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 6 }}>
-          成员变化 · 近 30 天
+          当前成员数
         </div>
         <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginBottom: 10 }}>
-          <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 28, fontWeight: 600 }}>{cohort.memberCount}</span>
-          <span style={{ fontSize: 11, color: '#16a34a' }}>↑ +{cohort.memberCount - memberTrend[0]} 较 30 天前</span>
+          <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 28, fontWeight: 600 }}>{cohort.memberCount ?? 0}</span>
+          <span style={{ fontSize: 11, color: '#a1a1aa' }}>人</span>
         </div>
-        <svg viewBox="0 0 300 80" width="100%" height={80}>
-          <polyline
-            fill="none" stroke="#2563eb" strokeWidth="2"
-            points={memberTrend.map((v, i) => `${(i / (memberTrend.length - 1)) * 300},${80 - (v / 45) * 70}`).join(' ')}
-          />
-          <polyline
-            fill="rgba(37,99,235,0.06)" stroke="none"
-            points={`0,80 ${memberTrend.map((v, i) => `${(i / (memberTrend.length - 1)) * 300},${80 - (v / 45) * 70}`).join(' ')} 300,80`}
-          />
-        </svg>
+        <div style={{ fontSize: 11, color: '#a1a1aa' }}>
+          30 天成员变化趋势 — cohort_snapshot 每次 refresh 落一条快照，时间够长可形成趋势。
+        </div>
       </Surface>
 
       <Surface>
@@ -465,13 +655,8 @@ function AnalyticsTab({ cohort }: { cohort: any }) {
           风险分布
         </div>
         <div style={{ marginTop: 16 }}>
-          {[
-            { label: '高危', value: cohort.riskDistribution.high, color: '#dc2626' },
-            { label: '中危', value: cohort.riskDistribution.medium, color: '#d97706' },
-            { label: '关注', value: cohort.riskDistribution.low,    color: '#2563eb' },
-            { label: '正常', value: cohort.riskDistribution.normal, color: '#16a34a' },
-          ].map((r) => {
-            const pct = Math.round((r.value / cohort.memberCount) * 100);
+          {riskRows.map((r) => {
+            const pct = Math.round((r.value / total) * 100);
             return (
               <div key={r.label} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, fontSize: 12 }}>
                 <span style={{ width: 40, color: r.color, fontWeight: 500 }}>{r.label}</span>
@@ -486,53 +671,217 @@ function AnalyticsTab({ cohort }: { cohort: any }) {
         </div>
       </Surface>
 
+      {/* 智能体执行频次 Top 5 */}
       <Surface style={{ gridColumn: 'span 2' }}>
-        <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 10 }}>
-          智能体执行频次 Top 5
+        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
+          智能体执行频次 <span style={{ fontSize: 11, color: '#a1a1aa', fontWeight: 400 }}>Top 5</span>
         </div>
-        {agentRuns.map((a) => {
-          const pct = Math.round((a.count / maxRun) * 100);
+        {agentFreq.length === 0 ? (
+          <div style={{ padding: '20px 0', textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>
+            暂无执行记录
+          </div>
+        ) : agentFreq.map((a: any) => {
+          const pct = Math.round((a.count / maxAgentRun) * 100);
           return (
-            <div key={a.name} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, fontSize: 12 }}>
-              <span style={{ width: 200, color: '#0f172a' }}>{a.name}</span>
+            <div key={a.agentId} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, fontSize: 12 }}>
+              <span style={{ minWidth: 200, color: '#0f172a' }}>
+                {a.agentName}
+                {a.agentCategory && <span style={{ fontSize: 10, color: '#a1a1aa', marginLeft: 6 }}>· {a.agentCategory}</span>}
+              </span>
               <div style={{ flex: 1, height: 8, background: '#f4f4f5', borderRadius: 4, overflow: 'hidden' }}>
                 <div style={{ width: `${pct}%`, height: '100%', background: '#2563eb' }} />
               </div>
-              <span style={{ fontFamily: "'JetBrains Mono'", width: 60, textAlign: 'right', color: '#3f3f46' }}>{a.count.toLocaleString()}</span>
+              <span style={{ fontFamily: "'JetBrains Mono'", width: 50, textAlign: 'right' }}>{a.count.toLocaleString()}</span>
             </div>
           );
         })}
       </Surface>
 
+      {/* 预警类型 Top 5 */}
       <Surface style={{ gridColumn: 'span 2' }}>
-        <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#71717a', marginBottom: 10 }}>
-          预警类型 Top 5
+        <div style={{ fontSize: 13, fontWeight: 600, marginBottom: 10 }}>
+          预警类型 <span style={{ fontSize: 11, color: '#a1a1aa', fontWeight: 400 }}>Top 5 · 按 AI 摘要 categories 词频</span>
         </div>
-        <table style={{ width: '100%', fontSize: 12 }}>
-          <thead>
-            <tr style={{ color: '#71717a', textAlign: 'left' }}>
-              <th style={{ padding: '6px 0', fontWeight: 500 }}>类型</th>
-              <th style={{ padding: '6px 0', fontWeight: 500, width: 80 }}>近 30 天</th>
-              <th style={{ padding: '6px 0', fontWeight: 500, width: 80 }}>较上月</th>
-            </tr>
-          </thead>
-          <tbody>
-            {[
-              { type: '剂量超量', n: 32, delta: '+4' },
-              { type: '药物相互作用', n: 21, delta: '-2' },
-              { type: '过敏风险', n: 14, delta: '+1' },
-              { type: '肝肾损伤监测', n: 12, delta: '+3' },
-              { type: '重复用药', n: 9, delta: '-1' },
-            ].map((r, i) => (
-              <tr key={i} style={{ borderTop: '1px solid rgba(15,23,42,0.04)' }}>
-                <td style={{ padding: '6px 0' }}>{r.type}</td>
-                <td style={{ padding: '6px 0', fontFamily: "'JetBrains Mono'" }}>{r.n}</td>
-                <td style={{ padding: '6px 0', fontFamily: "'JetBrains Mono'", color: r.delta.startsWith('+') ? '#dc2626' : '#16a34a' }}>{r.delta}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        {alertTypes.length === 0 ? (
+          <div style={{ padding: '20px 0', textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>
+            暂无预警 — 等成员被 agent 跑过且 LLM 输出 SUMMARY JSON 后这里才有数据
+          </div>
+        ) : alertTypes.map((a: any) => {
+          const pct = Math.round((a.count / maxAlertHits) * 100);
+          return (
+            <div key={a.category} style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8, fontSize: 12 }}>
+              <span style={{ minWidth: 140, color: '#7c3aed', fontWeight: 500 }}>{a.category}</span>
+              <div style={{ flex: 1, height: 8, background: '#f4f4f5', borderRadius: 4, overflow: 'hidden' }}>
+                <div style={{ width: `${pct}%`, height: '100%', background: '#7c3aed' }} />
+              </div>
+              <span style={{ fontFamily: "'JetBrains Mono'", width: 50, textAlign: 'right' }}>{a.count}</span>
+              <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 10, color: '#a1a1aa', width: 32, textAlign: 'right' }}>例</span>
+            </div>
+          );
+        })}
       </Surface>
     </div>
+  );
+}
+
+/* ============ 定时执行任务（多 agent × cron）卡片 ============ */
+function ScheduleCard({ cohort }: { cohort: any }) {
+  const qc = useQueryClient();
+  const cohortId = cohort.id;
+  const { data: schedules } = useApiQuery(
+    ['cohort', cohortId, 'schedules'],
+    () => cohortApi.listSchedules(cohortId),
+    { enabled: !!cohortId },
+  );
+  const { data: agentListData } = useApiQuery(['agent', 'all-for-schedule'],
+    () => agentApi.list({ size: 100 } as any));
+  const agentList: AgentItem[] = (agentListData ?? []).filter((a: any) => a.status === 'active' || a.status === 'canary');
+  const { data: groupListData } = useApiQuery(['agent-group', 'all-for-schedule'],
+    () => agentGroupApi.list({ size: 50 } as any));
+  const groupList: AgentGroupItem[] = (groupListData ?? []).filter((g: any) => g.status === 'active' || g.status === 'canary');
+
+  const [open, setOpen] = useState(false);
+  const [form, setForm] = useState<{ name: string; cron: string; agentIds: (string | number)[] }>({
+    name: '', cron: '0 0 4 * * *', agentIds: [],
+  });
+
+  // 常用 cron 预设
+  const cronPresets = [
+    { value: '0 0 * * * *',    label: '每小时（整点）' },
+    { value: '0 0 */4 * * *',  label: '每 4 小时' },
+    { value: '0 0 4 * * *',    label: '每天 04:00' },
+    { value: '0 0 8 * * *',    label: '每天 08:00' },
+    { value: '0 0 16 * * *',   label: '每天 16:00' },
+    { value: '0 0 0 * * *',    label: '每天 0 点' },
+  ];
+  const cronLabel = (c: string) => cronPresets.find((p) => p.value === c)?.label ?? c;
+  const agentName = (id: any) => agentList.find((a: any) => String(a.id) === String(id))?.name ?? id;
+
+  const submit = async () => {
+    if (!form.name || form.agentIds.length === 0) {
+      message.warning('请填名称并至少选一个智能体'); return;
+    }
+    try {
+      await cohortApi.createSchedule(cohortId, form);
+      message.success('已创建定时任务');
+      setOpen(false);
+      setForm({ name: '', cron: '0 0 4 * * *', agentIds: [] });
+      qc.invalidateQueries({ queryKey: ['cohort', cohortId, 'schedules'] });
+    } catch (e: any) { message.error(e?.message ?? '创建失败'); }
+  };
+  const remove = async (sid: any) => {
+    try {
+      await cohortApi.deleteSchedule(cohortId, sid);
+      qc.invalidateQueries({ queryKey: ['cohort', cohortId, 'schedules'] });
+    } catch (e: any) { message.error(e?.message ?? '删除失败'); }
+  };
+  const toggle = async (sid: any, enabled: boolean) => {
+    try {
+      await cohortApi.toggleSchedule(cohortId, sid, enabled);
+      qc.invalidateQueries({ queryKey: ['cohort', cohortId, 'schedules'] });
+    } catch (e: any) { message.error(e?.message ?? '操作失败'); }
+  };
+
+  return (
+    <Surface>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+        <div>
+          <div style={{ fontSize: 13, fontWeight: 600 }}>定时执行任务</div>
+          <div style={{ fontSize: 11, color: '#71717a', marginTop: 2 }}>
+            按 cron 定时对群组成员触发多个智能体（如 每天 04:00 跑 抗菌药 + 查房）
+          </div>
+        </div>
+        <Button icon={<PlayCircleOutlined />} onClick={() => setOpen(true)}>新增定时任务</Button>
+      </div>
+      {(schedules ?? []).length === 0 ? (
+        <div style={{ padding: 24, textAlign: 'center', color: '#a1a1aa', fontSize: 12 }}>
+          暂无定时任务
+        </div>
+      ) : (
+        <Table
+          size="small" pagination={false}
+          dataSource={schedules} rowKey="id"
+          columns={[
+            { title: '名称', dataIndex: 'name' },
+            { title: '触发频率', dataIndex: 'cron', render: (c) => cronLabel(c) },
+            { title: '智能体', dataIndex: 'agentIds', render: (ids: any[]) => (
+              <Space size={4} wrap>{(ids ?? []).map((id) => (
+                <Tag key={id}>{agentName(id)}</Tag>
+              ))}</Space>
+            ) },
+            { title: '上次触发', dataIndex: 'lastRunAt', width: 120, render: (v) => (
+              <span style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{fmtTime(v)}</span>
+            ) },
+            { title: '状态', dataIndex: 'enabled', width: 80, render: (v, r: any) => (
+              <a onClick={() => toggle(r.id, !v)} style={{ color: v ? '#16a34a' : '#a1a1aa' }}>
+                {v ? '已启用' : '已停用'}
+              </a>
+            ) },
+            { title: '', width: 50, align: 'right' as const, render: (_, r: any) => (
+              <Popconfirm title="删除定时任务？" onConfirm={() => remove(r.id)}>
+                <Button size="small" type="text" danger icon={<DeleteOutlined />} />
+              </Popconfirm>
+            ) },
+          ]}
+        />
+      )}
+
+      <Modal
+        title="新增定时任务"
+        open={open}
+        onCancel={() => setOpen(false)}
+        onOk={submit}
+        okText="保存"
+        width={520}
+      >
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div>
+            <div style={{ fontSize: 12, color: '#71717a', marginBottom: 4 }}>名称</div>
+            <Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
+              placeholder="如：每天 04:00 抗菌药+查房" />
+          </div>
+          <div>
+            <div style={{ fontSize: 12, color: '#71717a', marginBottom: 4 }}>触发频率</div>
+            <Select
+              style={{ width: '100%' }}
+              value={form.cron}
+              onChange={(v) => setForm({ ...form, cron: v })}
+              options={cronPresets}
+            />
+          </div>
+          <div>
+            <div style={{ fontSize: 12, color: '#71717a', marginBottom: 4 }}>智能体（可多选）</div>
+            <Select
+              mode="multiple" showSearch optionFilterProp="label"
+              style={{ width: '100%' }}
+              placeholder="选择要执行的智能体"
+              value={form.agentIds}
+              onChange={(v) => setForm({ ...form, agentIds: v as (string | number)[] })}
+              options={agentList.map((a: any) => ({ value: a.id, label: `${a.name}（${a.category ?? '—'}）` }))}
+            />
+          </div>
+          <div>
+            <div style={{ fontSize: 12, color: '#71717a', marginBottom: 4 }}>或：从智能体组快速填充</div>
+            <Select
+              showSearch optionFilterProp="label"
+              allowClear
+              style={{ width: '100%' }}
+              placeholder="选择智能体组（自动展开为该组所有 agent）"
+              onChange={(gid) => {
+                const g: any = groupList.find((x: any) => String(x.id) === String(gid));
+                if (!g) return;
+                const ids = (g.nodes ?? []).map((n: any) => n.agentId).filter(Boolean);
+                setForm({ ...form, agentIds: ids });
+                message.info(`已从 ${g.name} 展开 ${ids.length} 个 agent`);
+              }}
+              options={groupList.map((g: any) => ({ value: g.id, label: `${g.name}（${(g.nodes ?? []).length} 节点）` }))}
+            />
+          </div>
+          <div style={{ fontSize: 11, color: '#a1a1aa' }}>
+            到点后将对群组当前 <strong>{cohort.memberCount ?? 0}</strong> 名成员逐个触发所选每个智能体（并行，不走 DAG 编排）。
+          </div>
+        </div>
+      </Modal>
+    </Surface>
   );
 }

@@ -10,6 +10,7 @@ import java.util.Map;
 public class TodoTaskDto {
     private Long id;
     private String type;
+    private String source;
     private String title;
     private String description;
     private String riskLevel;
@@ -19,6 +20,10 @@ public class TodoTaskDto {
     private String deptName;
     private String primaryDiagnosis;
     private String attendingPhysician;
+    private Long medicationRequestId;
+    private String medicationStatus;
+    private OffsetDateTime medicationEndedAt;
+    private OffsetDateTime medicationDeletedAt;
     private OffsetDateTime createdAt;
     private OffsetDateTime slaDueAt;
     private String status;

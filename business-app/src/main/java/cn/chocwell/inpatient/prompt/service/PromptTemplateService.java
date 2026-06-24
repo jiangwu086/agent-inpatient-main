@@ -17,7 +17,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.sql.Timestamp;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -41,7 +43,12 @@ public class PromptTemplateService {
         Page<Map<String, Object>> p = new Page<>(page, Math.min(200L, size));
         var res = templateMapper.selectTemplatePage(p, q, category);
         List<PromptTemplateDto> items = new ArrayList<>();
-        for (Map<String, Object> row : res.getRecords()) items.add(rowToDto(row));
+        for (Map<String, Object> row : res.getRecords()) {
+            PromptTemplateDto item = rowToDto(row);
+            item.setVersions(loadVersions(item.getId()));
+            item.setUsedByAgents(new ArrayList<>(templateMapper.selectUsedByAgents(item.getId())));
+            items.add(item);
+        }
         return PageResult.of(items, res.getTotal(), res.getCurrent(), res.getSize());
     }
 
@@ -208,7 +215,7 @@ public class PromptTemplateService {
         d.setContent((String) row.get("content"));
         d.setSystemPrompt((String) row.get("systemPrompt"));
         d.setChangelog((String) row.get("changelog"));
-        Object ca = row.get("createdAt"); if (ca instanceof OffsetDateTime o) d.setCreatedAt(o);
+        d.setCreatedAt(asOffsetDateTime(row.get("createdAt")));
         Object cb = row.get("createdBy"); if (cb != null) d.setCreatedBy(String.valueOf(cb));
         d.setStatus((String) row.get("status"));
         Object cp = row.get("canaryPct"); if (cp instanceof Number n) d.setCanaryPct(n.intValue());
@@ -232,8 +239,15 @@ public class PromptTemplateService {
         d.setDescription((String) row.get("description"));
         Object cv = row.get("currentVersion"); if (cv instanceof Number n) d.setCurrentVersion(n.intValue());
         d.setOwnerName((String) row.get("ownerName"));
-        Object lm = row.get("lastModifiedAt"); if (lm instanceof OffsetDateTime o) d.setLastModifiedAt(o);
+        d.setLastModifiedAt(asOffsetDateTime(row.get("lastModifiedAt")));
         return d;
+    }
+
+    private OffsetDateTime asOffsetDateTime(Object value) {
+        if (value instanceof OffsetDateTime o) return o;
+        if (value instanceof Timestamp ts) return ts.toInstant().atOffset(ZoneOffset.UTC);
+        if (value instanceof java.util.Date d) return d.toInstant().atOffset(ZoneOffset.UTC);
+        return null;
     }
 
     private static void copy(PromptTemplateDto src, PromptTemplateDetailDto dst) {
@@ -241,5 +255,7 @@ public class PromptTemplateService {
         dst.setCategory(src.getCategory()); dst.setDescription(src.getDescription());
         dst.setCurrentVersion(src.getCurrentVersion()); dst.setOwnerName(src.getOwnerName());
         dst.setLastModifiedAt(src.getLastModifiedAt());
+        dst.setVersions(src.getVersions());
+        dst.setUsedByAgents(src.getUsedByAgents());
     }
 }

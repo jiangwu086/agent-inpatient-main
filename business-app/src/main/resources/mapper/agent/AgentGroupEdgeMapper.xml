@@ -5,10 +5,10 @@
     <select id="selectByGroup" resultType="java.util.LinkedHashMap">
         SELECT
             e.id,
-            e.from_node_id AS fromNodeId,
-            e.to_node_id   AS toNodeId,
+            e.from_node_id AS "fromNodeId",
+            e.to_node_id   AS "toNodeId",
             e.condition,
-            e.sort_order   AS sortOrder
+            e.sort_order   AS "sortOrder"
         FROM agent_group_edge e
         WHERE e.group_id = #{groupId} AND e.deleted_at IS NULL
         ORDER BY e.sort_order, e.id

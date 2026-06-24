@@ -120,6 +120,23 @@ public class AgentExecutionService {
         executionMapper.updateStatus(id, "cancelled");
     }
 
+    @Transactional
+    public void delete(Long id) {
+        Map<String, Object> row = executionMapper.selectExecutionDetail(id);
+        if (row == null) throw new BusinessException(ErrorCode.NOT_FOUND);
+        executionMapper.softDelete(id);
+    }
+
+    @Transactional
+    public void decide(Long id, String decision, Long userId, String userName, String reason) {
+        if (decision == null || !java.util.Set.of("approve","revise","reject").contains(decision)) {
+            throw new BusinessException(ErrorCode.VALIDATION);
+        }
+        Map<String, Object> row = executionMapper.selectExecutionDetail(id);
+        if (row == null) throw new BusinessException(ErrorCode.NOT_FOUND);
+        executionMapper.setDecision(id, decision, userId, userName, reason);
+    }
+
     public List<PatientAgentRunDto> patientRuns(Long patientId, int limit) {
         List<PatientAgentRunDto> list = new ArrayList<>();
         for (Map<String, Object> row : executionMapper.selectByPatient(patientId, limit)) {
@@ -168,8 +185,7 @@ public class AgentExecutionService {
         d.setTriggeredBy((String) row.get("triggeredBy"));
         d.setPatientName((String) row.get("patientName"));
         d.setPatientMrn((String) row.get("patientMrn"));
-        Object sa = row.get("startedAt");
-        if (sa instanceof OffsetDateTime o) d.setStartedAt(o);
+        d.setStartedAt(asOdt(row.get("startedAt")));
         Object dm = row.get("durationMs");
         if (dm instanceof Number n) d.setDurationMs(n.longValue());
         d.setStatus((String) row.get("status"));
@@ -178,7 +194,22 @@ public class AgentExecutionService {
         Object sc = row.get("stepCount"); if (sc instanceof Number n) d.setStepCount(n.intValue());
         d.setErrorMessage((String) row.get("errorMessage"));
         d.setErrorCode((String) row.get("errorCode"));
+        d.setDecision((String) row.get("decision"));
+        d.setDecisionBy(asLong(row.get("decisionBy")));
+        d.setDecisionByName((String) row.get("decisionByName"));
+        d.setDecisionAt(asOdt(row.get("decisionAt")));
+        d.setDecisionReason((String) row.get("decisionReason"));
+        d.setPatientId(asLong(row.get("patientId")));
+        d.setAgentCategory((String) row.get("agentCategory"));
         return d;
+    }
+
+    private static OffsetDateTime asOdt(Object v) {
+        if (v == null) return null;
+        if (v instanceof OffsetDateTime o) return o;
+        if (v instanceof java.sql.Timestamp t) return t.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        if (v instanceof java.util.Date d) return d.toInstant().atOffset(java.time.ZoneOffset.UTC);
+        return null;
     }
 
     private static void copy(AgentExecutionDto src, AgentExecutionDetailDto dst) {
@@ -199,8 +230,7 @@ public class AgentExecutionService {
         d.setType((String) row.get("stepType"));
         d.setName((String) row.get("stepName"));
         if (d.getName() == null) d.setName((String) row.get("stepKey"));
-        Object sa = row.get("startedAt");
-        if (sa instanceof OffsetDateTime o) d.setStartedAt(o);
+        d.setStartedAt(asOdt(row.get("startedAt")));
         Object dm = row.get("durationMs");
         if (dm instanceof Number n) d.setDurationMs(n.longValue());
         d.setStatus((String) row.get("status"));

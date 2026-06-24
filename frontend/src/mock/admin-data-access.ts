@@ -25,7 +25,7 @@ export const connectorsFull: ConnectorItem[] = [
     todayEvents: 12387, successRate: 0.997,
     vendor: '东软 HIS-Symphony', vendorVersion: 'v7.2.3',
     ownerName: '李工 / 信息科', createdAt: '2024-11-08T10:00:00Z',
-    description: '协和医院主 HIS 数据库（PostgreSQL）拉取通道，承载患者、就诊、医嘱、诊断的实时增量同步',
+    description: '南充市中心医院主 HIS 数据库（PostgreSQL）拉取通道，承载患者、就诊、医嘱、诊断的实时增量同步',
     resourceTypes: ['Patient', 'Encounter', 'MedicationRequest', 'Condition'],
     syncMode: 'incremental', syncIntervalSec: 30,
     retryPolicy: { maxRetries: 5, backoffMs: 2000 },

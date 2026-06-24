@@ -5,10 +5,10 @@
     <select id="selectByExecution" resultType="java.util.LinkedHashMap">
         SELECT
             l.id,
-            l.execution_id   AS executionId,
+            l.execution_id   AS "executionId",
             l.ts,
             l.action,
-            l.payload_json::text AS payloadJson
+            l.payload_json::text AS "payloadJson"
         FROM agent_execution_context_log l
         WHERE l.execution_id = #{executionId}
         ORDER BY l.ts

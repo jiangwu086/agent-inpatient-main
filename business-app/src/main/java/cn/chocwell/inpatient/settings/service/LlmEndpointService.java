@@ -6,9 +6,17 @@ import cn.chocwell.inpatient.settings.entity.SysLlmEndpoint;
 import cn.chocwell.inpatient.settings.mapper.SysLlmEndpointMapper;
 import cn.chocwell.inpatient.settings.util.CryptoUtil;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -16,8 +24,14 @@ import java.util.Map;
 
 @Service
 public class LlmEndpointService {
+    private static final Logger log = LoggerFactory.getLogger(LlmEndpointService.class);
+
     private final SysLlmEndpointMapper mapper;
     private final CryptoUtil crypto;
+    private final HttpClient http = HttpClient.newBuilder()
+            .connectTimeout(Duration.ofSeconds(5))
+            .followRedirects(HttpClient.Redirect.NEVER)
+            .build();
 
     public LlmEndpointService(SysLlmEndpointMapper mapper, CryptoUtil crypto) {
         this.mapper = mapper;
@@ -117,17 +131,25 @@ public class LlmEndpointService {
         mapper.updateById(cur);
     }
 
-    /** 健康检测占位：模拟 ping endpoint，写入 last_health_*。 */
+    /**
+     * 健康检测：真实 HTTP 探测 endpoint/v1/models（OpenAI 兼容）。
+     * 2xx → healthy；4xx/5xx/超时/连接拒绝 → degraded 或 down；异常 → down。
+     * 结果写入 sys_llm_endpoint.last_health_*。
+     */
     @Transactional
     public Map<String, Object> testEndpoint(Long id) {
         SysLlmEndpoint cur = get(id);
-        // 占位逻辑：B7 真接 vLLM /v1/models，B6 假定 active=healthy
-        String result = "active".equals(cur.getStatus()) ? "healthy" : "degraded";
+        String[] probe = probeEndpoint(cur);  // [status, message]
         cur.setLastHealthAt(OffsetDateTime.now());
-        cur.setLastHealthStatus(result);
-        cur.setLastHealthMessage("ok (stub)");
+        cur.setLastHealthStatus(probe[0]);
+        cur.setLastHealthMessage(probe[1]);
         mapper.updateById(cur);
-        return Map.of("id", id, "status", result, "checkedAt", cur.getLastHealthAt().toString());
+        return Map.of(
+                "id", id,
+                "status", probe[0],
+                "message", probe[1],
+                "checkedAt", cur.getLastHealthAt().toString()
+        );
     }
 
     public List<Map<String, Object>> testAll() {
@@ -136,6 +158,81 @@ public class LlmEndpointService {
             out.add(testEndpoint(e.getId()));
         }
         return out;
+    }
+
+    /**
+     * 自动巡检：每 5 分钟跑一次，只检 status != inactive 的 endpoint。
+     * 写入 last_health_*，前端从列表能直接看到。
+     */
+    @Scheduled(fixedDelayString = "${inpatient.llm.health.interval-ms:300000}",
+               initialDelayString = "${inpatient.llm.health.initial-delay-ms:60000}")
+    public void scheduledHealthSweep() {
+        try {
+            List<SysLlmEndpoint> all = mapper.selectList(
+                    new QueryWrapper<SysLlmEndpoint>().isNull("deleted_at").ne("status", "inactive"));
+            int healthy = 0;
+            for (SysLlmEndpoint e : all) {
+                try {
+                    testEndpoint(e.getId());
+                    if ("healthy".equals(e.getLastHealthStatus())) healthy++;
+                } catch (Exception ex) {
+                    log.warn("LLM endpoint {} probe failed: {}", e.getCode(), ex.getMessage());
+                }
+            }
+            if (!all.isEmpty()) {
+                log.info("LLM health sweep: {}/{} healthy", healthy, all.size());
+            }
+        } catch (Exception e) {
+            log.warn("LLM health sweep error: {}", e.getMessage());
+        }
+    }
+
+    /** 真实 HTTP 探测。返回 [status, message]。 */
+    private String[] probeEndpoint(SysLlmEndpoint ep) {
+        if (ep.getEndpoint() == null || ep.getEndpoint().isBlank()) {
+            return new String[]{"down", "endpoint 未配置"};
+        }
+        String url = ep.getEndpoint();
+        // OpenAI 兼容协议：GET {base}/models 通常返回 200。
+        // base 以 /v1 结尾时拼 /models；否则拼 /v1/models。
+        if (url.endsWith("/")) url = url.substring(0, url.length() - 1);
+        String probeUrl = url.endsWith("/v1") ? url + "/models" : url + "/v1/models";
+
+        try {
+            int timeoutSec = ep.getTimeoutSeconds() != null && ep.getTimeoutSeconds() > 0 ? ep.getTimeoutSeconds() : 10;
+            HttpRequest.Builder rb = HttpRequest.newBuilder()
+                    .uri(URI.create(probeUrl))
+                    .timeout(Duration.ofSeconds(Math.min(15, timeoutSec)))
+                    .GET();
+            if (ep.getApiKeyEncrypted() != null && !ep.getApiKeyEncrypted().isBlank()) {
+                try {
+                    rb.header("Authorization", "Bearer " + crypto.decrypt(ep.getApiKeyEncrypted()));
+                } catch (Exception ignored) { /* 解密失败也不阻断探测 */ }
+            }
+            long t0 = System.currentTimeMillis();
+            HttpResponse<String> resp = http.send(rb.build(), HttpResponse.BodyHandlers.ofString());
+            long elapsed = System.currentTimeMillis() - t0;
+            int code = resp.statusCode();
+            if (code >= 200 && code < 300) {
+                return new String[]{"healthy", "HTTP " + code + " · " + elapsed + "ms"};
+            }
+            if (code == 401 || code == 403) {
+                return new String[]{"degraded", "HTTP " + code + " · 鉴权失败（apiKey 错误？）"};
+            }
+            if (code == 404) {
+                return new String[]{"degraded", "HTTP 404 · endpoint 路径可能不对"};
+            }
+            if (code >= 500) {
+                return new String[]{"down", "HTTP " + code + " · 服务端错误"};
+            }
+            return new String[]{"degraded", "HTTP " + code};
+        } catch (java.net.ConnectException ce) {
+            return new String[]{"down", "拒绝连接：" + ce.getMessage()};
+        } catch (java.net.http.HttpTimeoutException te) {
+            return new String[]{"down", "超时"};
+        } catch (Exception ex) {
+            return new String[]{"down", ex.getClass().getSimpleName() + ": " + ex.getMessage()};
+        }
     }
 
     private Map<String, Object> toView(SysLlmEndpoint e) {

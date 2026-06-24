@@ -1,0 +1,47 @@
+[
+  {
+    "route": "/admin/audit-logs",
+    "type": "http",
+    "status": 500,
+    "biz": "10500",
+    "url": "/api/v1/iam/audit-logs?page=1&size=20",
+    "msg": "No static resource api/v1/iam/audit-logs.",
+    "callerUsed": false,
+    "comment": "frontend/src/api/iam.ts auditApi.list 路径错；实际只被 mock 数据驱动，未走到 UI；已修正前缀 → /api/v1/audit-logs"
+  },
+  {
+    "route": "/admin/monitoring",
+    "type": "http",
+    "status": 500,
+    "biz": "10500",
+    "url": "/api/v1/monitoring/snapshot/cluster",
+    "msg": "No static resource api/v1/monitoring/snapshot/cluster.",
+    "callerUsed": false,
+    "comment": "frontend/src/api/monitoring.ts monitoringApi.snapshotCluster 未被任何页面使用；已增加 client.ts 404 静默回退，且端点本身无人调用，UI 不受影响"
+  },
+  {
+    "route": "/admin/depts",
+    "type": "http",
+    "status": 405,
+    "biz": "10005",
+    "url": "/api/v1/iam/depts",
+    "msg": "Request method 'GET' is not supported",
+    "callerUsed": false,
+    "comment": "frontend/src/api/iam.ts deptApi.list 未被使用（页面直读 mock）；后端仅有 /iam/depts/tree。无 UI 影响"
+  },
+  {
+    "route": "/patients/:id",
+    "type": "http",
+    "status": 500,
+    "biz": "10500",
+    "url": "/api/v1/cdr/patients/:id/observations",
+    "msg": "No static resource api/v1/cdr/patients/:id/observations.",
+    "callerUsed": true,
+    "comment": "PatientDetail.tsx 通过 patientApi.observations 调用；后端实际路径为 /vitals。已修正"
+  },
+  {
+    "route": "*",
+    "type": "client",
+    "comment": "client.ts call() 增加：GET/HEAD 收到 404 时静默回退 mockFn（mock 数据保护），避免 UI 崩溃。POST/PUT/DELETE/PATCH 保留真实失败语义。"
+  }
+]

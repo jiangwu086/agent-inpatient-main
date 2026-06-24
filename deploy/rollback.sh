@@ -60,7 +60,7 @@ log "Step 1/5 当前状态备份"
 bash "${SCRIPT_DIR}/backup/pg-backup.sh" || log "WARN: 备份失败但继续"
 
 # ============ 3. 停应用层，保留 DB ============
-COMPOSE="docker compose --env-file ${ENV_FILE}"
+COMPOSE="docker compose -f ${PROJECT_ROOT}/docker-compose.prod.yml --env-file ${ENV_FILE}"
 log "Step 2/5 停应用层"
 $COMPOSE stop business-app ai-engine frontend
 

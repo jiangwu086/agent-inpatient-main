@@ -1,12 +1,12 @@
 // 智能体组详情 (/agent-groups/:id)
-import { useMemo, useState } from 'react';
+import { useMemo, useState, useEffect } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { Button, Space, Tabs, Table, message } from 'antd';
 import {
   ArrowLeftOutlined, ApartmentOutlined, EditOutlined, PlayCircleOutlined, PoweroffOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { agentGroups as mockAgentGroups, agentGroupRuns as mockAgentGroupRuns, agents as mockAgents } from '@/mock';
+import { EmptyState } from '@/components/EmptyState';
 import { Surface, StatusPill } from '@/components/ui';
 import { useApiQuery } from '@/hooks/useApi';
 import { agentGroupApi, agentApi } from '@/api/agent';
@@ -28,30 +28,41 @@ export default function AgentGroupDetail() {
   useHideChromeOnMount();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const numericId = Number(id);
+  // snowflake id 超过 JS 安全整数，禁 Number()，保留 string（见 memory: snowflake_id_precision）
+  const numericId = id;
   const { data: groupData } = useApiQuery(
     ['agent-group', numericId],
-    () => agentGroupApi.get(numericId),
-    { enabled: !Number.isNaN(numericId) },
+    () => agentGroupApi.get(numericId!),
+    { enabled: !!numericId },
   );
-  const group = useMemo(
-    () => groupData ?? mockAgentGroups.find((g) => String(g.id) === id) ?? mockAgentGroups[0],
-    [groupData, id],
-  );
+  const group = groupData;
   const { data: runsData } = useApiQuery(
     ['agent-group', numericId, 'runs'],
-    () => agentGroupApi.runs(numericId),
-    { enabled: !Number.isNaN(numericId) },
+    () => agentGroupApi.runs(numericId!),
+    { enabled: !!numericId && !!group },
   );
   const { data: agentsData } = useApiQuery(['agent', 'list'], () => agentApi.list());
-  const agents: AgentItem[] = agentsData ?? mockAgents;
-  const [paused, setPaused] = useState(group.status === 'paused');
+  const agents: AgentItem[] = agentsData ?? [];
+  const [paused, setPaused] = useState(false);
+  useEffect(() => { if (group) setPaused(group.status === 'paused'); }, [group]);
   type RunRow = {
     id: number; date: string; patientName: string;
     status: 'success' | 'partial' | 'failed';
     durationMs: number; nodesTotal: number; nodesSuccess: number;
   };
-  const runs: RunRow[] = ((runsData as RunRow[] | undefined) ?? mockAgentGroupRuns[group.id]) ?? [];
+  const runs: RunRow[] = (runsData as RunRow[] | undefined) ?? [];
+
+  if (!group) {
+    return (
+      <div style={{ margin: -24, height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff' }}>
+        <EmptyState
+          icon="agent"
+          title="智能体组不存在"
+          action={{ label: '返回列表', onClick: () => navigate('/agent-groups'), type: 'default' }}
+        />
+      </div>
+    );
+  }
 
   const togglePause = () => {
     setPaused((p) => {
@@ -108,7 +119,7 @@ export default function AgentGroupDetail() {
           <Button size="small" icon={<PoweroffOutlined />} onClick={togglePause}>{paused ? '启用' : '暂停'}</Button>
           <Button size="small" icon={<EditOutlined />} onClick={() => navigate(`/agent-groups/${group.id}/edit`)}>编辑</Button>
           <Button size="small" type="primary" icon={<PlayCircleOutlined />}
-            onClick={() => message.info('立即执行（mock）')}>立即执行</Button>
+            onClick={() => message.warning('真实智能体组立即执行接口尚未接入，当前不能执行')}>立即执行</Button>
         </Space>
       </div>
 
@@ -153,8 +164,13 @@ function DagTab({ group, agents }: { group: AgentGroupItem; agents: AgentItem[] 
   });
   const layoutById = new Map(layout.map((n) => [n.id, n]));
 
-  const width = Math.max(...layout.map((n) => n.x + NODE_W)) + PADDING;
-  const height = Math.max(...layout.map((n) => n.y + NODE_H)) + PADDING + 20;
+  // 空 nodes 时 Math.max(...[]) = -Infinity → SVG 报错。空时给最小尺寸 + 提示
+  const width = layout.length > 0
+    ? Math.max(...layout.map((n) => n.x + NODE_W)) + PADDING
+    : 320;
+  const height = layout.length > 0
+    ? Math.max(...layout.map((n) => n.y + NODE_H)) + PADDING + 20
+    : 120;
 
   const agentMap = new Map(agents.map((a) => [a.id, a]));
 
@@ -304,7 +320,7 @@ function HistoryTab({ runs }: { runs: Array<{
                 return <span style={{ fontFamily: "'JetBrains Mono'", color }}>{r.nodesSuccess}/{r.nodesTotal}</span>;
               } },
             { title: '操作', width: 80, align: 'right' as const,
-              render: () => <a style={{ color: '#2563eb' }} onClick={() => message.info('执行详情（mock）')}>查看</a> },
+              render: () => <a style={{ color: '#2563eb' }} onClick={() => message.warning('真实执行详情接口尚未接入，当前不能执行')}>查看</a> },
           ]}
         />
       </Surface>
@@ -368,7 +384,7 @@ function NodesTab({ group, agents }: { group: AgentGroupItem; agents: AgentItem[
                 </div>
               </div>
               <Space>
-                <Button size="small" type="link" onClick={() => message.info('编辑节点参数（mock）')}>编辑参数</Button>
+                <Button size="small" type="link" onClick={() => message.warning('真实节点参数编辑接口尚未接入，当前不能执行')}>编辑参数</Button>
                 {a && <Button size="small" type="link" href={`/agents/${a.id}`}>查看智能体 →</Button>}
               </Space>
             </div>
@@ -405,7 +421,16 @@ function TriggerTab({ group }: { group: AgentGroupItem }) {
           </div>
           <Button
             type={enabled ? 'primary' : 'default'} ghost={enabled}
-            onClick={() => { setEnabled((v) => !v); message.success(enabled ? '已停用触发' : '已启用触发'); }}
+            onClick={async () => {
+              const next: AgentGroupItem['status'] = enabled ? 'paused' : 'active';
+              try {
+                await agentGroupApi.setStatus(group.id, next);
+                setEnabled((v) => !v);
+                message.success(enabled ? '已停用触发' : '已启用触发');
+              } catch (e: any) {
+                message.error(e?.message || '操作失败');
+              }
+            }}
           >
             {enabled ? '已启用' : '已停用'}
           </Button>

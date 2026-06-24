@@ -8,22 +8,30 @@
         a.name,
         a.category,
         a.description,
-        a.current_version_id  AS currentVersionId,
+        a.current_version_id  AS "currentVersionId",
         a.status,
-        a.trigger_event       AS triggerEvent,
-        a.business_category   AS businessCategory,
-        a.owner_user_id       AS ownerUserId,
-        a.high_risk           AS highRisk,
-        a.stages::text        AS stagesText,
-        a.trigger_types::text AS triggerTypesText,
-        a.created_at          AS createdAt,
-        a.updated_at          AS lastModifiedAt
+        a.trigger_event       AS "triggerEvent",
+        a.business_category   AS "businessCategory",
+        a.owner_user_id       AS "ownerUserId",
+        a.high_risk           AS "highRisk",
+        a.priority,
+        a.stages::text        AS "stagesText",
+        a.trigger_types::text AS "triggerTypesText",
+        a.created_at          AS "createdAt",
+        a.updated_at          AS "lastModifiedAt"
     </sql>
 
     <select id="selectAgentPage" resultType="java.util.LinkedHashMap">
         SELECT <include refid="cols"/>,
-            (SELECT version FROM agent_version WHERE id = a.current_version_id) AS currentVersion,
-            (SELECT COUNT(*) FROM agent_skill_ref r WHERE r.agent_id = a.id) AS toolCount
+            (SELECT version FROM agent_version WHERE id = a.current_version_id) AS "currentVersion",
+            (SELECT COUNT(*) FROM agent_skill_ref r WHERE r.agent_id = a.id) AS "toolCount",
+            COALESCE((SELECT SUM(invocations) FROM agent_daily_stat s
+                       WHERE s.agent_id = a.id AND s.stat_date &gt;= CURRENT_DATE - INTERVAL '6 days'), 0) AS "invocations7d",
+            COALESCE((SELECT NULLIF(SUM(accepted),0)::numeric / NULLIF(SUM(invocations),0)
+                       FROM agent_daily_stat s
+                       WHERE s.agent_id = a.id AND s.stat_date &gt;= CURRENT_DATE - INTERVAL '6 days'), 0) AS "acceptanceRate",
+            COALESCE((SELECT AVG(avg_duration_ms)::INT FROM agent_daily_stat s
+                       WHERE s.agent_id = a.id AND s.stat_date &gt;= CURRENT_DATE - INTERVAL '6 days'), 0) AS "avgDurationMs"
         FROM agent a
         <where>
             a.deleted_at IS NULL
@@ -48,15 +56,15 @@
 
     <select id="selectAgentDetail" resultType="java.util.LinkedHashMap">
         SELECT <include refid="cols"/>,
-            (SELECT version FROM agent_version WHERE id = a.current_version_id) AS currentVersion,
-            (SELECT COUNT(*) FROM agent_skill_ref r WHERE r.agent_id = a.id) AS toolCount,
+            (SELECT version FROM agent_version WHERE id = a.current_version_id) AS "currentVersion",
+            (SELECT COUNT(*) FROM agent_skill_ref r WHERE r.agent_id = a.id) AS "toolCount",
             (SELECT model FROM agent_version WHERE id = a.current_version_id) AS model,
-            (SELECT canary_pct FROM agent_version WHERE id = a.current_version_id) AS canaryPct,
+            (SELECT canary_pct FROM agent_version WHERE id = a.current_version_id) AS "canaryPct",
             (SELECT temperature FROM agent_version WHERE id = a.current_version_id) AS temperature,
-            (SELECT max_tokens FROM agent_version WHERE id = a.current_version_id) AS maxTokens,
-            (SELECT prompt_inline FROM agent_version WHERE id = a.current_version_id) AS promptInline,
-            (SELECT input_schema_json::text FROM agent_version WHERE id = a.current_version_id) AS inputSchemaJson,
-            (SELECT output_schema_json::text FROM agent_version WHERE id = a.current_version_id) AS outputSchemaJson
+            (SELECT max_tokens FROM agent_version WHERE id = a.current_version_id) AS "maxTokens",
+            (SELECT prompt_inline FROM agent_version WHERE id = a.current_version_id) AS "promptInline",
+            (SELECT input_schema_json::text FROM agent_version WHERE id = a.current_version_id) AS "inputSchemaJson",
+            (SELECT output_schema_json::text FROM agent_version WHERE id = a.current_version_id) AS "outputSchemaJson"
         FROM agent a
         WHERE a.id = #{id} AND a.deleted_at IS NULL
     </select>

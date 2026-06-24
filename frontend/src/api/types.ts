@@ -26,11 +26,14 @@ export interface PageQuery {
 }
 
 export interface LoginResponseDto {
-  accessToken: string;
-  tokenType: string;
-  expiresIn: number;
+  accessToken?: string;
+  tokenType?: string;
+  expiresIn?: number;
   sessionId?: string;
-  user: CurrentUserDto;
+  user?: CurrentUserDto;
+  // MFA 第一步：密码通过 + 需要第二因子时只返回这两个字段
+  mfaRequired?: boolean;
+  mfaSessionToken?: string;
 }
 
 export interface CurrentUserDto {

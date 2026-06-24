@@ -28,7 +28,7 @@
         ) VALUES (
             #{e.reportId}, #{e.action}, #{e.byUserId}, #{e.byUserName},
             COALESCE(#{e.at}, NOW()), #{e.comment},
-            CASE WHEN #{e.metaJson} IS NULL THEN NULL ELSE CAST(#{e.metaJson} AS JSONB) END,
+            CAST(#{e.metaJson,jdbcType=VARCHAR} AS JSONB),
             COALESCE(#{e.orgId}, 1)
         )
     </insert>

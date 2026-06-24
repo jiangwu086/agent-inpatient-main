@@ -7,8 +7,8 @@ import {
 } from '@ant-design/icons';
 import React, { useState, useMemo, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { billingCharges as fallbackCharges, billingMonthlyReport as fallbackMonthly } from '@/mock';
 import { StatusPill } from '@/components/ui';
+import { EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
 import { billingChargeApi } from '@/api/his';
 import type { BillingCharge, HisPushStatus, SignoffStatus } from '@/types';
 
@@ -113,20 +113,17 @@ export default function BillingChargeList() {
   const [dateRange, setDateRange] = useState<[any, any] | null>(null);
   const [popoverOpen, setPopoverOpen] = useState(false);
 
-  // L16 接通 · 列表 + KPI（mock 兜底）
-  const [billingCharges, setBillingCharges] = useState<BillingCharge[]>(fallbackCharges);
-  const [monthlySpark, setMonthlySpark] = useState<number[]>(
-    fallbackMonthly.dailyTrend.slice(-7).map((d) => d.amount),
-  );
+  // 列表 + KPI 真接口 · 不再 mock 兜底
+  const [billingCharges, setBillingCharges] = useState<BillingCharge[]>([]);
+  const [monthlySpark, setMonthlySpark] = useState<number[]>([]);
   const [reloadKey, setReloadKey] = useState(0);
   useEffect(() => {
     let alive = true;
     billingChargeApi.list({ pageSize: 500 }).then((r) => {
-      if (!alive) return;
-      if (r.items?.length) setBillingCharges(r.items);
-    }).catch(() => { /* mock 兜底已在 fallback */ });
+      if (alive) setBillingCharges(r.items ?? []);
+    }).catch(() => { if (alive) setBillingCharges([]); });
     billingChargeApi.stats().then((s) => {
-      if (alive && s.monthlySpark?.length) setMonthlySpark(s.monthlySpark);
+      if (alive) setMonthlySpark(s.monthlySpark ?? []);
     }).catch(() => { /* ignore */ });
     return () => { alive = false; };
   }, [reloadKey]);
@@ -169,7 +166,7 @@ export default function BillingChargeList() {
   }, [billingCharges]);
 
   const stats = useMemo(() => {
-    const monthRows = billingCharges.filter((b) => b.chargeDate.startsWith('2026-05'));
+    const monthRows = billingCharges.filter((b) => (b.chargeDate ?? '').startsWith('2026-05'));
     const total = monthRows.reduce((s, b) => s + b.amountYuan, 0);
     const received = monthRows.filter((b) => b.hisPushStatus === 'acked').reduce((s, b) => s + b.amountYuan, 0);
     const failed = monthRows.filter((b) => b.hisPushStatus === 'failed' || b.hisPushStatus === 'dead').length;
@@ -343,7 +340,7 @@ export default function BillingChargeList() {
         gap: 12, marginBottom: 16,
       }}>
         <KpiCard label="本月应收" value={`¥${stats.total.toLocaleString()}`}
-          sub={`${stats.acked + stats.failed + billingCharges.filter((b) => b.chargeDate.startsWith('2026-05') && (b.hisPushStatus === 'sent' || b.hisPushStatus === 'pending')).length} 笔`}
+          sub={`${stats.acked + stats.failed + billingCharges.filter((b) => (b.chargeDate ?? '').startsWith('2026-05') && (b.hisPushStatus === 'sent' || b.hisPushStatus === 'pending')).length} 笔`}
           color="#2563eb" spark={monthlySpark} sparkColor="#2563eb" />
         <KpiCard label="本月实收" value={`¥${stats.received.toLocaleString()}`}
           sub={`占应收 ${stats.receivedPct.toFixed(1)}%`} color="#16a34a" />
@@ -360,7 +357,7 @@ export default function BillingChargeList() {
 
       <div style={{ border: '1px solid rgba(15,23,42,0.06)', borderRadius: 6, overflow: 'hidden' }}>
         <Table
-          dataSource={filtered} rowKey="id" size="middle"
+          loading={false} dataSource={filtered} rowKey="id" size="middle"
           pagination={{ pageSize: 20 }} scroll={{ x: 'max-content' }}
           onRow={(r) => ({
             onClick: () => navigate(`/admin/billing-charges/${r.id}`),

@@ -4,11 +4,11 @@
 
     <select id="selectByDocument" resultType="java.util.LinkedHashMap">
         SELECT id,
-               document_id     AS documentId,
-               chunk_index     AS chunkIndex,
+               document_id     AS "documentId",
+               chunk_index     AS "chunkIndex",
                content,
-               metadata_json::text AS metadataJson,
-               created_at      AS createdAt
+               metadata_json::text AS "metadataJson",
+               created_at      AS "createdAt"
         FROM knowledge_chunk
         WHERE document_id = #{documentId}
         ORDER BY chunk_index ASC

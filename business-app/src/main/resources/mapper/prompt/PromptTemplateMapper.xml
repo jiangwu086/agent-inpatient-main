@@ -8,16 +8,16 @@
         t.name,
         t.category,
         t.description,
-        t.current_version_id AS currentVersionId,
-        t.owner_name         AS ownerName,
-        t.owner_user_id      AS ownerUserId,
-        t.created_at         AS createdAt,
-        t.updated_at         AS lastModifiedAt
+        t.current_version_id AS "currentVersionId",
+        t.owner_name         AS "ownerName",
+        t.owner_user_id      AS "ownerUserId",
+        t.created_at         AS "createdAt",
+        t.updated_at         AS "lastModifiedAt"
     </sql>
 
     <select id="selectTemplatePage" resultType="java.util.LinkedHashMap">
         SELECT <include refid="cols"/>,
-            (SELECT version FROM prompt_template_version WHERE id = t.current_version_id) AS currentVersion
+            (SELECT version FROM prompt_template_version WHERE id = t.current_version_id) AS "currentVersion"
         FROM prompt_template t
         <where>
             t.deleted_at IS NULL
@@ -33,9 +33,23 @@
 
     <select id="selectTemplateDetail" resultType="java.util.LinkedHashMap">
         SELECT <include refid="cols"/>,
-            (SELECT version FROM prompt_template_version WHERE id = t.current_version_id) AS currentVersion
+            (SELECT version FROM prompt_template_version WHERE id = t.current_version_id) AS "currentVersion"
         FROM prompt_template t
         WHERE t.id = #{id} AND t.deleted_at IS NULL
+    </select>
+
+    <select id="selectCurrentVersionForTest" resultType="java.util.LinkedHashMap">
+        SELECT
+            t.id AS "templateId",
+            v.id AS "versionId",
+            v.version,
+            v.content,
+            v.system_prompt AS "systemPrompt"
+        FROM prompt_template t
+        JOIN prompt_template_version v ON v.id = t.current_version_id
+        WHERE t.id = #{id}
+          AND t.deleted_at IS NULL
+          AND v.deleted_at IS NULL
     </select>
 
     <select id="selectUsedByAgents" resultType="java.util.LinkedHashMap">

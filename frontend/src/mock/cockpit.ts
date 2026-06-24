@@ -1,4 +1,4 @@
-// 领导驾驶舱 mock 数据 · 协和医院 · 药学场景
+// 领导驾驶舱 mock 数据 · 南充市中心医院 · 药学场景
 // 信息密度大幅提升：每个驾驶舱 20+ 数据块
 import type {
   CockpitDirectorData,
@@ -30,7 +30,7 @@ function genSeries(seed: number, n: number, base: number, jitter: number, trend 
 
 // ─── 药剂科主任驾驶舱 ───────────────────────────────────
 export const cockpitDirector: CockpitDirectorData = {
-  hospital: '北京协和医院',
+  hospital: '南充市中心医院',
   department: '药剂科',
   asOf: '2026-05-20 09:42',
   workload: {
@@ -233,7 +233,7 @@ export const cockpitDirector: CockpitDirectorData = {
 
 // ─── 院领导驾驶舱 ──────────────────────────────────────
 export const cockpitHospital: CockpitHospitalData = {
-  hospital: '北京协和医院',
+  hospital: '南充市中心医院',
   asOf: '2026-05-20 09:42',
   ops: {
     inHouse: 1487,
@@ -445,7 +445,7 @@ function buildAllAgents() {
 }
 
 export const cockpitOperations: CockpitOperationsData = {
-  hospital: '北京协和医院',
+  hospital: '南充市中心医院',
   asOf: '2026-05-20 09:42',
   callTrend30d: {
     dates: genDates(30),

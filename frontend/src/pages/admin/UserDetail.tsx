@@ -1,16 +1,23 @@
 // 用户详情页 (/admin/users/:id)
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { Button, Space, Tabs, Avatar, Table, Popconfirm, message } from 'antd';
+import { Button, Space, Tabs, Avatar, Table, Popconfirm, message, Modal, Form, Input } from 'antd';
 import {
   ArrowLeftOutlined, EditOutlined, ReloadOutlined, StopOutlined,
   LockOutlined, UnlockOutlined, MobileOutlined, LaptopOutlined,
+  KeyOutlined, SafetyOutlined,
 } from '@ant-design/icons';
+import { useEffect } from 'react';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { adminUsers, adminRoles, adminPermissions, adminDepartments } from '@/mock';
+import { useAuthStore } from '@/stores/auth';
 import { Surface, StatusPill } from '@/components/ui';
+import { EmptyState } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { userApi, roleApi, deptApi, permissionApi } from '@/api/iam';
+import { profileApi } from '@/api/profile';
+import MfaSetupModal from '@/components/MfaSetupModal';
 import { HisBox, HisGrid } from '@/components/clinical/his';
-import type { UserItem, UserStatus, Permission, PermissionCategory } from '@/types';
+import type { UserItem, UserStatus, Permission, PermissionCategory, RoleItem, DepartmentItem } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
 
@@ -41,18 +48,48 @@ export default function UserDetail() {
   useHideChromeOnMount();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const initial = useMemo(
-    () => adminUsers.find((u) => String(u.id) === id) ?? adminUsers[0],
-    [id],
-  );
-  const [user, setUser] = useState<UserItem>(initial);
+  const currentUser = useAuthStore((s) => s.user);
+  const isSelf = !!currentUser && String(currentUser.id) === String(id);
+  const { data: realUser, isLoading } = useApiQuery(['iam', 'user', id], () => userApi.get(id!), { enabled: !!id });
+  // 真后端 lookup tables（替代旧的 mock import）
+  const { data: rolePage } = useApiQuery(['iam', 'roles'], () => roleApi.list({ page: 1, size: 200 }));
+  const { data: deptTree } = useApiQuery(['iam', 'depts'], () => deptApi.tree());
+  const { data: realPerms } = useApiQuery(['iam', 'perms'], () => permissionApi.list());
+  const adminRoles: RoleItem[] = rolePage?.items ?? [];
+  const adminDepartments: DepartmentItem[] = deptTree ?? [];
+  const adminPermissions: Permission[] = realPerms ?? [];
 
-  const toggleStatus = () => {
-    setUser((u) => {
-      const next: UserStatus = u.status === 'disabled' ? 'active' : u.status === 'locked' ? 'active' : 'disabled';
-      message.success(next === 'active' ? '账号已启用' : '账号已停用');
-      return { ...u, status: next };
-    });
+  const [user, setUser] = useState<UserItem | null>(null);
+  useEffect(() => { if (realUser) setUser(realUser); }, [realUser]);
+
+  // 自助操作（仅 isSelf 时使用）
+  const [selfPwOpen, setSelfPwOpen] = useState(false);
+  const [mfaOpen, setMfaOpen] = useState(false);
+
+  if (!user) {
+    return (
+      <div style={{ margin: -24, height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#ffffff' }}>
+        <EmptyState
+          icon="patient"
+          title={isLoading ? '加载中…' : '用户不存在'}
+          action={{ label: '返回列表', onClick: () => navigate('/admin/users'), type: 'default' }}
+        />
+      </div>
+    );
+  }
+
+  const toggleStatus = async () => {
+    if (!user) return;
+    const willDisable = user.status !== 'disabled' && user.status !== 'locked';
+    try {
+      const updated = willDisable
+        ? await userApi.disable(user.id)
+        : await userApi.enable(user.id);
+      setUser(updated);
+      message.success(willDisable ? '账号已停用' : '账号已启用');
+    } catch (e: any) {
+      message.error(e?.message ?? '操作失败');
+    }
   };
 
   return (
@@ -90,26 +127,47 @@ export default function UserDetail() {
                 <span style={{ fontFamily: MONO }}>{user.username}</span>
                 <span style={{ color: '#d4d4d8' }}>·</span>
                 <span style={{ fontFamily: MONO }}>{user.phone ?? '—'}</span>
-                <span style={{ color: '#d4d4d8' }}>·</span>
-                <span>入职 {fmtDate(user.joinedAt)}</span>
+                {user.joinedAt && (
+                  <>
+                    <span style={{ color: '#d4d4d8' }}>·</span>
+                    <span>入职 {fmtDate(user.joinedAt)}</span>
+                  </>
+                )}
               </div>
             </div>
           </Space>
           <Space size={6}>
-            <Popconfirm
-              title="发起密码重置？"
-              description="将向用户手机 / 邮箱发送临时密码，下次登录强制改密"
-              okText="确认"
-              onConfirm={() => message.success('密码重置已发起')}
-            >
-              <Button size="small" icon={<ReloadOutlined />}>重置密码</Button>
-            </Popconfirm>
-            {user.status === 'locked' ? (
-              <Button size="small" icon={<UnlockOutlined />} onClick={toggleStatus}>解锁</Button>
+            {/* 看自己：只显示"改密码 / 启用 MFA / 编辑"；看别人：所有管理员操作 */}
+            {isSelf ? (
+              <>
+                <Button size="small" icon={<KeyOutlined />} onClick={() => setSelfPwOpen(true)}>修改密码</Button>
+                {!user.mfaEnabled && (
+                  <Button size="small" type="default" icon={<SafetyOutlined />}
+                    onClick={() => setMfaOpen(true)}>启用 MFA</Button>
+                )}
+              </>
             ) : (
-              <Button size="small" icon={user.status === 'disabled' ? <UnlockOutlined /> : <StopOutlined />} danger={user.status !== 'disabled'} onClick={toggleStatus}>
-                {user.status === 'disabled' ? '启用' : '停用'}
-              </Button>
+              <>
+                <Popconfirm
+                  title="发起密码重置？"
+                  okText="确认"
+                  onConfirm={async () => {
+                    try {
+                      const r = await userApi.resetPassword(user.id);
+                      message.success(r?.tempPassword ? `临时密码：${r.tempPassword}` : '密码重置已发起');
+                    } catch (e: any) { message.error(e?.message ?? '操作失败'); }
+                  }}
+                >
+                  <Button size="small" icon={<ReloadOutlined />}>重置密码</Button>
+                </Popconfirm>
+                {user.status === 'locked' ? (
+                  <Button size="small" icon={<UnlockOutlined />} onClick={toggleStatus}>解锁</Button>
+                ) : (
+                  <Button size="small" icon={user.status === 'disabled' ? <UnlockOutlined /> : <StopOutlined />} danger={user.status !== 'disabled'} onClick={toggleStatus}>
+                    {user.status === 'disabled' ? '启用' : '停用'}
+                  </Button>
+                )}
+              </>
             )}
             <Button size="small" type="primary" icon={<EditOutlined />}
               onClick={() => navigate(`/admin/users/${user.id}/edit`)}>编辑</Button>
@@ -130,15 +188,66 @@ export default function UserDetail() {
           tabBarStyle={{ margin: 0, padding: '0 20px', background: '#ffffff', borderBottom: '1px solid rgba(15,23,42,0.04)' }}
           items={[
             { key: 'basic',    label: '基本信息',     children: <BasicTab user={user} /> },
-            { key: 'rbac',     label: '角色与权限',   children: <RbacTab user={user} /> },
-            { key: 'dept',     label: '所属科室与组', children: <DeptTab user={user} /> },
+            { key: 'rbac',     label: '角色与权限',   children: <RbacTab user={user} roles={adminRoles} permissions={adminPermissions} /> },
+            { key: 'dept',     label: '所属科室与组', children: <DeptTab user={user} depts={adminDepartments} /> },
             { key: 'activity', label: '最近活动',     children: <ActivityTab user={user} /> },
             { key: 'session',  label: '会话与设备',   children: <SessionTab user={user} /> },
           ]}
           style={{ flex: 1, display: 'flex', flexDirection: 'column' }}
         />
       </div>
+
+      {isSelf && (
+        <SelfPasswordModal open={selfPwOpen} onClose={() => setSelfPwOpen(false)} />
+      )}
+      {isSelf && (
+        <MfaSetupModal
+          open={mfaOpen}
+          onClose={() => setMfaOpen(false)}
+          onEnabled={() => { setMfaOpen(false); setUser({ ...user, mfaEnabled: true } as UserItem); }}
+        />
+      )}
     </div>
+  );
+}
+
+/* ─── 自助：修改密码 ─────────────────────────── */
+function SelfPasswordModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const [form] = Form.useForm();
+  const [submitting, setSubmitting] = useState(false);
+  const submit = async () => {
+    try {
+      const v = await form.validateFields();
+      if (v.newPassword !== v.confirmPassword) {
+        message.error('两次输入的新密码不一致');
+        return;
+      }
+      setSubmitting(true);
+      await profileApi.changePassword({ oldPassword: v.oldPassword, newPassword: v.newPassword });
+      message.success('密码已修改');
+      form.resetFields();
+      onClose();
+    } catch (e: any) {
+      if (e?.errorFields) return; // 表单本地校验
+      message.error(e?.message ?? '修改失败');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+  return (
+    <Modal title="修改密码" open={open} onCancel={onClose} onOk={submit} okText="确认" confirmLoading={submitting} destroyOnClose>
+      <Form form={form} layout="vertical" preserve={false}>
+        <Form.Item name="oldPassword" label="当前密码" rules={[{ required: true, message: '请输入当前密码' }]}>
+          <Input.Password autoComplete="current-password" />
+        </Form.Item>
+        <Form.Item name="newPassword" label="新密码" rules={[{ required: true, min: 8, message: '至少 8 位' }]}>
+          <Input.Password autoComplete="new-password" />
+        </Form.Item>
+        <Form.Item name="confirmPassword" label="确认新密码" rules={[{ required: true, message: '请再次输入' }]}>
+          <Input.Password autoComplete="new-password" />
+        </Form.Item>
+      </Form>
+    </Modal>
   );
 }
 
@@ -184,7 +293,7 @@ function BasicTab({ user }: { user: UserItem }) {
 }
 
 /* ─── Tab 2: 角色与权限 ───────────────────────── */
-function RbacTab({ user }: { user: UserItem }) {
+function RbacTab({ user, roles: adminRoles, permissions: adminPermissions }: { user: UserItem; roles: RoleItem[]; permissions: Permission[] }) {
   const userRoles = user.roleIds
     .map((rid) => adminRoles.find((r) => r.id === rid))
     .filter(Boolean) as { id: string; name: string; description?: string; isSystem: boolean; permissions: string[] }[];
@@ -278,7 +387,7 @@ function RbacTab({ user }: { user: UserItem }) {
 }
 
 /* ─── Tab 3: 所属科室与组 ─────────────────────── */
-function DeptTab({ user }: { user: UserItem }) {
+function DeptTab({ user, depts: adminDepartments }: { user: UserItem; depts: DepartmentItem[] }) {
   const primary = adminDepartments.find((d) => d.id === user.primaryDeptId);
   const extras = (user.extraDeptIds ?? [])
     .map((did) => adminDepartments.find((d) => d.id === did))
@@ -366,76 +475,107 @@ function DeptTab({ user }: { user: UserItem }) {
   );
 }
 
-/* ─── Tab 4: 最近活动 ─────────────────────────── */
+/* ─── Tab 4: 最近活动（操作 + 登录统一时间轴，按类型筛选） ──────── */
+type ActivityKind = 'all' | 'op' | 'login';
+type ActivityRow = {
+  ts: string;
+  kind: 'op' | 'login';
+  result: 'success' | 'failure';
+  title: string;
+  detail?: string;
+  resource?: string;
+  ip?: string;
+  device?: string;
+};
+
 function ActivityTab({ user }: { user: UserItem }) {
+  const [kind, setKind] = useState<ActivityKind>('all');
   const activities = user.activities ?? [];
   const logins = user.loginHistory ?? [];
 
   const last30 = logins.filter((l) => l.result === 'success').length;
   const failed = logins.filter((l) => l.result === 'failure').length;
 
+  const rows: ActivityRow[] = useMemo(() => {
+    const opRows: ActivityRow[] = activities.map((a) => ({
+      ts: a.ts,
+      kind: 'op',
+      result: a.result === 'failure' ? 'failure' : 'success',
+      title: a.action,
+      detail: a.detail,
+      resource: a.resource,
+      ip: a.ip,
+    }));
+    const loginRows: ActivityRow[] = logins.map((l) => ({
+      ts: l.ts,
+      kind: 'login',
+      result: l.result === 'failure' ? 'failure' : 'success',
+      title: l.result === 'failure' ? '登录失败' : '登录成功',
+      device: l.device,
+      ip: (l as any).ip,
+    }));
+    return [...opRows, ...loginRows]
+      .filter((r) => kind === 'all' ? true : r.kind === kind)
+      .sort((a, b) => (a.ts < b.ts ? 1 : -1));
+  }, [activities, logins, kind]);
+
   return (
-    <div style={{ padding: 16, overflowY: 'auto', flex: 1, display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-start' }}>
-      <div style={{ flex: '1 1 480px', minWidth: 0 }}>
-        <HisBox title="操作 timeline">
-          <div style={{ padding: '4px 14px 14px' }}>
-            {activities.length === 0 && <div style={{ color: '#a1a1aa', textAlign: 'center', padding: 16 }}>暂无活动</div>}
-            {activities.map((a, i) => (
-              <div key={i} style={{
-                display: 'flex', gap: 12, padding: '8px 0',
-                borderBottom: i < activities.length - 1 ? '1px solid rgba(9,9,11,0.04)' : 'none',
-              }}>
-                <div style={{ width: 100, flexShrink: 0, fontFamily: MONO, fontSize: 11, color: '#71717a' }}>
-                  {fmtDateTime(a.ts)}
-                </div>
-                <div style={{
-                  width: 8, height: 8, borderRadius: '50%',
-                  background: a.result === 'failure' ? '#dc2626' : '#16a34a',
-                  marginTop: 5, flexShrink: 0,
-                }} />
-                <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 12, color: '#09090b' }}>
-                    {a.action}
-                    {a.resource && <span style={{ fontFamily: MONO, color: '#71717a', marginLeft: 6 }}>· {a.resource}</span>}
-                    {a.result === 'failure' && <StatusPill tone="danger">失败</StatusPill>}
-                  </div>
-                  <div style={{ fontSize: 11, color: '#52525b', marginTop: 2 }}>{a.detail}</div>
-                  {a.ip && <div style={{ fontFamily: MONO, fontSize: 10, color: '#a1a1aa', marginTop: 2 }}>来源 {a.ip}</div>}
-                </div>
-              </div>
-            ))}
-          </div>
-        </HisBox>
+    <div style={{ padding: 16, overflowY: 'auto', flex: 1 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 12, marginBottom: 12 }}>
+        <Kpi label="操作总数" value={String(activities.length)} color="#0f172a" />
+        <Kpi label="登录成功 (近 30d)" value={String(last30)} color="#16a34a" />
+        <Kpi label="登录失败" value={String(failed)} color={failed > 0 ? '#dc2626' : '#71717a'} />
       </div>
 
-      <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-        <HisBox title="30 天登录统计">
-          <div style={{ padding: '6px 14px 14px' }}>
-            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, marginBottom: 12 }}>
-              <Kpi label="成功登录" value={String(last30)} color="#16a34a" />
-              <Kpi label="失败" value={String(failed)} color={failed > 0 ? '#dc2626' : '#71717a'} />
+      <HisBox title="活动时间轴">
+        <div style={{ padding: '8px 14px 0' }}>
+          <Tabs
+            size="small"
+            activeKey={kind}
+            onChange={(k) => setKind(k as ActivityKind)}
+            items={[
+              { key: 'all',   label: `全部 (${activities.length + logins.length})` },
+              { key: 'op',    label: `操作 (${activities.length})` },
+              { key: 'login', label: `登录 (${logins.length})` },
+            ]}
+            tabBarStyle={{ margin: 0 }}
+          />
+        </div>
+        <div style={{ padding: '4px 14px 14px' }}>
+          {rows.length === 0 && <div style={{ color: '#a1a1aa', textAlign: 'center', padding: 16 }}>暂无活动</div>}
+          {rows.map((r, i) => (
+            <div key={`${r.kind}-${r.ts}-${i}`} style={{
+              display: 'flex', gap: 12, padding: '8px 0',
+              borderBottom: i < rows.length - 1 ? '1px solid rgba(9,9,11,0.04)' : 'none',
+            }}>
+              <div style={{ width: 110, flexShrink: 0, fontFamily: MONO, fontSize: 11, color: '#71717a' }}>
+                {fmtDateTime(r.ts)}
+              </div>
+              <div style={{
+                width: 8, height: 8, borderRadius: '50%',
+                background: r.result === 'failure' ? '#dc2626' : '#16a34a',
+                marginTop: 5, flexShrink: 0,
+              }} />
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ fontSize: 12, color: '#09090b', display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <StatusPill tone={r.kind === 'op' ? 'neutral' : 'success'}>{r.kind === 'op' ? '操作' : '登录'}</StatusPill>
+                  <span>{r.title}</span>
+                  {r.resource && <span style={{ fontFamily: MONO, color: '#71717a' }}>· {r.resource}</span>}
+                  {r.result === 'failure' && <StatusPill tone="danger">失败</StatusPill>}
+                </div>
+                {r.detail && <div style={{ fontSize: 11, color: '#52525b', marginTop: 2 }}>{r.detail}</div>}
+                {(r.device || r.ip) && (
+                  <div style={{ fontFamily: MONO, fontSize: 10, color: '#a1a1aa', marginTop: 2 }}>
+                    {r.device && <span>设备 {r.device}</span>}
+                    {r.device && r.ip && <span style={{ margin: '0 6px' }}>·</span>}
+                    {r.ip && <span>来源 {r.ip}</span>}
+                  </div>
+                )}
+              </div>
             </div>
-            <div style={{ fontSize: 11, fontWeight: 600, color: '#71717a', marginBottom: 6, letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-              历史登录
-            </div>
-            <Table
-              size="small"
-              dataSource={logins}
-              rowKey={(r) => r.ts}
-              pagination={false}
-              showHeader={false}
-              scroll={{ x: 'max-content' }}
-              columns={[
-                { dataIndex: 'ts', render: (v) => <span style={{ fontFamily: MONO, fontSize: 11, color: '#52525b' }}>{fmtDateTime(v)}</span> },
-                { dataIndex: 'device', render: (v) => <span style={{ fontSize: 11, color: '#71717a' }}>{v}</span> },
-                { dataIndex: 'result', width: 50, render: (v: string) => v === 'success'
-                  ? <span style={{ color: '#16a34a', fontSize: 11 }}>✓</span>
-                  : <span style={{ color: '#dc2626', fontSize: 11 }}>✗</span> },
-              ]}
-            />
-          </div>
-        </HisBox>
-      </div>
+          ))}
+        </div>
+      </HisBox>
     </div>
   );
 }
@@ -516,7 +656,7 @@ function SessionRow({ s }: { s: { id: string; ip: string; location?: string; use
           display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14,
           flexShrink: 0,
         }}>
-          {s.device.startsWith('iPhone') ? <MobileOutlined /> : <LaptopOutlined />}
+          {(s.device ?? '').startsWith('iPhone') ? <MobileOutlined /> : <LaptopOutlined />}
         </div>
         <div style={{ minWidth: 0, flex: 1 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 2 }}>

@@ -5,10 +5,10 @@
     <select id="selectByAgent" resultType="java.util.LinkedHashMap">
         SELECT
             r.id,
-            r.skill_id   AS skillId,
-            r.skill_type AS skillType,
+            r.skill_id   AS "skillId",
+            r.skill_type AS "skillType",
             r.required,
-            r.sort_order AS sortOrder,
+            r.sort_order AS "sortOrder",
             s.name,
             s.description,
             COALESCE(s.skill_type, r.skill_type) AS type

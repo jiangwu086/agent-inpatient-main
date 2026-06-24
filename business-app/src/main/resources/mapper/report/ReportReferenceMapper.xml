@@ -5,14 +5,14 @@
     <select id="listByReport" resultType="cn.chocwell.inpatient.report.entity.ReportReference">
         SELECT
             id,
-            report_id   AS reportId,
-            ref_type    AS refType,
+            report_id   AS "reportId",
+            ref_type    AS "refType",
             name,
             detail,
             url,
-            sort_order  AS sortOrder,
-            created_at  AS createdAt,
-            org_id      AS orgId
+            sort_order  AS "sortOrder",
+            created_at  AS "createdAt",
+            org_id      AS "orgId"
           FROM rpt_reference
          WHERE report_id = #{reportId}
          ORDER BY sort_order ASC, id ASC

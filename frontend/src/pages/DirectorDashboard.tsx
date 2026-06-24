@@ -17,6 +17,9 @@ const grid = (cols: number): React.CSSProperties => ({
   display: 'grid', gridTemplateColumns: `repeat(${cols}, 1fr)`, gap: 8, marginBottom: 8,
 });
 
+const safePct = (part: number, total: number) => (total > 0 ? (part / total) * 100 : 0);
+const maxCount = (values: number[]) => Math.max(1, ...values);
+
 export function DirectorDashboard() {
   useHideChromeOnMount();
   const { data: envelope } = useApiQuery(
@@ -47,7 +50,19 @@ export function DirectorDashboard() {
   const op = d.onlinePharmacists!;
   const ws = d.weekSchedule!;
   const tb = d.todayBilling!;
-  const maxPharm = Math.max(...d.pharmacists.map((p) => p.monthWorkload));
+  const riskRows = tr.byRisk.length > 0 ? tr.byRisk : [
+    { level: '高危' as const, count: 0 },
+    { level: '中危' as const, count: 0 },
+    { level: '低危' as const, count: 0 },
+    { level: '提示' as const, count: 0 },
+  ];
+  const highRiskCount = riskRows.find((r) => r.level === '高危')?.count ?? 0;
+  const mediumRiskCount = riskRows.find((r) => r.level === '中危')?.count ?? 0;
+  const maxRiskCount = maxCount(riskRows.map((r) => r.count));
+  const irrationalTop = mrr.irrationalTop3 ?? [];
+  const maxIrrationalCount = maxCount(irrationalTop.map((r) => r.count));
+  const maxInterventionCount = maxCount(mib.map((r) => r.count));
+  const maxPharm = maxCount(d.pharmacists.map((p) => p.monthWorkload));
 
   // 表格列定义
   const agentCols: DenseTableCol<typeof ad[number]>[] = [
@@ -118,7 +133,7 @@ export function DirectorDashboard() {
         />
         <BigNumberDense
           label="今日拦截" value={tr.intercepted} tone="warn" delta={6.4}
-          subtitle={`高危 ${tr.byRisk[0].count} · 中危 ${tr.byRisk[1].count}`}
+          subtitle={`高危 ${highRiskCount} · 中危 ${mediumRiskCount}`}
         />
         <BigNumberDense
           label="特殊抗菌审批"
@@ -142,7 +157,7 @@ export function DirectorDashboard() {
         <BigNumberDense
           label="今日 15 元服务费"
           value={`${tb.chargedCount}/${tb.receivableCount}`}
-          subtitle={`失败 ${tb.failedCount} · 已收 ${((tb.chargedCount / tb.receivableCount) * 100).toFixed(0)}%`}
+          subtitle={`失败 ${tb.failedCount} · 已收 ${safePct(tb.chargedCount, tb.receivableCount).toFixed(0)}%`}
           tone={tb.failedCount > 5 ? 'warn' : 'ok'}
         />
       </div>
@@ -151,7 +166,7 @@ export function DirectorDashboard() {
       <div style={grid(4)}>
         <DenseCard title="今日审方风险分布" hint="实时" action={<UpdateStamp time="09:42" />}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            {tr.byRisk.map((r) => {
+            {riskRows.map((r) => {
               const tone = r.level === '高危' ? 'danger' : r.level === '中危' ? 'warn' : r.level === '低危' ? 'info' : 'neutral';
               const color = tone === 'danger' ? '#f87171' : tone === 'warn' ? '#fbbf24' : tone === 'info' ? '#60a5fa' : '#94a3b8';
               return (
@@ -168,7 +183,7 @@ export function DirectorDashboard() {
                   </span>
                   <div style={{ height: 6, background: 'rgba(96,165,250,0.1)', borderRadius: 3, overflow: 'hidden' }}>
                     <div style={{
-                      width: `${(r.count / tr.byRisk[0].count) * 100}%`, height: '100%',
+                      width: `${safePct(r.count, maxRiskCount)}%`, height: '100%',
                       background: color, opacity: 0.85,
                     }} />
                   </div>
@@ -178,7 +193,7 @@ export function DirectorDashboard() {
             })}
           </div>
           <div style={{ marginTop: 8, paddingTop: 6, borderTop: '1px dashed rgba(96,165,250,0.12)', fontSize: 10, color: blue.muted }}>
-            合计 {tr.byRisk.reduce((s, x) => s + x.count, 0)} 条 · 占审方 {(tr.interceptRate * 100).toFixed(1)}%
+            合计 {riskRows.reduce((s, x) => s + x.count, 0)} 条 · 占审方 {(tr.interceptRate * 100).toFixed(1)}%
           </div>
         </DenseCard>
 
@@ -206,7 +221,7 @@ export function DirectorDashboard() {
               { key: 'drug', title: '药物', width: '1fr' },
               { key: 'samples', title: '样本', width: '50px', align: 'right' },
               { key: 'abnormal', title: '异常', width: '50px', align: 'right',
-                render: (r) => <span style={{ color: r.abnormal / r.samples > 0.2 ? '#fbbf24' : '#cbd5e1' }}>{r.abnormal}</span> },
+                render: (r) => <span style={{ color: safePct(r.abnormal, r.samples) > 20 ? '#fbbf24' : '#cbd5e1' }}>{r.abnormal}</span> },
               { key: 'avgConc', title: '均浓度', width: '78px', align: 'right' },
             ] as DenseTableCol<typeof td[number]>[]}
             rows={td}
@@ -278,7 +293,7 @@ export function DirectorDashboard() {
               </span>
             </div>
           </div>
-          {mrr.irrationalTop3.map((t, i) => (
+          {irrationalTop.map((t, i) => (
             <div key={t.type} style={{
               display: 'grid', gridTemplateColumns: '110px 1fr 36px',
               alignItems: 'center', gap: 6, fontSize: 11, marginBottom: 4,
@@ -286,7 +301,7 @@ export function DirectorDashboard() {
               <span style={{ color: '#cbd5e1' }}>{i + 1}. {t.type}</span>
               <div style={{ height: 6, background: 'rgba(96,165,250,0.1)', borderRadius: 3, overflow: 'hidden' }}>
                 <div style={{
-                  width: `${(t.count / mrr.irrationalTop3[0].count) * 100}%`, height: '100%',
+                  width: `${safePct(t.count, maxIrrationalCount)}%`, height: '100%',
                   background: '#fbbf24', opacity: 0.85,
                 }} />
               </div>
@@ -304,7 +319,7 @@ export function DirectorDashboard() {
               <span style={{ color: '#cbd5e1' }}>{s.name}</span>
               <div style={{ height: 6, background: 'rgba(96,165,250,0.1)', borderRadius: 3, overflow: 'hidden' }}>
                 <div style={{
-                  width: `${(s.done / s.target) * 100}%`, height: '100%',
+                  width: `${safePct(s.done, s.target)}%`, height: '100%',
                   background: '#60a5fa', opacity: 0.85,
                 }} />
               </div>
@@ -330,7 +345,7 @@ export function DirectorDashboard() {
               <span style={{ color: '#cbd5e1' }}>{it.category}</span>
               <div style={{ height: 6, background: 'rgba(96,165,250,0.1)', borderRadius: 3, overflow: 'hidden' }}>
                 <div style={{
-                  width: `${(it.count / Math.max(...mib.map((x) => x.count))) * 100}%`,
+                  width: `${safePct(it.count, maxInterventionCount)}%`,
                   height: '100%', background: '#60a5fa', opacity: 0.85,
                 }} />
               </div>
@@ -338,7 +353,7 @@ export function DirectorDashboard() {
                 {it.count}
               </span>
               <span style={{ fontFamily: mono, fontSize: 10, color: '#34d399', textAlign: 'right' }}>
-                {((it.accepted / it.count) * 100).toFixed(0)}%
+                {safePct(it.accepted, it.count).toFixed(0)}%
               </span>
             </div>
           ))}
@@ -402,7 +417,7 @@ export function DirectorDashboard() {
                   </span>
                 ) },
               { key: 'rate', title: '%', width: '46px', align: 'right',
-                render: (r) => `${((r.abnormal / r.uses) * 100).toFixed(1)}%` },
+                render: (r) => `${safePct(r.abnormal, r.uses).toFixed(1)}%` },
             ] as DenseTableCol<typeof has[number]>[]}
             rows={has}
           />

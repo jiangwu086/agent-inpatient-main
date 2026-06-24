@@ -25,6 +25,6 @@ export const currentUser: User = {
 };
 
 export const currentHospital = {
-  name: '协和医院',
-  code: 'XY',
+  name: '南充市中心医院',
+  code: 'NCSZX',
 };

@@ -1,11 +1,14 @@
-import { useState, useMemo } from 'react';
-import { Table, Space, Button, Tabs, Input, Drawer, Radio, message } from 'antd';
+import { useState, useMemo, useRef, useEffect } from 'react';
+import { Table, Space, Button, Tabs, Input, Drawer, Radio, message, Upload, type UploadProps } from 'antd';
 import {
   ThunderboltOutlined, ImportOutlined, PlusOutlined, SearchOutlined,
   CheckCircleOutlined, CloseCircleOutlined, EditOutlined,
 } from '@ant-design/icons';
-import { dictionaryEntriesFull, dictCandidates } from '@/mock';
+import { dictCandidates } from '@/mock';
 import { StatusPill, Surface } from '@/components/ui';
+import { TableEmpty, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { dictionaryApi } from '@/api/connector';
 import type { DictionaryEntry } from '@/types';
 
 const MONO = 'ui-monospace, SFMono-Regular, Menlo, monospace';
@@ -24,13 +27,64 @@ const statusConf = {
 };
 
 export default function DictionaryList() {
-  const [activeTab, setActiveTab] = useState<'drug' | 'icd10' | 'loinc'>('drug');
+  const [activeTab, setActiveTab] = useState<string>('');
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | DictionaryEntry['matchStatus']>('all');
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [drawerEntry, setDrawerEntry] = useState<DictionaryEntry | null>(null);
 
-  const filteredByDict = useMemo(() => dictionaryEntriesFull.filter((e) => e.dictCode === activeTab), [activeTab]);
+  // 先拉字典清单，决定 activeTab；空清单时不查 entries（避免 404）
+  const { data: dictsList } = useApiQuery(['dict', 'list'], () => dictionaryApi.dicts());
+  useEffect(() => {
+    if (!activeTab && dictsList && dictsList.length > 0) {
+      setActiveTab(dictsList[0].code);
+    }
+  }, [activeTab, dictsList]);
+
+  const { data: dictPage, isLoading, refetch } = useApiQuery(
+    ['dict', activeTab],
+    () => dictionaryApi.list({ dictCode: activeTab, page: 1, size: 500 }),
+    { enabled: !!activeTab },
+  );
+  const [importing, setImporting] = useState(false);
+  const [autoMatching, setAutoMatching] = useState(false);
+
+  const csvUpload: UploadProps = {
+    accept: '.csv,text/csv',
+    showUploadList: false,
+    beforeUpload(file) {
+      setImporting(true);
+      const reader = new FileReader();
+      reader.onload = async (e) => {
+        const csv = e.target?.result as string;
+        try {
+          const r = await dictionaryApi.importCsv(activeTab, csv);
+          message.success(`已导入 ${r.imported} 条`);
+          refetch();
+        } catch (ex: any) {
+          message.error(ex?.message ?? 'CSV 导入失败');
+        } finally { setImporting(false); }
+      };
+      reader.readAsText(file, 'utf-8');
+      return false; // 阻止 antd 默认上传
+    },
+  };
+
+  const triggerBatchAuto = async () => {
+    setAutoMatching(true);
+    try {
+      const r = await dictionaryApi.batchAuto(activeTab, 200);
+      message.success(`自动匹配完成：命中 ${r.matched}，剩余 ${r.remaining}`);
+      refetch();
+    } catch (e: any) {
+      message.error(e?.message ?? '批量匹配失败');
+    } finally { setAutoMatching(false); }
+  };
+  const dictionaryEntriesFull: DictionaryEntry[] = dictPage?.items ?? [];
+  const hasActiveFilter = statusFilter !== 'all' || !!search;
+  const clearFilters = () => { setStatusFilter('all'); setSearch(''); };
+
+  const filteredByDict = useMemo(() => dictionaryEntriesFull.filter((e) => e.dictCode === activeTab), [activeTab, dictionaryEntriesFull]);
 
   const filtered = useMemo(() => filteredByDict.filter((e) => {
     if (statusFilter !== 'all' && e.matchStatus !== statusFilter) return false;
@@ -51,9 +105,10 @@ export default function DictionaryList() {
       }}>
         <Space size={8} />
         <Space size={8}>
-          <Button icon={<ImportOutlined />}>Excel 导入</Button>
-          <Button type="primary" icon={<ThunderboltOutlined />}
-            onClick={() => message.success('已触发 LLM 自动匹配（mock）')}>批量自动匹配</Button>
+          <Upload {...csvUpload}>
+            <Button icon={<ImportOutlined />} loading={importing}>CSV 导入</Button>
+          </Upload>
+          <Button type="primary" icon={<ThunderboltOutlined />} loading={autoMatching} onClick={triggerBatchAuto}>批量自动匹配</Button>
         </Space>
       </div>
 
@@ -61,15 +116,15 @@ export default function DictionaryList() {
         <div style={{ padding: '8px 20px 0', borderBottom: '1px solid rgba(9,9,11,0.06)' }}>
           <Tabs
             activeKey={activeTab}
-            onChange={(k) => setActiveTab(k as 'drug' | 'icd10' | 'loinc')}
+            onChange={(k) => setActiveTab(k)}
             tabBarStyle={{ margin: 0 }}
-            items={dicts.map((d) => ({
+            items={(dictsList ?? dicts).map((d: any) => ({
               key: d.code,
               label: (
                 <Space size={6}>
                   <span style={{ fontWeight: 600 }}>{d.name}</span>
                   <span style={{ fontFamily: MONO, fontSize: 11, color: '#94a3b8' }}>
-                    {dictionaryEntriesFull.filter((e) => e.dictCode === d.code).length}
+                    {d.total ?? dictionaryEntriesFull.filter((e) => e.dictCode === d.code).length}
                   </span>
                 </Space>
               ),
@@ -98,11 +153,16 @@ export default function DictionaryList() {
         </div>
 
         <Table
-          size="middle"
+          size="middle" loading={isLoading}
           dataSource={filtered}
           rowKey="id"
           pagination={{ pageSize: 20, showSizeChanger: false }}
           scroll={{ x: 'max-content' }}
+          locale={{ emptyText: <TableEmpty
+            icon={hasActiveFilter ? 'filter' : 'connector'}
+            title={hasActiveFilter ? '没有匹配的字典项' : '字典映射引擎就绪'}
+            action={hasActiveFilter ? { label: '清空筛选', onClick: clearFilters, type: 'default' } : undefined}
+          /> }}
           onRow={(r) => ({ onClick: () => openDrawer(r), style: { cursor: 'pointer' } })}
           columns={[
             {
@@ -134,18 +194,39 @@ export default function DictionaryList() {
             },
             {
               title: '状态', dataIndex: 'matchStatus', width: 100,
-              render: (s: DictionaryEntry['matchStatus']) => <StatusPill tone={statusConf[s].tone} dot>{statusConf[s].label}</StatusPill>,
+              render: (s: DictionaryEntry['matchStatus']) => <StatusPill tone={statusConf[s]?.tone} dot>{statusConf[s]?.label ?? '—'}</StatusPill>,
             },
             {
               title: '', width: 160, align: 'right' as const,
               render: (_, r: DictionaryEntry) => (
                 <Space size={4} onClick={(e) => e.stopPropagation()}>
                   {r.matchStatus !== 'human_confirmed' && (
-                    <Button size="small" type="link" icon={<CheckCircleOutlined />} onClick={() => message.success(`已人工确认 ${r.sourceCode}`)}>确认</Button>
+                    <Button size="small" type="link" icon={<CheckCircleOutlined />}
+                      onClick={async () => {
+                        try {
+                          await dictionaryApi.confirm(r.dictCode, r.id, {
+                            standardCode: r.standardCode ?? '',
+                            standardLabel: r.standardLabel ?? '',
+                          });
+                          message.success(`已确认 ${r.sourceCode}`);
+                          refetch();
+                        } catch (e: any) {
+                          message.error(e?.message || '确认失败');
+                        }
+                      }}>确认</Button>
                   )}
                   <Button size="small" type="link" icon={<EditOutlined />} onClick={() => openDrawer(r)}>改派</Button>
                   {r.matchStatus !== 'rejected' && (
-                    <Button size="small" type="link" danger icon={<CloseCircleOutlined />} onClick={() => message.warning(`已标记为 unmatched ${r.sourceCode}`)}>拒绝</Button>
+                    <Button size="small" type="link" danger icon={<CloseCircleOutlined />}
+                      onClick={async () => {
+                        try {
+                          await dictionaryApi.reject(r.dictCode, r.id);
+                          message.success(`已拒绝 ${r.sourceCode}`);
+                          refetch();
+                        } catch (e: any) {
+                          message.error(e?.message || '操作失败');
+                        }
+                      }}>拒绝</Button>
                   )}
                 </Space>
               ),
@@ -154,7 +235,7 @@ export default function DictionaryList() {
         />
       </Surface>
 
-      <DictDrawer open={drawerOpen} entry={drawerEntry} onClose={() => setDrawerOpen(false)} />
+      <DictDrawer open={drawerOpen} entry={drawerEntry} onClose={() => { setDrawerOpen(false); refetch(); }} />
     </div>
   );
 }
@@ -172,13 +253,31 @@ function DictDrawer({ open, entry, onClose }: { open: boolean; entry: Dictionary
       title={
         <Space>
           <span style={{ fontWeight: 600, fontSize: 14 }}>字典对齐</span>
-          <StatusPill tone={statusConf[entry.matchStatus].tone} dot>{statusConf[entry.matchStatus].label}</StatusPill>
+          <StatusPill tone={statusConf[entry.matchStatus]?.tone} dot>{statusConf[entry.matchStatus]?.label ?? '—'}</StatusPill>
         </Space>
       }
       extra={
         <Space size={6}>
-          <Button size="small" danger onClick={() => { message.warning('已标记为 unmatched'); onClose(); }}>标 unmatched</Button>
-          <Button size="small" type="primary" onClick={() => { message.success(`已确认对齐到 ${selectedCand}`); onClose(); }}>
+          <Button size="small" danger onClick={async () => {
+            try {
+              await dictionaryApi.reject(entry.dictCode, entry.id);
+              message.success('已标记为 unmatched');
+              onClose();
+            } catch (e: any) { message.error(e?.message ?? '操作失败'); }
+          }}>标 unmatched</Button>
+          <Button size="small" type="primary" disabled={!selectedCand}
+            onClick={async () => {
+              if (!selectedCand) return;
+              const cand = candidates.find((c) => c.code === selectedCand);
+              try {
+                await dictionaryApi.confirm(entry.dictCode, entry.id, {
+                  standardCode: selectedCand,
+                  standardLabel: cand?.label,
+                });
+                message.success(`已确认对齐到 ${selectedCand}`);
+                onClose();
+              } catch (e: any) { message.error(e?.message ?? '确认失败'); }
+            }}>
             确认对齐
           </Button>
         </Space>
@@ -248,7 +347,7 @@ function DictDrawer({ open, entry, onClose }: { open: boolean; entry: Dictionary
         <Button
           type="dashed" block size="small" style={{ marginTop: 10 }}
           icon={<ThunderboltOutlined />}
-          onClick={() => message.success('已重新生成候选（mock）')}
+          onClick={() => message.warning('真实候选重新生成接口尚未接入，当前不能执行')}
         >重新生成候选</Button>
       </Surface>
 

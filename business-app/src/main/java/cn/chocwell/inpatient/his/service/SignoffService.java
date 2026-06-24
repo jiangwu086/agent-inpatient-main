@@ -241,9 +241,19 @@ public class SignoffService {
     }
 
     public Map<String, Object> detail(Long id) {
+        Map<String, Object> detail = detailOrNull(id);
+        if (detail == null) throw new BusinessException(ErrorCode.NOT_FOUND);
+        return detail;
+    }
+
+    public Map<String, Object> detailOrNull(Long id) {
         PrescriptionSignoff so = signoffMapper.selectById(id);
-        if (so == null) throw new BusinessException(ErrorCode.NOT_FOUND);
-        return toView(so);
+        if (so == null) {
+            // 兼容前端用 prescription_review_id 查 signoff（接口契约见 frontend his.ts:24）
+            so = signoffMapper.selectOne(new com.baomidou.mybatisplus.core.conditions.query.QueryWrapper<PrescriptionSignoff>()
+                .eq("prescription_review_id", id));
+        }
+        return so == null ? null : toView(so);
     }
 
     private Map<String, Object> toView(PrescriptionSignoff s) {

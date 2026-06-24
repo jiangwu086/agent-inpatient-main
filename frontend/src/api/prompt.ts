@@ -1,4 +1,4 @@
-import { call } from './client';
+import { call, callList } from './client';
 import type { PromptTemplateItem, PromptVersion } from '@/types';
 import { promptTemplates as mockTemplates } from '@/mock/prompts';
 
@@ -67,14 +67,14 @@ export interface PromptTestResult {
 
 export const promptApi = {
   list(query?: PromptListQuery): Promise<PromptTemplateItem[]> {
-    return call<PromptTemplateItem[]>(
+    return callList<PromptTemplateItem>(
       '/api/v1/prompt/templates',
       { method: 'GET', params: query },
       () => mockTemplates,
     );
   },
 
-  get(id: number): Promise<PromptTemplateItem> {
+  get(id: string | number): Promise<PromptTemplateItem> {
     return call<PromptTemplateItem>(
       `/api/v1/prompt/templates/${id}`,
       { method: 'GET' },
@@ -87,7 +87,7 @@ export const promptApi = {
       '/api/v1/prompt/templates',
       { method: 'POST', data },
       () => ({
-        id: Date.now(),
+        id: String(Date.now()),
         currentVersion: 1.0,
         versions: [{
           version: 1.0, status: 'draft',
@@ -103,7 +103,7 @@ export const promptApi = {
     );
   },
 
-  update(id: number, data: PromptSaveDto): Promise<PromptTemplateItem> {
+  update(id: string | number, data: PromptSaveDto): Promise<PromptTemplateItem> {
     return call<PromptTemplateItem>(
       `/api/v1/prompt/templates/${id}`,
       { method: 'PUT', data },
@@ -116,7 +116,7 @@ export const promptApi = {
     );
   },
 
-  remove(id: number): Promise<void> {
+  remove(id: string | number): Promise<void> {
     return call<void>(
       `/api/v1/prompt/templates/${id}`,
       { method: 'DELETE' },
@@ -125,7 +125,7 @@ export const promptApi = {
   },
 
   // ─── versions ──────────────────────────────────────
-  listVersions(id: number): Promise<PromptVersion[]> {
+  listVersions(id: string | number): Promise<PromptVersion[]> {
     return call<PromptVersion[]>(
       `/api/v1/prompt/templates/${id}/versions`,
       { method: 'GET' },
@@ -133,7 +133,7 @@ export const promptApi = {
     );
   },
 
-  createVersion(id: number, data: PromptVersionSaveDto): Promise<PromptVersion> {
+  createVersion(id: string | number, data: PromptVersionSaveDto): Promise<PromptVersion> {
     return call<PromptVersion>(
       `/api/v1/prompt/templates/${id}/versions`,
       { method: 'POST', data },
@@ -154,7 +154,7 @@ export const promptApi = {
     );
   },
 
-  activateVersion(id: number, version: number, canaryPct?: number): Promise<void> {
+  activateVersion(id: string | number, version: number, canaryPct?: number): Promise<void> {
     return call<void>(
       `/api/v1/prompt/templates/${id}/versions/${version}/_activate`,
       { method: 'POST', data: { canaryPct } },
@@ -162,8 +162,15 @@ export const promptApi = {
     );
   },
 
+  rollbackVersion(id: string | number, version: number): Promise<void> {
+    return call<void>(
+      `/api/v1/prompt/templates/${id}/versions/${version}/_rollback`,
+      { method: 'POST' },
+    );
+  },
+
   // ─── test cases ────────────────────────────────────
-  listTestCases(id: number): Promise<PromptTestCase[]> {
+  listTestCases(id: string | number): Promise<PromptTestCase[]> {
     return call<PromptTestCase[]>(
       `/api/v1/prompt/templates/${id}/test-cases`,
       { method: 'GET' },
@@ -171,7 +178,7 @@ export const promptApi = {
     );
   },
 
-  saveTestCase(id: number, data: PromptTestCase): Promise<PromptTestCase> {
+  saveTestCase(id: string | number, data: PromptTestCase): Promise<PromptTestCase> {
     return call<PromptTestCase>(
       `/api/v1/prompt/templates/${id}/test-cases`,
       { method: 'POST', data },
@@ -179,7 +186,7 @@ export const promptApi = {
     );
   },
 
-  removeTestCase(id: number, caseId: string): Promise<void> {
+  removeTestCase(id: string | number, caseId: string): Promise<void> {
     return call<void>(
       `/api/v1/prompt/templates/${id}/test-cases/${caseId}`,
       { method: 'DELETE' },
@@ -187,18 +194,11 @@ export const promptApi = {
     );
   },
 
-  /** 试跑 prompt：填变量 → 调 LLM */
-  test(id: number, data: PromptTestRequest): Promise<PromptTestResult> {
+  /** 试跑已保存的测试用例：填变量 → 调 LLM */
+  runTestCase(id: string | number, caseId: string | number): Promise<PromptTestResult> {
     return call<PromptTestResult>(
-      `/api/v1/prompt/templates/${id}/_test`,
-      { method: 'POST', data },
-      () => ({
-        output: '（mock）模型输出预览：根据输入参数生成的审方建议，建议剂量调整为 q24h，监测谷浓度。',
-        matchedKeywords: [],
-        durationMs: 1820,
-        tokensIn: 540,
-        tokensOut: 280,
-      }),
+      `/api/v1/prompt/templates/${id}/test-cases/${caseId}/_run`,
+      { method: 'POST' },
     );
   },
 };

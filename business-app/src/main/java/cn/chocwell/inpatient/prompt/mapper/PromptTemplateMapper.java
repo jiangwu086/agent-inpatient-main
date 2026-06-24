@@ -17,5 +17,7 @@ public interface PromptTemplateMapper extends BaseMapper<PromptTemplate> {
 
     Map<String, Object> selectTemplateDetail(@Param("id") Long id);
 
+    Map<String, Object> selectCurrentVersionForTest(@Param("id") Long id);
+
     List<Map<String, Object>> selectUsedByAgents(@Param("templateId") Long templateId);
 }

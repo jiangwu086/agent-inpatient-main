@@ -54,7 +54,7 @@ export const knowledgeBases: KnowledgeBaseItem[] = [
     id: 3,
     code: 'hospital_internal',
     name: '院内抗感染规范',
-    description: '协和医院抗感染药物使用流程 + 内部审批规则 + 历史案例',
+    description: '南充市中心医院抗感染药物使用流程 + 内部审批规则 + 历史案例',
     category: '抗菌药',
     ownerName: '张药师',
     visibility: 'department',
@@ -66,7 +66,7 @@ export const knowledgeBases: KnowledgeBaseItem[] = [
     queryStats7d: 856,
     usedByAgents: [{ id: 5, name: '医嘱审核' }, { id: 7, name: '抗菌药专项点评' }],
     documents: [
-      { id: 301, filename: '协和医院抗感染药物管理办法.docx', size: 1240, type: 'docx', uploadedAt: '2026-05-12T15:00:00Z', uploadedBy: '张药师', chunks: 52, status: 'ready', tags: ['内部'] },
+      { id: 301, filename: '南充市中心医院抗感染药物管理办法.docx', size: 1240, type: 'docx', uploadedAt: '2026-05-12T15:00:00Z', uploadedBy: '张药师', chunks: 52, status: 'ready', tags: ['内部'] },
       { id: 302, filename: '特殊使用级抗菌药审批流程.docx',   size: 820,  type: 'docx', uploadedAt: '2026-04-20T14:00:00Z', uploadedBy: '张药师', chunks: 38, status: 'ready', tags: ['流程'] },
     ],
   },

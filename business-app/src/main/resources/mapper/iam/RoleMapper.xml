@@ -7,13 +7,13 @@
                r.code,
                r.name,
                r.description,
-               r.is_system          AS isSystem,
+               r.is_system          AS "isSystem",
                r.status,
-               r.created_at         AS createdAt,
-               r.updated_at         AS lastModifiedAt,
-               r.created_by         AS createdBy,
-               (SELECT COUNT(1) FROM iam_user_role ur WHERE ur.role_id = r.id) AS userCount,
-               cu.display_name      AS createdByName
+               r.created_at         AS "createdAt",
+               r.updated_at         AS "lastModifiedAt",
+               r.created_by         AS "createdBy",
+               (SELECT COUNT(1) FROM iam_user_role ur WHERE ur.role_id = r.id) AS "userCount",
+               cu.display_name      AS "createdByName"
         FROM iam_role r
         LEFT JOIN iam_user cu ON cu.id = r.created_by
         WHERE r.deleted_at IS NULL
@@ -25,12 +25,12 @@
                r.code,
                r.name,
                r.description,
-               r.is_system          AS isSystem,
+               r.is_system          AS "isSystem",
                r.status,
-               r.created_at         AS createdAt,
-               r.updated_at         AS lastModifiedAt,
-               (SELECT COUNT(1) FROM iam_user_role ur WHERE ur.role_id = r.id) AS userCount,
-               cu.display_name      AS createdByName
+               r.created_at         AS "createdAt",
+               r.updated_at         AS "lastModifiedAt",
+               (SELECT COUNT(1) FROM iam_user_role ur WHERE ur.role_id = r.id) AS "userCount",
+               cu.display_name      AS "createdByName"
         FROM iam_role r
         LEFT JOIN iam_user cu ON cu.id = r.created_by
         WHERE r.code = #{code} AND r.deleted_at IS NULL

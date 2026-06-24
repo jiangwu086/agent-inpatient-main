@@ -13,6 +13,8 @@ import com.baomidou.mybatisplus.core.conditions.update.UpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.time.OffsetDateTime;
 import java.util.*;
@@ -22,10 +24,13 @@ import java.util.stream.Collectors;
 public class MessageService {
     private final MessageMapper messageMapper;
     private final MessageResourceMapper resourceMapper;
+    private final MessagePushService pushService;
 
-    public MessageService(MessageMapper messageMapper, MessageResourceMapper resourceMapper) {
+    public MessageService(MessageMapper messageMapper, MessageResourceMapper resourceMapper,
+                          MessagePushService pushService) {
         this.messageMapper = messageMapper;
         this.resourceMapper = resourceMapper;
+        this.pushService = pushService;
     }
 
     public PageResult<Map<String, Object>> list(Long recipientId, String category, String status,
@@ -171,6 +176,17 @@ public class MessageService {
                 r.setOrgId(1L);
                 resourceMapper.insert(r);
             }
+        }
+        Map<String, Object> view = toView(m);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    pushService.publish(m.getRecipientId(), view);
+                }
+            });
+        } else {
+            pushService.publish(m.getRecipientId(), view);
         }
         return m;
     }

@@ -1,0 +1,225 @@
+{
+  "total_routes": 44,
+  "pages": [
+    {
+      "path": "/dashboard",
+      "label": "仪表盘",
+      "dashes": []
+    },
+    {
+      "path": "/cockpit/director",
+      "label": "院长驾驶舱",
+      "skipped": "cockpit_chart"
+    },
+    {
+      "path": "/cockpit/hospital",
+      "label": "全院驾驶舱",
+      "skipped": "cockpit_chart"
+    },
+    {
+      "path": "/cockpit/operations",
+      "label": "运营驾驶舱",
+      "skipped": "cockpit_chart"
+    },
+    {
+      "path": "/patients",
+      "label": "患者列表",
+      "dashes": []
+    },
+    {
+      "path": "/patients/1779532691904553",
+      "label": "患者详情",
+      "dashes": []
+    },
+    {
+      "path": "/pharm/recommendations",
+      "label": "用药建议",
+      "dashes": []
+    },
+    {
+      "path": "/pharm/service-fee",
+      "label": "药学服务费",
+      "dashes": []
+    },
+    {
+      "path": "/reports",
+      "label": "报告列表",
+      "dashes": []
+    },
+    {
+      "path": "/agents",
+      "label": "智能体列表",
+      "dashes": []
+    },
+    {
+      "path": "/agents/316543233020948480",
+      "label": "智能体详情",
+      "dashes": []
+    },
+    {
+      "path": "/agents/316543233020948480/edit",
+      "label": "智能体编辑",
+      "dashes": []
+    },
+    {
+      "path": "/agents/316543233020948480/executions",
+      "label": "智能体执行历史",
+      "dashes": []
+    },
+    {
+      "path": "/agent-groups",
+      "label": "智能体组列表",
+      "dashes": []
+    },
+    {
+      "path": "/skills",
+      "label": "技能列表",
+      "dashes": []
+    },
+    {
+      "path": "/skills/9001",
+      "label": "技能详情",
+      "dashes": []
+    },
+    {
+      "path": "/cohorts",
+      "label": "群组列表",
+      "dashes": []
+    },
+    {
+      "path": "/cohorts/316542568601251840",
+      "label": "群组详情",
+      "dashes": []
+    },
+    {
+      "path": "/cohorts/316542568601251840/edit",
+      "label": "群组编辑",
+      "dashes": []
+    },
+    {
+      "path": "/knowledge",
+      "label": "知识库列表",
+      "dashes": []
+    },
+    {
+      "path": "/prompts",
+      "label": "Prompt 列表",
+      "dashes": []
+    },
+    {
+      "path": "/prescription-review",
+      "label": "处方审核列表",
+      "dashes": []
+    },
+    {
+      "path": "/monitoring",
+      "label": "监测列表",
+      "dashes": []
+    },
+    {
+      "path": "/adverse-events",
+      "label": "不良反应",
+      "dashes": []
+    },
+    {
+      "path": "/discharge-education",
+      "label": "出院教育",
+      "dashes": []
+    },
+    {
+      "path": "/admin/connectors",
+      "label": "Connector 列表",
+      "dashes": []
+    },
+    {
+      "path": "/admin/connectors/316524938721947648",
+      "label": "Connector 详情",
+      "dashes": []
+    },
+    {
+      "path": "/admin/mappings",
+      "label": "Mapping 列表",
+      "dashes": []
+    },
+    {
+      "path": "/admin/mappings/316629932241645568",
+      "label": "Mapping 详情",
+      "dashes": []
+    },
+    {
+      "path": "/admin/dictionaries",
+      "label": "字典",
+      "dashes": []
+    },
+    {
+      "path": "/admin/operations",
+      "label": "Connector 运维",
+      "dashes": []
+    },
+    {
+      "path": "/admin/data-quality",
+      "label": "数据质量",
+      "dashes": []
+    },
+    {
+      "path": "/admin/data-import",
+      "label": "数据导入",
+      "dashes": []
+    },
+    {
+      "path": "/admin/users",
+      "label": "用户列表",
+      "dashes": []
+    },
+    {
+      "path": "/admin/users/1",
+      "label": "用户详情",
+      "dashes": []
+    },
+    {
+      "path": "/admin/roles",
+      "label": "角色列表",
+      "dashes": []
+    },
+    {
+      "path": "/admin/depts",
+      "label": "部门",
+      "dashes": []
+    },
+    {
+      "path": "/admin/audit-logs",
+      "label": "审计日志",
+      "dashes": []
+    },
+    {
+      "path": "/admin/agent-executions",
+      "label": "智能体执行汇总",
+      "dashes": []
+    },
+    {
+      "path": "/admin/settings",
+      "label": "系统设置",
+      "dashes": []
+    },
+    {
+      "path": "/admin/monitoring",
+      "label": "运行监控",
+      "dashes": []
+    },
+    {
+      "path": "/admin/billing-charges",
+      "label": "计费列表",
+      "dashes": []
+    },
+    {
+      "path": "/admin/his-integration",
+      "label": "HIS 推送监控",
+      "dashes": []
+    },
+    {
+      "path": "/admin/adr-submissions",
+      "label": "ADR 上报",
+      "dashes": []
+    }
+  ]
+}

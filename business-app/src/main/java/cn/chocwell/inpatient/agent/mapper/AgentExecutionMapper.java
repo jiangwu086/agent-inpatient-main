@@ -30,4 +30,12 @@ public interface AgentExecutionMapper extends BaseMapper<AgentExecution> {
 
     List<Map<String, Object>> selectByPatient(@Param("patientId") Long patientId,
                                               @Param("limit") int limit);
+
+    int softDelete(@Param("id") Long id);
+
+    int setDecision(@Param("id") Long id,
+                    @Param("decision") String decision,
+                    @Param("decisionBy") Long decisionBy,
+                    @Param("decisionByName") String decisionByName,
+                    @Param("decisionReason") String decisionReason);
 }

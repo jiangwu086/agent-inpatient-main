@@ -1,5 +1,5 @@
 // 管理后台 / 系统 - 系统设置 + 监控 mock 数据
-// 语境：协和医院私有化部署，inpatient-app-01.xy.local，10.10.5.x 内网
+// 语境：南充市中心医院私有化部署，inpatient-app-01.xy.local，10.10.5.x 内网
 
 import type {
   SystemSettings, AvailableLLM, MonitoringData, ConnectorSyncRate,
@@ -153,7 +153,7 @@ export const systemSettings: SystemSettings = {
       { host: 'inpatient-redis-01.xy.local',  ip: '10.10.5.30', role: 'redis',         status: 'healthy', uptimeDays: 142 },
     ],
     license: {
-      organization: '北京协和医院',
+      organization: '南充市中心医院',
       licenseNo: 'LIC-XY-2025-0418',
       issuedAt: '2025-04-18',
       expiresAt: '2027-05-20',

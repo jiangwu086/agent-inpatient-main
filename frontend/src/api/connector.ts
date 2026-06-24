@@ -154,6 +154,23 @@ export const connectorApi = {
       () => ({ ok: true, latencyMs: 42 }),
     );
   },
+
+  // ── REST API Pull 子接口 endpoints ─────────────────
+  listEndpoints(connectorId: number | string): Promise<import('@/types').ConnectorEndpoint[]> {
+    return call(`/api/v1/connector/connectors/${connectorId}/endpoints`, { method: 'GET' });
+  },
+  createEndpoint(connectorId: number | string, body: Partial<import('@/types').ConnectorEndpoint>): Promise<import('@/types').ConnectorEndpoint> {
+    return call(`/api/v1/connector/connectors/${connectorId}/endpoints`, { method: 'POST', data: body });
+  },
+  updateEndpoint(endpointId: number | string, body: Partial<import('@/types').ConnectorEndpoint>): Promise<import('@/types').ConnectorEndpoint> {
+    return call(`/api/v1/connector/connectors/endpoints/${endpointId}`, { method: 'PUT', data: body });
+  },
+  deleteEndpoint(endpointId: number | string): Promise<void> {
+    return call(`/api/v1/connector/connectors/endpoints/${endpointId}`, { method: 'DELETE' });
+  },
+  testEndpoint(endpointId: number | string): Promise<{ ok: boolean; message?: string; samplePreview?: unknown }> {
+    return call(`/api/v1/connector/connectors/endpoints/${endpointId}/_test`, { method: 'POST' });
+  },
 };
 
 /* ───────────────────────────── Mapping Rules ─────────────────────────── */
@@ -228,13 +245,26 @@ export const mappingApi = {
 /* ───────────────────────────── Dictionaries ─────────────────────────── */
 
 export const dictionaryApi = {
+  // 字典清单
+  dicts(): Promise<{ code: string; name: string; description?: string; total?: number; unmatchedCount?: number }[]> {
+    return call(`/api/v1/connector/dictionaries`, { method: 'GET' });
+  },
+
+  // 兼容旧接口名：条目分页（按 dictCode 切到正确的 entries 子路径）
   list(query?: DictionaryQuery): Promise<PageResult<DictionaryEntry>> {
+    const code = query?.dictCode ?? 'drug';
+    const params: Record<string, unknown> = {
+      page: query?.page ?? 1,
+      size: query?.size ?? 50,
+    };
+    if (query?.q)            params.q           = query.q;
+    if (query?.matchStatus)  params.matchStatus = query.matchStatus;
     return call<PageResult<DictionaryEntry>>(
-      `/api/v1/connector/dictionaries${qs(query)}`,
+      `/api/v1/connector/dictionaries/${encodeURIComponent(code)}/entries${qs(params)}`,
       { method: 'GET' },
       () => {
         const filtered = dictionaryEntriesFull.filter((e) => {
-          if (query?.dictCode && e.dictCode !== query.dictCode) return false;
+          if (e.dictCode !== code) return false;
           if (query?.matchStatus && e.matchStatus !== query.matchStatus) return false;
           if (query?.q && !`${e.sourceCode}${e.sourceLabel}${e.standardCode ?? ''}${e.standardLabel ?? ''}`.toLowerCase().includes(query.q.toLowerCase())) return false;
           return true;
@@ -244,13 +274,13 @@ export const dictionaryApi = {
     );
   },
 
+  // 候选：后端还没实现，保留 mock 兜底（LLM 候选 Phase 3 接入 ai-engine）
   candidates(entryId: number | string, sourceCode?: string): Promise<DictCandidate[]> {
     return call<DictCandidate[]>(
-      `/api/v1/connector/dictionaries/${entryId}/candidates`,
+      `/api/v1/connector/dictionaries/_candidates${qs({ entryId, sourceCode })}`,
       { method: 'GET' },
       () => {
         if (sourceCode && dictCandidates[sourceCode]) return dictCandidates[sourceCode];
-        // 退化兜底
         const entry = dictionaryEntriesFull.find((e) => String(e.id) === String(entryId));
         if (entry && dictCandidates[entry.sourceCode]) return dictCandidates[entry.sourceCode];
         return [];
@@ -258,27 +288,30 @@ export const dictionaryApi = {
     );
   },
 
-  confirm(entryId: number | string, payload: { standardCode: string; standardLabel?: string }): Promise<DictionaryEntry> {
+  confirm(dictCode: string, entryId: number | string, payload: { standardCode: string; standardLabel?: string }): Promise<DictionaryEntry> {
     return call<DictionaryEntry>(
-      `/api/v1/connector/dictionaries/${entryId}/_confirm`,
+      `/api/v1/connector/dictionaries/${encodeURIComponent(dictCode)}/entries/${entryId}/_confirm`,
       { method: 'POST', data: payload },
-      () => ({
-        ...(dictionaryEntriesFull.find((e) => String(e.id) === String(entryId)) ?? dictionaryEntriesFull[0]),
-        ...payload,
-        matchStatus: 'human_confirmed',
-      } as DictionaryEntry),
     );
   },
 
-  reject(entryId: number | string): Promise<DictionaryEntry> {
+  reject(dictCode: string, entryId: number | string, reason?: string): Promise<DictionaryEntry> {
     return call<DictionaryEntry>(
-      `/api/v1/connector/dictionaries/${entryId}/_reject`,
-      { method: 'POST' },
-      () => ({
-        ...(dictionaryEntriesFull.find((e) => String(e.id) === String(entryId)) ?? dictionaryEntriesFull[0]),
-        matchStatus: 'rejected',
-      } as DictionaryEntry),
+      `/api/v1/connector/dictionaries/${encodeURIComponent(dictCode)}/entries/${entryId}/_reject`,
+      { method: 'POST', data: { reason } },
     );
+  },
+
+  batchAuto(dictCode: string, limit = 100): Promise<{ matched: number; remaining: number }> {
+    return call(
+      `/api/v1/connector/dictionaries/${encodeURIComponent(dictCode)}/entries/_batch-auto${qs({ limit })}`,
+      { method: 'POST' });
+  },
+
+  importCsv(dictCode: string, csv: string): Promise<{ imported: number; skipped?: number }> {
+    return call(
+      `/api/v1/connector/dictionaries/${encodeURIComponent(dictCode)}/entries/_import-csv`,
+      { method: 'POST', data: csv, headers: { 'Content-Type': 'text/csv' } });
   },
 };
 
@@ -299,6 +332,118 @@ export const dataQualityApi = {
       { method: 'GET' },
       () => cdrCoverageMatrix,
     );
+  },
+};
+
+/* ───────────────────────────── Raw Event (运营兜底) ───────────────────── */
+
+export interface RawEventRow {
+  id: number;
+  source_id: number;
+  event_type: string;
+  raw_hash: string;
+  received_at: string;
+  processed_at?: string;
+  process_status: 'pending' | 'processed' | 'failed';
+  process_error?: string;
+  retry_count: number;
+  payload_size?: number;
+  raw_payload?: string;
+}
+
+export const rawEventApi = {
+  list(query?: { sourceId?: number; status?: string; eventType?: string; from?: string; to?: string; page?: number; size?: number }) {
+    return call<{ items: RawEventRow[]; total: number; page: number; size: number }>(
+      `/api/v1/connector/raw-events${qs(query)}`, { method: 'GET' });
+  },
+  detail(id: number, receivedAt: string) {
+    return call<RawEventRow>(
+      `/api/v1/connector/raw-events/${id}${qs({ receivedAt })}`, { method: 'GET' });
+  },
+  replay(id: number, receivedAt: string) {
+    return call<{ ok: boolean; rowsWritten: number; error?: string }>(
+      `/api/v1/connector/raw-events/${id}/_replay${qs({ receivedAt })}`, { method: 'POST' });
+  },
+  summary(sourceId?: number) {
+    return call<{ total: number; processed: number; failed: number; pending: number }>(
+      `/api/v1/connector/raw-events/_summary${qs({ sourceId })}`, { method: 'GET' });
+  },
+};
+
+/* ───────────────────────────── outbox / push-log ───────────────────────── */
+
+export interface PushLogRow {
+  id: number;
+  connector_id: number;
+  resource_type: string;
+  resource_id: number;
+  endpoint_path?: string;
+  request_method?: string;
+  response_status?: number;
+  status: 'queued' | 'sending' | 'sent' | 'acked' | 'retrying' | 'failed' | 'dead';
+  retry_count: number;
+  next_retry_at?: string;
+  last_error?: string;
+  created_at: string;
+  duration_ms?: number;
+  request_payload?: string;
+  response_body?: string;
+}
+
+export const pushLogApi = {
+  list(query?: { connectorId?: number; status?: string; resourceType?: string; page?: number; size?: number }) {
+    return call<{ items: PushLogRow[]; total: number; page: number; size: number }>(
+      `/api/v1/connector/push-log${qs(query)}`, { method: 'GET' });
+  },
+  detail(id: number) {
+    return call<PushLogRow>(`/api/v1/connector/push-log/${id}`, { method: 'GET' });
+  },
+  requeue(id: number) {
+    return call<boolean>(`/api/v1/connector/push-log/${id}/_requeue`, { method: 'POST' });
+  },
+  cancel(id: number) {
+    return call<boolean>(`/api/v1/connector/push-log/${id}/_cancel`, { method: 'POST' });
+  },
+  summary(connectorId?: number) {
+    return call<{ total: number; sent: number; dead: number; retrying: number; queued: number; avg_ms?: number }>(
+      `/api/v1/connector/push-log/_summary${qs({ connectorId })}`, { method: 'GET' });
+  },
+};
+
+/* ───────────────────────────── 全局事件日志 ─────────────────────────────── */
+
+export interface EventLogRow {
+  id: number;
+  connectorId: number;
+  connectorCode?: string;
+  connectorName?: string;
+  ts: string;
+  level: 'info' | 'warning' | 'critical';
+  eventType: string;
+  resourceType?: string;
+  resourceId?: string;
+  message: string;
+  rawPayload?: string;
+}
+
+export const eventLogApi = {
+  list(query?: { connectorId?: number; level?: string; eventType?: string; q?: string; from?: string; to?: string; page?: number; size?: number }) {
+    return call<PageResult<EventLogRow>>(
+      `/api/v1/connector/events${qs(query)}`, { method: 'GET' });
+  },
+};
+
+/* ───────────────────────────── 启动期体检 ──────────────────────────────── */
+
+export interface PreflightIssue {
+  level: 'critical' | 'warning' | 'info';
+  code: string;
+  message: string;
+}
+
+export const preflightApi = {
+  issues(): Promise<PreflightIssue[]> {
+    return call<PreflightIssue[]>(`/api/v1/connector/_preflight`, { method: 'GET' });
   },
 };
 
@@ -356,6 +501,14 @@ export const importTaskApi = {
   cancel(id: number | string): Promise<void> {
     return call<void>(
       `/api/v1/connector/import-tasks/${id}/_cancel`,
+      { method: 'POST' },
+      () => undefined as unknown as void,
+    );
+  },
+
+  retry(id: number | string): Promise<void> {
+    return call<void>(
+      `/api/v1/connector/import-tasks/${id}/_retry`,
       { method: 'POST' },
       () => undefined as unknown as void,
     );

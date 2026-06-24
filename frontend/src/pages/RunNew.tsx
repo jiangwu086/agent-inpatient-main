@@ -3,11 +3,13 @@ import { Space, Button, Radio, Steps, Tag, Avatar, Checkbox, Select, message } f
 import { ArrowLeftOutlined, PlayCircleOutlined, ArrowRightOutlined, CheckCircleFilled } from '@ant-design/icons';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMemo, useState } from 'react';
-import { patients, cohorts, agents } from '@/mock';
 import { Surface, PageTitle, StatusPill, KeyValue, Section } from '@/components/ui';
 import { stageInfo } from '@/mock/agents';
-import { useApiMutation } from '@/hooks/useApi';
+import { useApiMutation, useApiQuery } from '@/hooks/useApi';
 import { runApi } from '@/api/workbench';
+import { patientApi } from '@/api/cdr';
+import { cohortApi } from '@/api/cohort';
+import { agentApi } from '@/api/agent';
 
 type PatientSource = 'single' | 'multiple' | 'cohort';
 type AgentSource = 'single' | 'multiple' | 'group';
@@ -40,6 +42,14 @@ export default function RunNew() {
   const [selectedAgentGroup, setSelectedAgentGroup] = useState<string | undefined>(preAgentGroup ?? undefined);
   const [mode, setMode] = useState<'sync' | 'async'>('async');
   const [priority, setPriority] = useState<'high' | 'normal' | 'low'>('normal');
+
+  // ── 真接口数据 ──
+  const { data: patPage } = useApiQuery(['cdr', 'patients-for-run'], () => patientApi.list({ page: 1, size: 500 }));
+  const { data: cohortList } = useApiQuery(['cohort', 'cohorts-for-run'], () => cohortApi.list({ page: 1, size: 200 }));
+  const { data: agentList } = useApiQuery(['agent', 'agents-for-run'], () => agentApi.list());
+  const patients = patPage?.items ?? [];
+  const cohorts = cohortList ?? [];
+  const agents = agentList ?? [];
 
   // ── Derived ──
   const patientCount = patientSource === 'single' ? (selectedPatient ? 1 : 0)

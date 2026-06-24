@@ -1,8 +1,10 @@
 import { useMemo, useState } from 'react';
 import { Table, Space, Button, Select, Input, DatePicker, Drawer, Tag, message } from 'antd';
 import { ExportOutlined, ReloadOutlined, SearchOutlined, FilterOutlined } from '@ant-design/icons';
-import { auditLogsFull } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
+import { TableEmpty, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
+import { useApiQuery } from '@/hooks/useApi';
+import { auditApi } from '@/api/iam';
 import type { AuditLogEntryExtended, AuditActionCategory } from '@/types';
 
 const { RangePicker } = DatePicker;
@@ -59,6 +61,11 @@ export default function AuditLog() {
   const [keyword, setKeyword] = useState('');
   const [selected, setSelected] = useState<AuditLogEntryExtended | null>(null);
 
+  const { data: auditPage, isLoading, refetch } = useApiQuery(['audit', 'logs'], () => auditApi.list({ page: 1, size: 500 }));
+  const auditLogsFull: AuditLogEntryExtended[] = (auditPage?.items ?? []) as AuditLogEntryExtended[];
+  const hasActiveFilter = quickRange !== 'all' || categoryFilter !== 'all' || !!userFilter || resourceFilter !== 'all' || resultFilter !== 'all' || !!keyword;
+  const clearFilters = () => { setQuickRange('all'); setCategoryFilter('all'); setUserFilter(''); setResourceFilter('all'); setResultFilter('all'); setKeyword(''); };
+
   const data = useMemo(() => {
     const now = new Date('2026-05-20T23:59:59+08:00').getTime();
     const cutoff = quickRange === 'today' ? now - 14 * 3600 * 1000
@@ -77,7 +84,7 @@ export default function AuditLog() {
       }
       return true;
     });
-  }, [quickRange, categoryFilter, userFilter, resourceFilter, resultFilter, keyword]);
+  }, [quickRange, categoryFilter, userFilter, resourceFilter, resultFilter, keyword, auditLogsFull]);
 
   const resourceTypes = useMemo(() => Array.from(new Set(auditLogsFull.map((l) => l.resourceType))), []);
   const users = useMemo(() => Array.from(new Set(auditLogsFull.map((l) => l.userName))), []);
@@ -90,8 +97,8 @@ export default function AuditLog() {
       }}>
         <Space size={8} />
         <Space size={8}>
-          <Button icon={<ExportOutlined />} onClick={() => message.success('导出 CSV（mock）')}>导出 CSV</Button>
-          <Button icon={<ReloadOutlined />} onClick={() => message.success('已刷新')}>刷新</Button>
+          <Button icon={<ExportOutlined />} onClick={() => message.warning('真实 CSV 导出接口尚未接入，当前不能执行')}>导出 CSV</Button>
+          <Button icon={<ReloadOutlined />} onClick={async () => { try { await refetch(); message.success('已刷新'); } catch (e: any) { message.error(e?.message || '刷新失败'); } }}>刷新</Button>
         </Space>
       </div>
 
@@ -168,10 +175,15 @@ export default function AuditLog() {
         </div>
 
         <Table
-          size="small"
+          size="small" loading={isLoading}
           dataSource={data}
           rowKey="id"
           pagination={{ pageSize: 20, size: 'small', showSizeChanger: false }}
+          locale={{ emptyText: <TableEmpty
+            icon={hasActiveFilter ? 'filter' : 'inbox'}
+            title={hasActiveFilter ? '没有匹配的审计记录' : '审计日志接入就绪'}
+            action={hasActiveFilter ? { label: '清空筛选', onClick: clearFilters, type: 'default' } : undefined}
+          /> }}
           onRow={(record) => ({
             onClick: () => setSelected(record),
             style: { cursor: 'pointer' },
@@ -185,15 +197,17 @@ export default function AuditLog() {
             },
             {
               title: '用户', dataIndex: 'userName', width: 110,
-              render: (v) => v === '[系统]' || v === '[定时]'
-                ? <StatusPill tone="neutral">{v.replace(/[\[\]]/g, '')}</StatusPill>
-                : <span style={{ fontSize: 12, fontWeight: 500 }}>{v}</span>,
+              render: (v) => {
+                if (!v) return <span style={{ color: '#cbd5e1' }}>—</span>;
+                if (v === '[系统]' || v === '[定时]') return <StatusPill tone="neutral">{v.replace(/[\[\]]/g, '')}</StatusPill>;
+                return <span style={{ fontSize: 12, fontWeight: 500 }}>{v}</span>;
+              },
             },
             {
               title: '操作', width: 280,
               render: (_, r: AuditLogEntryExtended) => (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
-                  <StatusPill tone={categoryTone[r.category]}>{categoryLabel[r.category]}</StatusPill>
+                  {r.category && <StatusPill tone={categoryTone[r.category] ?? 'neutral'}>{categoryLabel[r.category] ?? r.category}</StatusPill>}
                   <span style={{ fontSize: 12, color: '#0f172a', fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                     {r.action}
                   </span>
@@ -203,9 +217,9 @@ export default function AuditLog() {
             },
             {
               title: '资源类型', dataIndex: 'resourceType', width: 150,
-              render: (v) => (
-                <code style={{ fontFamily: MONO, fontSize: 11, color: '#64748b' }}>{v}</code>
-              ),
+              render: (v) => v
+                ? <code style={{ fontFamily: MONO, fontSize: 11, color: '#64748b' }}>{v}</code>
+                : <span style={{ color: '#cbd5e1' }}>—</span>,
             },
             {
               title: '资源 ID', dataIndex: 'resourceId', width: 170,
@@ -247,6 +261,7 @@ export default function AuditLog() {
       <AuditDetailDrawer
         entry={selected}
         onClose={() => setSelected(null)}
+        allLogs={auditLogsFull}
       />
     </div>
   );
@@ -271,14 +286,14 @@ function QuickRangeBtn({ label, active, onClick }: { label: string; active: bool
 // Detail Drawer
 // ────────────────────────────────────────────────────────────
 
-function AuditDetailDrawer({ entry, onClose }: { entry: AuditLogEntryExtended | null; onClose: () => void }) {
+function AuditDetailDrawer({ entry, onClose, allLogs }: { entry: AuditLogEntryExtended | null; onClose: () => void; allLogs: AuditLogEntryExtended[] }) {
   const context = useMemo(() => {
     if (!entry?.sessionId || entry.sessionId === '[内部]') return [];
-    return auditLogsFull
+    return allLogs
       .filter((l) => l.sessionId === entry.sessionId && l.id !== entry.id)
       .slice(0, 8)
       .sort((a, b) => new Date(b.occurredAt).getTime() - new Date(a.occurredAt).getTime());
-  }, [entry]);
+  }, [entry, allLogs]);
 
   return (
     <Drawer
@@ -311,7 +326,7 @@ function AuditDetailDrawer({ entry, onClose }: { entry: AuditLogEntryExtended | 
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 4 }}>
                 <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#09090b' }}>{entry.action}</h3>
-                <StatusPill tone={categoryTone[entry.category]}>{categoryLabel[entry.category]}</StatusPill>
+                {entry.category && <StatusPill tone={categoryTone[entry.category] ?? 'neutral'}>{categoryLabel[entry.category] ?? entry.category}</StatusPill>}
                 {entry.highRisk && <StatusPill tone="warning" dot>高风险</StatusPill>}
                 <StatusPill tone={entry.result === 'success' ? 'success' : 'danger'} dot>
                   {entry.result === 'success' ? '成功' : '失败'}
@@ -428,7 +443,7 @@ function AuditDetailDrawer({ entry, onClose }: { entry: AuditLogEntryExtended | 
                       <code style={{ fontFamily: MONO, fontSize: 11, color: '#71717a', width: 140, flexShrink: 0 }}>
                         {fmtDateTime(c.occurredAt).slice(5)}
                       </code>
-                      <StatusPill tone={categoryTone[c.category]}>{categoryLabel[c.category]}</StatusPill>
+                      {c.category && <StatusPill tone={categoryTone[c.category] ?? 'neutral'}>{categoryLabel[c.category] ?? c.category}</StatusPill>}
                       <span style={{ fontSize: 12, color: '#334155', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                         {c.action}
                       </span>

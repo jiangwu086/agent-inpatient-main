@@ -33,10 +33,39 @@ function pickMockPatient(id: number): Patient {
   return mockPatients.find((p) => p.id === id) ?? mockPatients[0];
 }
 
+// 后端字段可能为 null（DB 真实数据不完整）；统一补默认值，避免页面 .substring/.charAt 等炸
+function normalizePatient(raw: any): Patient {
+  if (!raw) return raw;
+  return {
+    ...raw,
+    name:               raw.name ?? '—',
+    mrn:                raw.mrn ?? '—',
+    gender:             raw.gender ?? 'unknown',
+    age:                raw.age ?? 0,
+    bedNo:              raw.bedNo ?? '—',
+    deptName:           raw.deptName ?? '—',
+    admittedAt:         raw.admittedAt ?? '',
+    lengthOfStayDays:   raw.lengthOfStayDays ?? 0,
+    primaryDiagnosis:   raw.primaryDiagnosis ?? '—',
+    riskLevel:          raw.riskLevel ?? 'normal',
+    aiAlerts:           raw.aiAlerts ?? 0,
+    tags:               raw.tags ?? [],
+    allergies:          raw.allergies ?? [],
+    pastHistory:        raw.pastHistory ?? [],
+    pastConditions:     raw.pastConditions ?? [],
+    medications:        raw.medications ?? [],
+    currentMedications: raw.currentMedications ?? [],
+  } as Patient;
+}
+
+function normalizePatientPage(p: PageResult<any>): PageResult<Patient> {
+  return { ...p, items: (p.items ?? []).map(normalizePatient) };
+}
+
 // ─── Patient ──────────────────────────────────────────────────
 export const patientApi = {
-  list(params?: CdrPageParams & { riskLevel?: string; deptName?: string }): Promise<PageResult<Patient>> {
-    return call<PageResult<Patient>>(
+  async list(params?: CdrPageParams & { riskLevel?: string; deptName?: string }): Promise<PageResult<Patient>> {
+    const res = await call<PageResult<Patient>>(
       '/api/v1/cdr/patients',
       { method: 'GET', params },
       () => ({
@@ -47,14 +76,16 @@ export const patientApi = {
         totalPages: 1,
       }),
     );
+    return normalizePatientPage(res);
   },
   async detail(id: number): Promise<Patient> {
     try {
-      return await call<Patient>(
+      const raw = await call<Patient>(
         `/api/v1/cdr/patients/${id}`,
         { method: 'GET' },
         () => pickMockPatient(id),
       );
+      return normalizePatient(raw);
     } catch (err: any) {
       // 后端无该患者 → 静默 fallback 到 mock（避免 Dashboard 因 mock 写死 id 拿 404 崩）
       if (err?.code === 10004 || err?.response?.status === 404) {
@@ -75,7 +106,7 @@ export const patientApi = {
   observations(id: number): Promise<unknown[]> {
     const p = pickMockPatient(id);
     return call<unknown[]>(
-      `/api/v1/cdr/patients/${id}/observations`,
+      `/api/v1/cdr/patients/${id}/vitals`,
       { method: 'GET' },
       () => p.observations ?? [],
     );

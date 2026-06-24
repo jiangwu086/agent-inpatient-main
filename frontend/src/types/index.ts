@@ -103,6 +103,8 @@ export interface Patient {
 
   // 兼容旧字段
   primaryDiagnosis: string;
+  /** 结构化当前诊断拼接（icd10_label / 分隔）— 群组筛选用 */
+  diagnosesText?: string;
   heightCm?: number;
   weightKg?: number;
   bmi?: number;
@@ -129,6 +131,8 @@ export interface PatientMedication {
   route: string;           // 途径
   startedAt: string;
   stoppedAt?: string;
+  deletedAt?: string;
+  status?: 'draft' | 'active' | 'on_hold' | 'completed' | 'cancelled';
   type: 'long_term' | 'temp';
   prescriber: string;
   purpose?: string;
@@ -208,6 +212,10 @@ export interface Observation {
 export interface PrescriptionReview {
   id: number;
   patientId: number;
+  medicationRequestId?: number | string;
+  medicationStatus?: 'draft' | 'active' | 'on_hold' | 'completed' | 'cancelled' | string;
+  medicationEndedAt?: string;
+  medicationDeletedAt?: string;
   patientName: string;
   bedNo: string;
   deptName: string;
@@ -265,7 +273,7 @@ export interface PrescriptionSignoff {
   physicianReplied?: SignoffStage;
   billingCharged?: SignoffStage;
   writebackDone?: SignoffStage;
-  pharmacistDecision?: 'approve' | 'amend' | 'reject';
+  pharmacistDecision?: 'approve' | 'accept' | 'amend' | 'reject';
   physicianResponse?: 'accept' | 'decline';
   physicianReason?: string;     // 医生不同意时的理由
   closeReason?: string;         // closed_no_charge 时的原因
@@ -576,14 +584,14 @@ export interface PromptVersion {
 }
 
 export interface PromptTemplateItem {
-  id: number;
+  id: string | number;
   code: string;             // 唯一编码
   name: string;
   category: string;         // 审方/查房/教育/安全 等
   description?: string;
   currentVersion: number;
   versions: PromptVersion[];
-  usedByAgents?: { id: number; name: string }[];  // 哪些智能体在用
+  usedByAgents?: { id: string | number; name: string }[];  // 哪些智能体在用
   ownerName: string;
   lastModifiedAt: string;
   testCases?: Array<{
@@ -596,23 +604,28 @@ export interface PromptTemplateItem {
 
 /* ─── Skill 库（来自外部 Skill 系统）─── */
 export interface SkillItem {
-  id: number;
+  id: string | number;
   code: string;
   name: string;
   category: '药学计算' | '数据查询' | '风险评估' | '生成任务' | '通知' | '外部 API';
-  type: 'function_call' | 'rag' | 'external_api' | 'webhook';
+  type: 'function_call' | 'rag' | 'external_api' | 'external_async_api' | 'webhook';
   description: string;
   status: 'active' | 'inactive' | 'deprecated';
   source: string;               // 来源系统名 / Skill 系统标识
   version: string;
+  invocationMode?: 'sync' | 'async';
+  endpointUrl?: string;
+  authMethod?: 'none' | 'bearer' | 'basic' | 'apikey' | 'api_key';
   invocations7d?: number;
   avgDurationMs?: number;
   timeoutMs?: number;
+  timeoutSeconds?: number;
+  retryCount?: number;
   inputSchema?: string;
   outputSchema?: string;
   example?: string;
   errorRate?: number;
-  usedByAgents?: { id: number; name: string }[];
+  usedByAgents?: { id: string | number; name: string }[];
   isSubscribed?: boolean;
   syncedAt: string;             // 最后同步时间
   docUrl?: string;
@@ -652,11 +665,36 @@ export interface KnowledgeBaseItem {
   queryStats7d?: number;
 }
 
+// REST API Pull 子接口（一个 Connector 下挂 N 个 endpoint）
+export interface ConnectorEndpoint {
+  id: number;
+  connectorId: number;
+  name: string;
+  // REST API Pull
+  httpMethod?: 'GET' | 'POST' | 'PUT' | 'DELETE';
+  path?: string;
+  bodyTemplate?: string;
+  // DB Pull
+  queryTemplate?: string;
+  fetchSize?: number;
+  // 通用
+  scheduleCron?: string;
+  mappingId?: number;
+  resourceType?: string;
+  enabled: boolean;
+  lastPulledAt?: string;
+  lastStatus?: 'success' | 'failed' | 'pending';
+  lastError?: string;
+  lastRows?: number;
+  sortOrder?: number;
+  extraJson?: string;
+}
+
 export interface ConnectorItem {
   id: number;
   code: string;
   name: string;
-  sourceType: 'db_pull' | 'hl7_mllp' | 'fhir_subscription' | 'webhook' | 'file_watch';
+  sourceType: 'db_pull' | 'rest_api_pull' | 'hl7_mllp' | 'fhir_subscription' | 'webhook' | 'file_watch';
   endpoint: string;
   status: 'active' | 'paused' | 'error';
   lastSyncAt: string;
@@ -690,7 +728,7 @@ export interface ConnectorItem {
   linkedMappingIds?: number[];
 }
 
-export type MappingRuleType = 'direct' | 'value_map' | 'dictionary' | 'expression' | 'llm_extract' | 'constant';
+export type MappingRuleType = 'direct' | 'value_map' | 'dictionary' | 'expression' | 'llm_extract' | 'constant' | 'filter';
 
 export interface MappingFieldRule {
   id: string;
@@ -819,7 +857,7 @@ export interface AuditLogEntryExtended extends AuditLogEntry {
   durationMs?: number;
 }
 
-export type AgentExecutionStatus = 'success' | 'partial' | 'failed' | 'timeout' | 'running';
+export type AgentExecutionStatus = 'success' | 'completed' | 'partial' | 'failed' | 'timeout' | 'running' | 'cancelled' | 'suspended';
 export type AgentExecutionTrigger = 'manual' | 'event' | 'cron' | 'api' | 'cohort';
 
 export interface AgentExecutionItem {
@@ -838,6 +876,11 @@ export interface AgentExecutionItem {
   tokensIn: number;
   tokensOut: number;
   stepCount: number;
+  decision?: string;
+  decisionBy?: number;
+  decisionByName?: string;
+  decisionAt?: string;
+  decisionReason?: string;
   errorMessage?: string;
   errorCode?: string;
 }
@@ -910,6 +953,7 @@ export interface TodoTask {
         'reconciliation' | 'individualized' | 'adr_followup' | 'critical_value' |
         'discharge_education' | 'chronic_followup' | 'outpatient_consult' |
         'pharmacy_clinic' | 'report_review';
+  source?: 'todo' | 'prescription_review' | 'monitoring_task' | string;
   title: string;
   description: string;
   riskLevel?: RiskLevel;
@@ -919,9 +963,13 @@ export interface TodoTask {
   deptName?: string;
   primaryDiagnosis?: string;
   attendingPhysician?: string;
+  medicationRequestId?: number | string;
+  medicationStatus?: 'draft' | 'active' | 'on_hold' | 'completed' | 'cancelled' | string;
+  medicationEndedAt?: string;
+  medicationDeletedAt?: string;
   createdAt: string;
   slaDueAt?: string;
-  status?: 'pending' | 'in_progress' | 'completed' | 'dismissed';
+  status?: 'pending' | 'in_progress' | 'completed' | 'dismissed' | 'archived';
   assignedTo?: string;
   link?: string;
   origins?: TaskOrigin[];    // 为什么这个任务是我的（可能多个匹配规则同时命中）
@@ -1349,7 +1397,7 @@ export type MessagePriority = 'normal' | 'high' | 'urgent';
 export type MessageStatus = 'unread' | 'read' | 'archived';
 
 export interface MessageRelatedResource {
-  type: 'patient' | 'agent' | 'order' | 'cohort' | 'report' | 'skill' | 'prompt';
+  type: 'patient' | 'agent' | 'order' | 'cohort' | 'report' | 'skill' | 'prompt' | 'prescription_review' | 'adr' | 'task';
   id: string | number;
   label: string;
   link: string;

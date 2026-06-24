@@ -28,4 +28,5 @@ public class DashboardController {
     public Result<DashboardSummaryDto> summary(@RequestParam(name = "dept", required = false) Long deptId) {
         return Result.ok(service.summary(deptId));
     }
+
 }

@@ -7,8 +7,8 @@ import {
 import { useNavigate, useParams } from 'react-router-dom';
 import { useHideChromeOnMount } from '@/stores/ui';
 import { useState, useEffect } from 'react';
-import { prescriptionReviews as mockPrescriptionReviews, patients as mockPatients } from '@/mock';
 import { RiskBadge, Surface, KeyValue } from '@/components/ui';
+import { EmptyState } from '@/components/EmptyState';
 import { useApiQuery, useApiMutation } from '@/hooks/useApi';
 import { prescriptionApi } from '@/api/workbench';
 import { patientApi } from '@/api/cdr';
@@ -36,46 +36,44 @@ export default function PrescriptionDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
 
-  const reviewId = Number(id);
+  // Snowflake bigint 超过 JS MAX_SAFE_INTEGER — 必须保留 string，禁 Number()
+  const reviewId = String(id ?? '');
   const { data: reviewData } = useApiQuery(
     ['prescription-review', reviewId],
-    () => prescriptionApi.detail(reviewId),
-    { enabled: !Number.isNaN(reviewId) },
+    () => prescriptionApi.detail(reviewId as any),
+    { enabled: reviewId !== '' },
   );
-  const review = reviewData
-    ?? mockPrescriptionReviews.find((r) => r.id === reviewId)
-    ?? mockPrescriptionReviews[0];
+  const review = reviewData;
 
   const { data: patientData } = useApiQuery(
-    ['cdr', 'patient', review.patientId],
-    () => patientApi.detail(review.patientId),
-    { enabled: !!review.patientId },
+    ['cdr', 'patient', review?.patientId],
+    () => patientApi.detail(review!.patientId),
+    { enabled: !!review?.patientId },
   );
-  const patient = patientData
-    ?? mockPatients.find((p) => p.id === review.patientId)
-    ?? mockPatients[0];
+  const patient = patientData;
 
-  const approveMut = useApiMutation((vars: { note?: string }) => prescriptionApi.approve(reviewId, vars));
-  const amendMut = useApiMutation((vars: { note?: string }) => prescriptionApi.amend(reviewId, vars));
-  const rejectMut = useApiMutation((vars: { note?: string }) => prescriptionApi.reject(reviewId, vars));
+  const approveMut = useApiMutation((vars: { note?: string }) => prescriptionApi.approve(reviewId as any, vars));
+  const amendMut = useApiMutation((vars: { note?: string }) => prescriptionApi.amend(reviewId as any, vars));
+  const rejectMut = useApiMutation((vars: { note?: string }) => prescriptionApi.reject(reviewId as any, vars));
 
-  const aiRecommendation: Decision = review.aiRiskLevel === 'normal' ? 'approve' : 'amend';
+  const aiRecommendation: Decision = review?.aiRiskLevel === 'normal' ? 'approve' : 'amend';
   const [decision, setDecision] = useState<Decision>(aiRecommendation);
   const [note, setNote] = useState('');
   const [showDetail, setShowDetail] = useState(false);
 
   // L16 · 签字时间线接通 /api/v1/his/signoffs/{id}
-  const [signoff, setSignoff] = useState<PrescriptionSignoff | undefined>(review.signoff);
+  const [signoff, setSignoff] = useState<PrescriptionSignoff | undefined>(review?.signoff);
   useEffect(() => {
-    setSignoff(review.signoff);
-    if (!review.id) return;
+    setSignoff(review?.signoff);
+    if (!review?.id) return;
     let alive = true;
     signoffApi.get(review.id).then((r) => {
       if (alive && r.signoff) setSignoff(r.signoff);
-    }).catch(() => { /* fallback: review.signoff */ });
+    }).catch(() => { /* 不展示假签字 */ });
     return () => { alive = false; };
-  }, [review.id, review.signoff]);
+  }, [review?.id, review?.signoff]);
 
+  // keyboard shortcuts hook must come BEFORE the early return (Rules of Hooks)
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement)?.tagName === 'TEXTAREA') return;
@@ -89,9 +87,25 @@ export default function PrescriptionDetail() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [decision]);
 
+  if (!review || !patient) {
+    return (
+      <div style={{ padding: 24 }}>
+        <Button type="text" icon={<ArrowLeftOutlined />} onClick={() => navigate('/prescription-review')} style={{ marginBottom: 12 }}>返回审方列表</Button>
+        <Surface padding={0}>
+          <EmptyState
+            icon="rx"
+            title="审方记录不存在"
+            action={{ label: '返回列表', onClick: () => navigate('/prescription-review'), type: 'default' }}
+          />
+        </Surface>
+      </div>
+    );
+  }
+
   const judgment = riskJudgment(review.aiRiskLevel);
 
   const submit = async () => {
+    let signed = false;
     try {
       const mut = decision === 'approve' ? approveMut : decision === 'amend' ? amendMut : rejectMut;
       await mut.mutateAsync({ note });
@@ -101,9 +115,12 @@ export default function PrescriptionDetail() {
       const r = await signoffApi.pharmacistDecide(reviewId, {
         decision, note, ssoTicket: getMockSsoTicket(),
       });
-      if (r.signoff) setSignoff(r.signoff);
+      if (r.signoff) {
+        setSignoff(r.signoff);
+        signed = true;
+      }
     } catch { /* 拦截器已 toast */ }
-    message.success(`决策已提交 · ${decision === 'approve' ? '通过' : decision === 'amend' ? '退改' : '驳回'} · 已写签字哈希`);
+    message.success(`决策已提交 · ${decision === 'approve' ? '通过' : decision === 'amend' ? '退改' : '驳回'}${signed ? ' · 已写签字哈希' : ''}`);
     setTimeout(() => navigate('/prescription-review'), 600);
   };
 
@@ -126,6 +143,9 @@ export default function PrescriptionDetail() {
               </div>
               <div style={{ fontSize: 16, fontWeight: 600, color: '#09090b', letterSpacing: '-0.01em' }}>
                 {patient.name} · 床 {patient.bedNo} · {patient.deptName}
+              </div>
+              <div style={{ marginTop: 3, fontSize: 12, color: '#71717a', fontFamily: mono }}>
+                MRN {patient.mrn || '—'}
               </div>
               <div style={{ marginTop: 4, fontSize: 13, color: '#3f3f46' }}>
                 <strong>{review.drugName}</strong> <span style={{ fontFamily: mono }}>· {review.dosageText}</span>
@@ -244,6 +264,7 @@ export default function PrescriptionDetail() {
               <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: '0.08em', textTransform: 'uppercase', color: '#2563eb', marginBottom: 12 }}>
                 患者档案
               </div>
+              <KeyValue label="MRN" mono>{patient.mrn || '—'}</KeyValue>
               <KeyValue label="主诊">{patient.primaryDiagnosis}</KeyValue>
               <KeyValue label="年龄/性别" mono>{patient.age} · {patient.gender === 'male' ? '男' : '女'}</KeyValue>
               <KeyValue label="入院天数" mono>{patient.lengthOfStayDays} 天</KeyValue>

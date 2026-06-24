@@ -4,21 +4,21 @@
 
     <sql id="cols">
         d.id,
-        d.kb_id          AS kbId,
+        d.kb_id          AS "kbId",
         d.title,
-        d.source_type    AS sourceType,
-        d.file_url       AS fileUrl,
-        d.mime_type      AS mimeType,
-        d.file_size      AS fileSize,
-        d.ingest_status  AS ingestStatus,
-        d.chunk_count    AS chunkCount,
-        d.ingested_at    AS ingestedAt,
-        d.error_message  AS errorMessage,
-        d.created_at     AS createdAt,
-        d.created_by     AS createdBy,
-        d.doc_type       AS docType,
-        d.tags_json::text AS tagsJson,
-        d.uploaded_by    AS uploadedBy
+        d.source_type    AS "sourceType",
+        d.file_url       AS "fileUrl",
+        d.mime_type      AS "mimeType",
+        d.file_size      AS "fileSize",
+        d.ingest_status  AS "ingestStatus",
+        d.chunk_count    AS "chunkCount",
+        d.ingested_at    AS "ingestedAt",
+        d.error_message  AS "errorMessage",
+        d.created_at     AS "createdAt",
+        d.created_by     AS "createdBy",
+        d.doc_type       AS "docType",
+        d.tags_json::text AS "tagsJson",
+        d.uploaded_by    AS "uploadedBy"
     </sql>
 
     <select id="selectDocPage" resultType="java.util.LinkedHashMap">

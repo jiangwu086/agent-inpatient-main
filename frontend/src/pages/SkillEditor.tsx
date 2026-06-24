@@ -1,5 +1,5 @@
 // Skill 编辑器（/skills/new + /skills/:id/edit）
-import { useMemo, useState } from 'react';
+import { useMemo, useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
   Button, Input, InputNumber, Select, Space, Radio, message, Modal,
@@ -9,7 +9,6 @@ import {
   SettingOutlined, BookOutlined, CloudOutlined, BellOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { skillsLibrary as mockSkillsLibrary } from '@/mock';
 import { Surface, StatusPill } from '@/components/ui';
 import { useApiQuery, useApiMutation } from '@/hooks/useApi';
 import { skillApi } from '@/api/skill';
@@ -57,6 +56,7 @@ interface DraftSkill {
   apiMethod?: 'GET' | 'POST' | 'PUT' | 'DELETE';
   apiHeader?: string;
   apiAuth?: 'none' | 'bearer' | 'basic' | 'api_key';
+  apiToken?: string;
   // rag
   knowledgeBase?: string;
   // webhook
@@ -68,22 +68,171 @@ interface DraftSkill {
   example: string;
   // 高级
   timeoutMs: number;
+  timeoutSeconds: number;
   retries: number;
   rateLimit: number;
+  source: string;
+  version: string;
+  docUrl: string;
 }
 
 const emptyDraft: DraftSkill = {
   code: '', name: '', category: '药学计算', description: '',
   type: 'function_call',
   functionCode: undefined,
-  apiUrl: '', apiMethod: 'POST', apiHeader: '', apiAuth: 'bearer',
+  apiUrl: '', apiMethod: 'POST', apiHeader: '', apiAuth: 'bearer', apiToken: '',
   knowledgeBase: undefined,
   webhookUrl: '', triggerEvent: 'order.created',
   inputSchema: '{\n  "type": "object",\n  "properties": {}\n}',
   outputSchema: '{\n  "type": "object",\n  "properties": {\n    "result": { "type": "string" }\n  }\n}',
   example: '{}',
-  timeoutMs: 30000, retries: 2, rateLimit: 60,
+  timeoutMs: 30000, timeoutSeconds: 300, retries: 2, rateLimit: 60,
+  source: '外部 Skill 系统', version: 'v1.0', docUrl: '',
 };
+
+const ppiInputSchema = JSON.stringify({
+  type: 'object',
+  required: ['external_skill_id', 'input'],
+  properties: {
+    external_skill_id: { type: 'string', const: 'ppi_single.v1' },
+    input: {
+      type: 'object',
+      required: ['records'],
+      properties: {
+        job_id: { type: 'string' },
+        user_id: { type: 'string' },
+        profile_codes: { type: 'array', items: { type: 'string' }, default: ['comprehensive'] },
+        records: {
+          type: 'array',
+          minItems: 1,
+          items: {
+            type: 'object',
+            required: ['record_id', 'drugs'],
+            properties: {
+              record_id: { type: 'string' },
+              row_index: { type: ['number', 'string', 'null'] },
+              prescription_no: { type: 'string' },
+              patient: { type: 'object' },
+              department: { type: 'string' },
+              doctor_name: { type: 'string' },
+              diagnosis: { type: 'array', items: { type: 'string' } },
+              visit_type: { type: 'string' },
+              drugs: {
+                type: 'array',
+                minItems: 1,
+                items: {
+                  type: 'object',
+                  required: ['drug_name'],
+                  properties: {
+                    drug_id: { type: 'string' },
+                    drug_name: { type: 'string' },
+                    spec: { type: 'string' },
+                    dose: { type: ['number', 'string'] },
+                    dose_unit: { type: 'string' },
+                    frequency: { type: 'string' },
+                    freq_per_day: { type: 'number' },
+                    route: { type: 'string' },
+                    days: { type: ['number', 'string', 'null'] },
+                    quantity: { type: 'string' },
+                    raw_drug: { type: 'object' },
+                  },
+                },
+              },
+              raw_record: { type: 'object' },
+            },
+          },
+        },
+      },
+    },
+    options: {
+      type: 'object',
+      properties: {
+        mode: { type: 'string', default: 'production' },
+        client_reference_id: { type: 'string' },
+      },
+    },
+  },
+}, null, 2);
+
+const ppiOutputSchema = JSON.stringify({
+  type: 'object',
+  required: ['external_run_id', 'external_skill_id', 'status', 'result'],
+  properties: {
+    external_run_id: { type: 'string' },
+    external_skill_id: { type: 'string' },
+    status: { type: 'string' },
+    result: {
+      type: 'object',
+      required: ['result_schema_version', 'records'],
+      properties: {
+        result_schema_version: { type: 'string', const: 'record_findings_v1' },
+        task_id: { type: 'string' },
+        status: { type: 'string' },
+        progress: { type: 'integer' },
+        records: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: {
+              record_id: { type: 'string' },
+              status: { type: 'string' },
+              findings: {
+                type: 'array',
+                items: {
+                  type: 'object',
+                  properties: {
+                    finding_status: { type: 'string' },
+                    dimension: { type: 'string' },
+                    severity: { type: 'string' },
+                    title: { type: 'string' },
+                    conclusion: { type: 'string' },
+                    trigger_reason: { type: 'string' },
+                    action_recommendation: { type: ['string', 'object', 'array', 'null'] },
+                    evidence: { type: 'array' },
+                  },
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+}, null, 2);
+
+const ppiExample = JSON.stringify({
+  external_skill_id: 'ppi_single.v1',
+  input: {
+    job_id: 'platform-ppi-single-json-v1-case-001',
+    user_id: 'hospital-platform-user-001',
+    profile_codes: ['comprehensive'],
+    records: [{
+      record_id: 'rx-record-001',
+      row_index: 1,
+      prescription_no: '53416',
+      patient: { id: 'c0983814', name: '患者姓名', gender: '女', age: 27 },
+      department: '消化内科门诊',
+      doctor_name: '医生姓名',
+      diagnosis: ['食管炎'],
+      visit_type: '门诊',
+      drugs: [{
+        drug_id: 'drug-001',
+        drug_name: '艾司奥美拉唑肠溶胶囊',
+        spec: '20mg',
+        dose: 20,
+        dose_unit: 'mg',
+        frequency: 'qd',
+        freq_per_day: 1,
+        route: '口服',
+        days: 14,
+        quantity: '14',
+        raw_drug: {},
+      }],
+      raw_record: {},
+    }],
+  },
+  options: { mode: 'production', client_reference_id: 'platform-ppi-single-json-v1-case-001' },
+}, null, 2);
 
 function skillToDraft(s: SkillItem): DraftSkill {
   return {
@@ -96,16 +245,21 @@ function skillToDraft(s: SkillItem): DraftSkill {
     outputSchema: s.outputSchema ?? emptyDraft.outputSchema,
     example: s.example ?? emptyDraft.example,
     timeoutMs: s.timeoutMs ?? 30000,
+    timeoutSeconds: s.timeoutSeconds ?? Math.ceil((s.timeoutMs ?? 300000) / 1000),
     retries: 2,
     rateLimit: 60,
-    apiUrl: s.type === 'external_api' ? 'https://api.example.com/v1/invoke' : '',
+    apiUrl: (s.type === 'external_api' || s.type === 'external_async_api') ? (s.endpointUrl ?? '') : '',
     apiMethod: 'POST',
     apiHeader: '',
-    apiAuth: 'bearer',
+    apiAuth: s.authMethod === 'apikey' ? 'api_key' : ((s.authMethod as DraftSkill['apiAuth']) ?? 'bearer'),
+    apiToken: '',
     functionCode: s.type === 'function_call' ? registeredFunctions[0].code : undefined,
     knowledgeBase: s.type === 'rag' ? knowledgeBases[0].code : undefined,
     webhookUrl: s.type === 'webhook' ? 'https://hooks.example.com/skill' : '',
     triggerEvent: 'order.created',
+    source: s.source ?? '外部 Skill 系统',
+    version: s.version ?? 'v1.0',
+    docUrl: s.docUrl ?? '',
   };
 }
 
@@ -114,38 +268,80 @@ export default function SkillEditor() {
   const navigate = useNavigate();
   const { id } = useParams<{ id?: string }>();
   const isEdit = !!id && id !== 'new';
-  const numericId = isEdit ? Number(id) : NaN;
   const { data: skillData } = useApiQuery(
-    ['skill', numericId],
-    () => skillApi.get(numericId),
-    { enabled: isEdit && !Number.isNaN(numericId) },
+    ['skill', id],
+    () => skillApi.get(id!),
+    { enabled: isEdit },
   );
-  const baseSkill = useMemo(
-    () => skillData ?? (isEdit ? mockSkillsLibrary.find((s) => String(s.id) === id) : undefined),
-    [skillData, id, isEdit],
-  );
+  const baseSkill = skillData;
 
   const [draft, setDraft] = useState<DraftSkill>(
     baseSkill ? skillToDraft(baseSkill) : emptyDraft,
   );
 
+  useEffect(() => {
+    if (baseSkill) setDraft(skillToDraft(baseSkill));
+  }, [baseSkill]);
+
   const update = <K extends keyof DraftSkill>(k: K, v: DraftSkill[K]) =>
     setDraft((d) => ({ ...d, [k]: v }));
 
-  const saveMut = useApiMutation((vars: { id?: number; data: Parameters<typeof skillApi.create>[0] }) =>
+  const saveMut = useApiMutation((vars: { id?: string | number; data: Parameters<typeof skillApi.create>[0] }) =>
     vars.id ? skillApi.update(vars.id, vars.data) : skillApi.create(vars.data),
   );
 
-  const buildPayload = (): Parameters<typeof skillApi.create>[0] => ({
-    code: draft.code,
-    name: draft.name,
-    category: draft.category,
-    type: draft.type,
-    description: draft.description,
-    inputSchema: draft.inputSchema,
-    outputSchema: draft.outputSchema,
-    timeoutMs: draft.timeoutMs,
-  });
+  const buildPayload = (): Parameters<typeof skillApi.create>[0] => {
+    const endpointUrl = draft.type === 'webhook' ? draft.webhookUrl : draft.apiUrl;
+    const authMethod = draft.apiAuth === 'api_key' ? 'apikey' : draft.apiAuth;
+    return {
+      code: draft.code,
+      name: draft.name,
+      category: draft.category,
+      type: draft.type,
+      description: draft.description,
+      source: draft.source,
+      version: draft.version,
+      docUrl: draft.docUrl,
+      invocationMode: draft.type === 'external_async_api' || draft.type === 'webhook' ? 'async' : 'sync',
+      endpointUrl,
+      authMethod,
+      authRef: draft.apiToken?.trim() || undefined,
+      inputSchema: draft.inputSchema,
+      outputSchema: draft.outputSchema,
+      example: draft.example,
+      inputSchemaJson: draft.inputSchema,
+      outputSchemaJson: draft.outputSchema,
+      exampleJson: draft.example,
+      timeoutMs: draft.timeoutMs,
+      timeoutSeconds: draft.timeoutSeconds,
+      retryCount: draft.retries,
+    };
+  };
+
+  const applyPpiTemplate = () => {
+    setDraft((d) => ({
+      ...d,
+      code: 'ppi_single.v1',
+      name: 'PPI-Single 点评',
+      category: '风险评估',
+      type: 'external_async_api',
+      description: '接收结构化处方 JSON，异步执行 PPI 合理用药点评，按处方记录返回 findings 结论、触发原因、建议动作与证据。',
+      apiUrl: 'https://myclaw.chocwell.com/api/v1/external/skill-runs',
+      apiMethod: 'POST',
+      apiAuth: 'bearer',
+      source: 'PPI-Single 外部 Skill 系统',
+      version: '2026-05-22 rev.2',
+      docUrl: '/Users/baiyumi/chocwell/药学/skill对接/3-ppi-single-external-api-contract-2026-05-22.md',
+      inputSchema: ppiInputSchema,
+      outputSchema: ppiOutputSchema,
+      example: ppiExample,
+      timeoutMs: 300000,
+      timeoutSeconds: 300,
+      retries: 0,
+      rateLimit: 60,
+    }));
+    message.success('已套用 PPI-Single 外部 Skill 模板');
+  };
 
   const handleSaveDraft = () => {
     if (!draft.name.trim() || !draft.code.trim()) {
@@ -153,7 +349,7 @@ export default function SkillEditor() {
       return;
     }
     saveMut.mutate(
-      { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload() },
+      { id: isEdit ? id : undefined, data: buildPayload() },
       {
         onSuccess: () => message.success('草稿已保存'),
         onError: () => message.error('保存失败'),
@@ -172,7 +368,7 @@ export default function SkillEditor() {
       okText: '发布', cancelText: '取消',
       onOk: () => {
         saveMut.mutate(
-          { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload() },
+          { id: isEdit ? id : undefined, data: buildPayload() },
           {
             onSuccess: (saved) => {
               message.success(isEdit ? '已发布新版本' : '本地 Skill 已创建并发布');
@@ -234,7 +430,11 @@ export default function SkillEditor() {
       {/* Body */}
       <div style={{ flex: 1, overflow: 'auto', padding: '20px 24px', background: '#fafafa' }}>
         {/* 基本信息 */}
-        <SectionBox title="基本信息" subtitle="编码 / 名称 / 分类 / 描述 / 类型">
+        <SectionBox
+          title="基本信息"
+          subtitle="编码 / 名称 / 分类 / 描述 / 类型"
+          action={!isEdit ? <Button size="small" onClick={applyPpiTemplate}>套用 PPI-Single 模板</Button> : undefined}
+        >
           <Row2>
             <Field label="编码（Code）" required>
               <Input
@@ -262,6 +462,7 @@ export default function SkillEditor() {
                 <Radio value="function_call"><SettingOutlined /> Function</Radio>
                 <Radio value="rag"><BookOutlined /> RAG</Radio>
                 <Radio value="external_api"><CloudOutlined /> External API</Radio>
+                <Radio value="external_async_api"><CloudOutlined /> Async API</Radio>
                 <Radio value="webhook"><BellOutlined /> Webhook</Radio>
               </Radio.Group>
             </Field>
@@ -298,14 +499,16 @@ export default function SkillEditor() {
             </Field>
           )}
 
-          {draft.type === 'external_api' && (
+          {(draft.type === 'external_api' || draft.type === 'external_async_api') && (
             <>
               <Row2>
-                <Field label="URL" required>
+                <Field label={draft.type === 'external_async_api' ? '创建任务 URL' : 'URL'} required>
                   <Input
                     value={draft.apiUrl}
                     onChange={(e) => update('apiUrl', e.target.value)}
-                    placeholder="https://api.example.com/v1/invoke"
+                    placeholder={draft.type === 'external_async_api'
+                      ? 'https://myclaw.chocwell.com/api/v1/external/skill-runs'
+                      : 'https://api.example.com/v1/invoke'}
                     style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}
                   />
                 </Field>
@@ -313,6 +516,7 @@ export default function SkillEditor() {
                   <Select
                     value={draft.apiMethod}
                     onChange={(v) => update('apiMethod', v)}
+                    disabled={draft.type === 'external_async_api'}
                     options={[
                       { value: 'GET', label: 'GET' }, { value: 'POST', label: 'POST' },
                       { value: 'PUT', label: 'PUT' }, { value: 'DELETE', label: 'DELETE' },
@@ -321,28 +525,44 @@ export default function SkillEditor() {
                   />
                 </Field>
               </Row2>
+              <Row2>
+                <Field label="Auth">
+                  <Select
+                    value={draft.apiAuth}
+                    onChange={(v) => update('apiAuth', v)}
+                    options={[
+                      { value: 'none',    label: '无' },
+                      { value: 'bearer',  label: 'Bearer Token' },
+                      { value: 'basic',   label: 'Basic Auth' },
+                      { value: 'api_key', label: 'API Key' },
+                    ]}
+                    style={{ width: '100%' }}
+                  />
+                </Field>
+                <Field label={draft.apiAuth === 'basic' ? '凭据（user:password）' : 'Token / API Key'}>
+                  <Input.Password
+                    value={draft.apiToken}
+                    onChange={(e) => update('apiToken', e.target.value)}
+                    placeholder={draft.apiAuth === 'bearer' ? '<external-api-key>' : '留空表示不更新密钥'}
+                  />
+                </Field>
+              </Row2>
               <Field label="Headers (一行一条 key: value)">
                 <TextArea
                   value={draft.apiHeader}
                   onChange={(e) => update('apiHeader', e.target.value)}
                   rows={3}
-                  placeholder={'Content-Type: application/json\nX-Tenant-Id: HOSPITAL-001'}
+                  placeholder={draft.type === 'external_async_api'
+                    ? '异步外部 Skill 会自动添加 Content-Type 与 Idempotency-Key'
+                    : 'Content-Type: application/json\nX-Tenant-Id: HOSPITAL-001'}
                   style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}
                 />
               </Field>
-              <Field label="Auth">
-                <Select
-                  value={draft.apiAuth}
-                  onChange={(v) => update('apiAuth', v)}
-                  options={[
-                    { value: 'none',    label: '无' },
-                    { value: 'bearer',  label: 'Bearer Token' },
-                    { value: 'basic',   label: 'Basic Auth' },
-                    { value: 'api_key', label: 'API Key' },
-                  ]}
-                  style={{ width: 220 }}
-                />
-              </Field>
+              {draft.type === 'external_async_api' && (
+                <div style={{ marginTop: -6, marginBottom: 14, color: '#64748b', fontSize: 12, lineHeight: 1.7 }}>
+                  调用时后端会先 POST 创建任务，读取 <code>external_run_id</code>，再 GET 同一 URL + <code>/{'{external_run_id}'}</code> 轮询到终态。
+                </div>
+              )}
             </>
           )}
 
@@ -430,6 +650,14 @@ export default function SkillEditor() {
                 style={{ width: '100%' }}
               />
             </Field>
+            <Field label="轮询总超时 (秒)">
+              <InputNumber
+                value={draft.timeoutSeconds}
+                onChange={(v) => update('timeoutSeconds', typeof v === 'number' ? v : 300)}
+                min={5} max={1800} step={5}
+                style={{ width: '100%' }}
+              />
+            </Field>
             <Field label="重试次数">
               <InputNumber
                 value={draft.retries}
@@ -447,6 +675,17 @@ export default function SkillEditor() {
               />
             </Field>
           </div>
+          <Row2>
+            <Field label="来源系统">
+              <Input value={draft.source} onChange={(e) => update('source', e.target.value)} placeholder="如：PPI-Single 外部 Skill 系统" />
+            </Field>
+            <Field label="版本">
+              <Input value={draft.version} onChange={(e) => update('version', e.target.value)} placeholder="如：2026-05-22 rev.2" />
+            </Field>
+          </Row2>
+          <Field label="接口文档">
+            <Input value={draft.docUrl} onChange={(e) => update('docUrl', e.target.value)} placeholder="接口文档 URL 或本地文档路径" />
+          </Field>
         </SectionBox>
 
         <div style={{ height: 40 }} />

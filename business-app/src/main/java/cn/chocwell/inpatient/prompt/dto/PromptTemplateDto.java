@@ -3,6 +3,8 @@ package cn.chocwell.inpatient.prompt.dto;
 import lombok.Data;
 
 import java.time.OffsetDateTime;
+import java.util.List;
+import java.util.Map;
 
 @Data
 public class PromptTemplateDto {
@@ -14,4 +16,6 @@ public class PromptTemplateDto {
     private Integer currentVersion;
     private String ownerName;
     private OffsetDateTime lastModifiedAt;
+    private List<PromptVersionDto> versions;
+    private List<Map<String, Object>> usedByAgents;
 }

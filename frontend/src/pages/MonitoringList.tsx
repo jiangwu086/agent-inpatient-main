@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useState } from 'react';
 import { patients as mockPatients } from '@/mock';
 import { RiskBadge, StatusPill, Surface, ViewToggle } from '@/components/ui';
+import { EmptyState, CardListSkeleton, TableSkeleton } from '@/components/EmptyState';
 import { useViewMode } from '@/hooks/useViewMode';
 import { useApiQuery } from '@/hooks/useApi';
 import { monitoringTaskApi } from '@/api/workbench';
@@ -26,7 +27,7 @@ function MonitoringCard({ t, navigate }: { t: MonitoringTask; navigate: any }) {
         <Avatar size={36} style={{
           background: t.patient.gender === 'male' ? 'linear-gradient(135deg, #2563eb, #3b82f6)' : 'linear-gradient(135deg, #be185d, #ec4899)',
           fontSize: 14, fontWeight: 600, flexShrink: 0,
-        }}>{t.patient.name.charAt(0)}</Avatar>
+        }}>{(t.patient.name ?? '?').charAt(0)}</Avatar>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
             <h3 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: '#09090b' }}>{t.patient.name}</h3>
@@ -79,11 +80,11 @@ export default function MonitoringList() {
   // 监护任务（L4 真接口；mock 模式下为空，下方走患者列表 fallback）
   useApiQuery(['monitoring-tasks'], () => monitoringTaskApi.list());
 
-  const { data: patientPage } = useApiQuery(
+  const { data: patientPage, isLoading } = useApiQuery(
     ['cdr', 'patients', 'monitoring'],
     () => patientApi.list({ size: 100 }),
   );
-  const patients: Patient[] = patientPage?.items ?? mockPatients;
+  const patients: Patient[] = patientPage?.items ?? [];
   const flagged = patients.filter((p) => p.aiAlerts > 0);
   const tasks: MonitoringTask[] = flagged.map((p, i) => ({
     id: 8000 + i, patient: p,
@@ -149,13 +150,13 @@ export default function MonitoringList() {
 
       {view === 'list' && (
         <Surface padding={0}>
-          <Table dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
+          <Table loading={isLoading} dataSource={filtered} rowKey="id" size="middle" pagination={{ pageSize: 20 }}
             scroll={{ x: 'max-content' }}
             onRow={(t) => ({ onClick: () => navigate(`/patients/${t.patient.id}`), style: { cursor: 'pointer' } })}
             columns={[
               { title: '风险', width: 80, render: (_, t: MonitoringTask) => <RiskBadge level={t.patient.riskLevel} /> },
               { title: '患者', width: 180, render: (_, t: MonitoringTask) => (
-                <Space><Avatar size={26} style={{ background: t.patient.gender === 'male' ? 'linear-gradient(135deg, #2563eb, #3b82f6)' : 'linear-gradient(135deg, #be185d, #ec4899)', fontSize: 11, fontWeight: 600 }}>{t.patient.name.charAt(0)}</Avatar><div><div style={{ fontWeight: 500 }}>{t.patient.name}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{t.patient.bedNo} · {t.patient.deptName}</div></div></Space>
+                <Space><Avatar size={26} style={{ background: t.patient.gender === 'male' ? 'linear-gradient(135deg, #2563eb, #3b82f6)' : 'linear-gradient(135deg, #be185d, #ec4899)', fontSize: 11, fontWeight: 600 }}>{(t.patient.name ?? '?').charAt(0)}</Avatar><div><div style={{ fontWeight: 500 }}>{t.patient.name}</div><div style={{ fontFamily: "'JetBrains Mono'", fontSize: 11, color: '#71717a' }}>{t.patient.bedNo} · {t.patient.deptName}</div></div></Space>
               )},
               { title: '任务', dataIndex: 'taskTitle', render: (v) => <StatusPill tone="info" dot>{v}</StatusPill> },
               { title: '群组', dataIndex: 'cohortName', render: (v) => <span style={{ fontSize: 12, color: '#475569' }}>{v}</span> },

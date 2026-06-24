@@ -22,4 +22,8 @@ public class SkillCreateRequest {
     private String inputSchemaJson;
     private String outputSchemaJson;
     private String exampleJson;
+    // 认证（external_api / webhook 用）
+    private String authMethod;       // none / bearer / basic / apikey / oauth2 / mtls
+    private String authRef;          // 凭据本体（保存时被加密）
+    private Integer timeoutSeconds;
 }

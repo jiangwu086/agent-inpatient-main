@@ -1,0 +1,443 @@
+{
+  "total": 73,
+  "results": [
+    {
+      "path": "/dashboard",
+      "label": "仪表盘",
+      "kind": "dashboard",
+      "errs": []
+    },
+    {
+      "path": "/cockpit/director",
+      "label": "院长驾驶舱",
+      "kind": "cockpit",
+      "errs": []
+    },
+    {
+      "path": "/cockpit/hospital",
+      "label": "全院驾驶舱",
+      "kind": "cockpit",
+      "errs": []
+    },
+    {
+      "path": "/cockpit/operations",
+      "label": "运营驾驶舱",
+      "kind": "cockpit",
+      "errs": []
+    },
+    {
+      "path": "/messages",
+      "label": "消息",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/preferences",
+      "label": "偏好设置",
+      "kind": "settings",
+      "errs": []
+    },
+    {
+      "path": "/patients",
+      "label": "患者列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/patients/1779532691904553",
+      "label": "患者详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/pharm/recommendations",
+      "label": "用药建议",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/pharm/service-fee",
+      "label": "药学服务费",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/runs/new",
+      "label": "新建巡查",
+      "kind": "form",
+      "errs": []
+    },
+    {
+      "path": "/reports",
+      "label": "报告列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/reports/-2",
+      "label": "报告详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/agents",
+      "label": "智能体列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/agents/new",
+      "label": "智能体新建",
+      "kind": "form",
+      "errs": []
+    },
+    {
+      "path": "/agents/319100000000000016",
+      "label": "智能体详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/agents/319100000000000016/edit",
+      "label": "智能体编辑",
+      "kind": "edit",
+      "errs": []
+    },
+    {
+      "path": "/agents/319100000000000016/executions",
+      "label": "智能体执行历史",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/agent-groups",
+      "label": "智能体组列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/agent-groups/new",
+      "label": "智能体组新建",
+      "kind": "form",
+      "errs": []
+    },
+    {
+      "path": "/agent-groups/319100000000000031",
+      "label": "智能体组详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/agent-groups/319100000000000031/edit",
+      "label": "智能体组编辑",
+      "kind": "edit",
+      "errs": []
+    },
+    {
+      "path": "/skills",
+      "label": "技能列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/skills/new",
+      "label": "技能新建",
+      "kind": "form",
+      "errs": []
+    },
+    {
+      "path": "/skills/318221748693467136",
+      "label": "技能详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/skills/318221748693467136/edit",
+      "label": "技能编辑",
+      "kind": "edit",
+      "errs": []
+    },
+    {
+      "path": "/cohorts",
+      "label": "群组列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/cohorts/new",
+      "label": "群组新建",
+      "kind": "form",
+      "errs": []
+    },
+    {
+      "path": "/cohorts/316542568601251840",
+      "label": "群组详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/cohorts/316542568601251840/edit",
+      "label": "群组编辑",
+      "kind": "edit",
+      "errs": []
+    },
+    {
+      "path": "/knowledge",
+      "label": "知识库列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/knowledge/new",
+      "label": "知识库新建",
+      "kind": "form",
+      "errs": []
+    },
+    {
+      "path": "/prompts",
+      "label": "Prompt 列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/prompts/new",
+      "label": "Prompt 新建",
+      "kind": "form",
+      "errs": []
+    },
+    {
+      "path": "/prompts/318500000000000001",
+      "label": "Prompt 详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/prompts/318500000000000001/edit",
+      "label": "Prompt 编辑",
+      "kind": "edit",
+      "errs": []
+    },
+    {
+      "path": "/prescription-review",
+      "label": "处方审核列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/prescription-review/316543659283869696",
+      "label": "处方审核详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/monitoring",
+      "label": "监测列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/adverse-events",
+      "label": "不良反应",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/discharge-education",
+      "label": "出院教育",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/connectors",
+      "label": "Connector 列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/connectors/new",
+      "label": "Connector 新建",
+      "kind": "form",
+      "errs": []
+    },
+    {
+      "path": "/admin/connectors/316524938721947648",
+      "label": "Connector 详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/admin/connectors/316524938721947648/edit",
+      "label": "Connector 编辑",
+      "kind": "edit",
+      "errs": []
+    },
+    {
+      "path": "/admin/mappings",
+      "label": "Mapping 列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/mappings/new",
+      "label": "Mapping 新建",
+      "kind": "form",
+      "errs": []
+    },
+    {
+      "path": "/admin/mappings/327378481186934784",
+      "label": "Mapping 详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/admin/mappings/327378481186934784/edit",
+      "label": "Mapping 编辑",
+      "kind": "edit",
+      "errs": []
+    },
+    {
+      "path": "/admin/dictionaries",
+      "label": "字典",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/operations",
+      "label": "Connector 运维",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/data-quality",
+      "label": "数据质量",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/data-import",
+      "label": "数据导入",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/users",
+      "label": "用户列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/users/new",
+      "label": "用户新建",
+      "kind": "form",
+      "errs": []
+    },
+    {
+      "path": "/admin/users/1",
+      "label": "用户详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/admin/users/1/edit",
+      "label": "用户编辑",
+      "kind": "edit",
+      "errs": []
+    },
+    {
+      "path": "/admin/roles",
+      "label": "角色列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/roles/new",
+      "label": "角色新建",
+      "kind": "form",
+      "errs": []
+    },
+    {
+      "path": "/admin/roles/super_admin",
+      "label": "角色详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/admin/roles/super_admin/edit",
+      "label": "角色编辑",
+      "kind": "edit",
+      "errs": []
+    },
+    {
+      "path": "/admin/depts",
+      "label": "部门",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/audit-logs",
+      "label": "审计日志",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/agent-executions",
+      "label": "智能体执行汇总",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/agent-executions/327377832307134464",
+      "label": "智能体执行详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/admin/settings",
+      "label": "系统设置",
+      "kind": "settings",
+      "errs": []
+    },
+    {
+      "path": "/admin/monitoring",
+      "label": "运行监控",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/billing-charges",
+      "label": "计费列表",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/billing-charges/BC-2000001",
+      "label": "计费详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/admin/his-integration",
+      "label": "HIS 推送监控",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/his-integration/27",
+      "label": "HIS 推送详情",
+      "kind": "detail",
+      "errs": []
+    },
+    {
+      "path": "/admin/adr-submissions",
+      "label": "ADR 上报",
+      "kind": "list",
+      "errs": []
+    },
+    {
+      "path": "/admin/adr-submissions/ADR-9000001",
+      "label": "ADR 上报详情",
+      "kind": "detail",
+      "errs": []
+    }
+  ]
+}

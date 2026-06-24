@@ -49,7 +49,7 @@ export const agents: AgentItem[] = [
     createdAt: '2025-09-12T10:30:00Z',
     lastModifiedAt: '2026-05-15T16:20:00Z',
     temperature: 0.3, maxTokens: 4096,
-    systemPrompt: `你是协和医院心内 ICU 的资深临床药师，主攻心血管、抗凝、抗菌药物治疗。
+    systemPrompt: `你是南充市中心医院心内 ICU 的资深临床药师，主攻心血管、抗凝、抗菌药物治疗。
 你的任务是协助管床药师在每日上午查房前，对在院重点患者完成结构化的药学评估。
 
 # 角色要求

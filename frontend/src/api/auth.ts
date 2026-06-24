@@ -1,7 +1,6 @@
 import { api, useMock } from './client';
 import type { CurrentUser, LoginResponseDto, UnreadCountDto } from './types';
 import { currentUser as mockUser } from '@/mock/current-user';
-import { messages as mockMessages } from '@/mock/messages';
 
 /**
  * 认证 / 当前用户相关接口。
@@ -10,7 +9,8 @@ import { messages as mockMessages } from '@/mock/messages';
  * Mock 兜底：使用 @/mock/current-user
  */
 export const authApi = {
-  async login(username: string, password: string): Promise<LoginResponseDto> {
+  async login(username: string, password: string,
+              captchaId?: string, captcha?: string): Promise<LoginResponseDto> {
     if (useMock) {
       const userMock = adaptMockUser();
       return {
@@ -21,7 +21,19 @@ export const authApi = {
         user: userMock,
       };
     }
-    return await api.post<LoginResponseDto>('/api/v1/iam/auth/login', { username, password });
+    return await api.post<LoginResponseDto>('/api/v1/iam/auth/login',
+      { username, password, captchaId, captcha });
+  },
+
+  /** 拉一张新的图形验证码（4 位字符，5 分钟有效）。 */
+  async getCaptcha(): Promise<{ captchaId: string; svg: string }> {
+    if (useMock) return { captchaId: 'mock', svg: '<svg/>' };
+    return await api.get<{ captchaId: string; svg: string }>('/api/v1/iam/auth/captcha');
+  },
+
+  /** MFA 第二步：用 6 位 TOTP 码 + mfaSessionToken 换 accessToken。 */
+  async loginMfa(mfaSessionToken: string, code: string): Promise<LoginResponseDto> {
+    return await api.post<LoginResponseDto>('/api/v1/iam/auth/login/mfa', { mfaSessionToken, code });
   },
 
   async me(): Promise<CurrentUser> {
@@ -42,30 +54,9 @@ export const authApi = {
 export const messageApi = {
   async unreadCount(): Promise<UnreadCountDto> {
     if (useMock) {
-      const byCategory: Record<string, number> = {};
-      let total = 0;
-      for (const m of mockMessages) {
-        if (m.status === 'unread') {
-          byCategory[m.category] = (byCategory[m.category] ?? 0) + 1;
-          total += 1;
-        }
-      }
-      return { total, byCategory };
+      return { total: 0, byCategory: {} };
     }
-    try {
-      return await api.get<UnreadCountDto>('/api/v1/message/inbox/unread-count');
-    } catch {
-      // 真接口出错时也回退到 mock，保证 Header 不崩
-      const byCategory: Record<string, number> = {};
-      let total = 0;
-      for (const m of mockMessages) {
-        if (m.status === 'unread') {
-          byCategory[m.category] = (byCategory[m.category] ?? 0) + 1;
-          total += 1;
-        }
-      }
-      return { total, byCategory };
-    }
+    return await api.get<UnreadCountDto>('/api/v1/message/inbox/unread-count');
   },
 };
 

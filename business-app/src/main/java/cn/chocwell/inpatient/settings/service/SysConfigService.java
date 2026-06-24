@@ -18,8 +18,11 @@ public class SysConfigService {
     private final SysConfigMapper mapper;
     private final CryptoUtil crypto;
     private final ObjectMapper om;
+    private final org.springframework.jdbc.core.JdbcTemplate jdbc;
 
-    public SysConfigService(SysConfigMapper mapper, CryptoUtil crypto, ObjectMapper om) {
+    public SysConfigService(SysConfigMapper mapper, CryptoUtil crypto, ObjectMapper om,
+                            org.springframework.jdbc.core.JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
         this.mapper = mapper;
         this.crypto = crypto;
         this.om = om;
@@ -74,30 +77,32 @@ public class SysConfigService {
         } catch (Exception e) {
             json = String.valueOf(value);
         }
-        String stored = encrypted ? crypto.encrypt(json) : json;
+        // 加密的值是 base64 string 不是 JSON，要包成 JSON string 才能存 jsonb
+        String stored;
+        if (encrypted) {
+            try { stored = om.writeValueAsString(crypto.encrypt(json)); }
+            catch (com.fasterxml.jackson.core.JsonProcessingException jpe) { stored = "\"" + crypto.encrypt(json).replace("\"","\\\"") + "\""; }
+        } else {
+            stored = json;
+        }
         OffsetDateTime now = OffsetDateTime.now();
         Long uid = CurrentUserHolder.get() == null ? null : CurrentUserHolder.get().getId();
+        // sys_config.value_json 是 jsonb，必须用原生 SQL + ?::jsonb cast
         if (c == null) {
-            c = new SysConfig();
-            c.setSection(section);
-            c.setConfigKey(key);
-            c.setValueJson(stored);
-            c.setEncrypted(encrypted);
-            c.setVersionNum(0);
-            c.setDescription(description);
-            c.setUpdatedBy(uid);
-            c.setUpdatedAt(now);
-            c.setCreatedAt(now);
-            c.setOrgId(1L);
-            mapper.insert(c);
+            jdbc.update(
+                "INSERT INTO sys_config (section, config_key, value_json, encrypted, version_num, " +
+                "description, updated_by, updated_at, created_at, org_id) " +
+                "VALUES (?, ?, ?::jsonb, ?, 0, ?, ?, ?, ?, 1)",
+                section, key, stored, encrypted, description, uid, now, now);
         } else {
-            c.setValueJson(stored);
-            c.setEncrypted(encrypted);
-            c.setVersionNum((c.getVersionNum() == null ? 0 : c.getVersionNum()) + 1);
-            if (description != null) c.setDescription(description);
-            c.setUpdatedBy(uid);
-            c.setUpdatedAt(now);
-            mapper.updateById(c);
+            int newVer = (c.getVersionNum() == null ? 0 : c.getVersionNum()) + 1;
+            jdbc.update(
+                "UPDATE sys_config SET value_json = ?::jsonb, encrypted = ?, version_num = ?, " +
+                (description != null ? "description = ?, " : "") +
+                "updated_by = ?, updated_at = ? WHERE id = ?",
+                description != null
+                    ? new Object[]{stored, encrypted, newVer, description, uid, now, c.getId()}
+                    : new Object[]{stored, encrypted, newVer, uid, now, c.getId()});
         }
     }
 

@@ -1,37 +1,27 @@
 // 智能体编辑器 / 新建器（/agents/new + /agents/:id/edit）
+import * as React from 'react';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import {
-  Button, Input, InputNumber, Select, Slider, Space, Checkbox, Modal, message, Tooltip,
+  Button, Input, InputNumber, Select, Slider, Space, Checkbox, Modal, message, Tooltip, Alert,
 } from 'antd';
 import {
   ArrowLeftOutlined, ExperimentOutlined, RocketOutlined, SaveOutlined,
   PlusOutlined, DeleteOutlined,
 } from '@ant-design/icons';
 import { useHideChromeOnMount } from '@/stores/ui';
-import { agents as mockAgents, stageInfo } from '@/mock/agents';
+import { stageInfo } from '@/mock/agents';  // 仅保留 stage UI 元信息（静态枚举显示用）
 import { Surface, StatusPill } from '@/components/ui';
 import { useApiQuery, useApiMutation } from '@/hooks/useApi';
 import { agentApi } from '@/api/agent';
+import { promptApi } from '@/api/prompt';
 import type {
-  AgentItem, AgentStage, AgentSkill, AgentTriggerRule,
+  AgentItem, AgentStage, AgentSkill, AgentTriggerRule, PromptTemplateItem,
 } from '@/types';
 
 const { TextArea } = Input;
 
-// ─── 可用 Skill 池（mock）────────────────────────────────
-const skillPool: AgentSkill[] = [
-  { id: 1001, name: '药物相互作用查询', type: 'function_call', description: 'DDI 检查（Lexicomp + 院内规则）' },
-  { id: 1002, name: '指南库 RAG 检索',  type: 'rag',           description: '协和药学指南库向量检索' },
-  { id: 1003, name: '肾功能剂量计算器',  type: 'function_call', description: '按 eGFR/CrCl 自动调整剂量' },
-  { id: 1004, name: 'CDR 患者档案查询',  type: 'function_call', description: '获取 CDR 患者全息切片' },
-  { id: 1005, name: '药品字典查询',     type: 'function_call', description: 'ATC / 通用名互查' },
-  { id: 1006, name: 'TDM 浓度模拟器',   type: 'function_call', description: 'PopPK 仿真预测稳态浓度' },
-  { id: 1007, name: '审方规则库',       type: 'function_call', description: '5000+ 条配伍/剂量规则' },
-  { id: 1008, name: 'PubMed 文献检索',  type: 'external_api',  description: 'PubMed/E-utils API' },
-  { id: 1009, name: '医保目录查询',     type: 'function_call', description: '医保乙类自付/DRG 分组' },
-  { id: 1010, name: '说明书检索',       type: 'rag',           description: '说明书全文检索' },
-];
+const skillPool: AgentSkill[] = [];
 
 const modelOptions = [
   { value: 'Qwen2.5-32B-Instruct', label: 'Qwen2.5-32B-Instruct（标准）', ctx: '32K' },
@@ -51,6 +41,42 @@ const triggerTypeOptions = [
   { value: 'manual', label: '人工触发' },
 ];
 
+const triggerOptions: Array<{ value: AgentTriggerRule['type']; label: string; detailLabel: string; placeholder: string; help: string }> = [
+  {
+    value: 'cron',
+    label: '定时',
+    detailLabel: 'Cron 表达式',
+    placeholder: '例如 0 0 6 * * ?',
+    help: '按固定时间自动运行，适合每日审方、固定时间巡查、周期性报告。',
+  },
+  {
+    value: 'event',
+    label: '事件',
+    detailLabel: '事件名',
+    placeholder: '例如 medication_order_created',
+    help: '当 HIS/CDR 产生指定事件时运行，适合新医嘱、新检验、出院带药等实时场景。',
+  },
+  {
+    value: 'cohort',
+    label: '群组',
+    detailLabel: '群组 code',
+    placeholder: '例如 cohort:icu 或 cohort:antibiotic',
+    help: '对指定患者群组批量运行，适合 ICU、高危药、抗菌药等人群监测。',
+  },
+  {
+    value: 'manual',
+    label: '人工',
+    detailLabel: '无需配置',
+    placeholder: '无需填写，用户手动点击运行',
+    help: '不自动调度，只能由药师或管理员手动触发。',
+  },
+];
+
+const schemaExamples = {
+  input: '{\n  "type": "object",\n  "required": ["patient", "medications"],\n  "properties": {\n    "patient": {\n      "type": "object",\n      "properties": {\n        "id": { "type": "string" },\n        "name": { "type": "string" },\n        "age": { "type": "number" },\n        "egfr": { "type": "number" }\n      }\n    },\n    "medications": {\n      "type": "array",\n      "items": { "type": "object" }\n    }\n  }\n}',
+  output: '{\n  "type": "object",\n  "required": ["riskLevel", "suggestion"],\n  "properties": {\n    "riskLevel": {\n      "type": "string",\n      "enum": ["high", "medium", "low", "normal"]\n    },\n    "findings": {\n      "type": "array",\n      "items": {\n        "type": "object",\n        "properties": {\n          "title": { "type": "string" },\n          "detail": { "type": "string" },\n          "priority": { "type": "string" }\n        }\n      }\n    },\n    "suggestion": { "type": "string" },\n    "requirePharmacistReview": { "type": "boolean" }\n  }\n}',
+};
+
 // ─── State shape ────────────────────────────────────────
 interface DraftAgent {
   name: string;
@@ -61,6 +87,9 @@ interface DraftAgent {
   status: AgentItem['status'];
   priority: 'P0' | 'P1' | 'P2';
   triggerTypes: string[];
+  promptTemplateId?: string | number;
+  promptVersion?: number;
+  promptOverride: boolean;
   systemPrompt: string;
   promptTemplate: string;
   model: string;
@@ -76,6 +105,7 @@ const emptyDraft: DraftAgent = {
   name: '', code: '', category: '临床药学核心', description: '',
   stages: ['inpatient'], status: 'draft', priority: 'P1',
   triggerTypes: ['manual'],
+  promptTemplateId: undefined, promptVersion: undefined, promptOverride: false,
   systemPrompt: '', promptTemplate: '',
   model: 'Qwen2.5-32B-Instruct', temperature: 0.3, maxTokens: 2048,
   skillIds: [], triggers: [],
@@ -93,6 +123,9 @@ function agentToDraft(a: AgentItem): DraftAgent {
     status: a.status,
     priority: a.priority ?? 'P1',
     triggerTypes: a.triggerTypes,
+    promptTemplateId: undefined,
+    promptVersion: undefined,
+    promptOverride: false,
     systemPrompt: a.systemPrompt ?? '',
     promptTemplate: a.promptTemplate ?? '',
     model: a.model,
@@ -108,21 +141,28 @@ function agentToDraft(a: AgentItem): DraftAgent {
 let _tseq = 9000;
 const newTriggerId = () => `tr-${++_tseq}`;
 
+function triggerDesc(t: AgentTriggerRule['type']) {
+  return triggerOptions.find((o) => o.value === t)?.label + '触发';
+}
+
+function triggerMeta(t: AgentTriggerRule['type']) {
+  return triggerOptions.find((o) => o.value === t) ?? triggerOptions[3];
+}
+
 export default function AgentEditor() {
   useHideChromeOnMount();
   const navigate = useNavigate();
   const { id } = useParams<{ id?: string }>();
   const isEdit = !!id && id !== 'new';
-  const numericId = isEdit ? Number(id) : NaN;
+  const numericId = isEdit ? String(id) : '';
   const { data: agentData } = useApiQuery(
     ['agent', numericId],
-    () => agentApi.get(numericId),
-    { enabled: isEdit && !Number.isNaN(numericId) },
+    () => agentApi.get(numericId as any),
+    { enabled: isEdit && !!numericId },
   );
-  const baseAgent = useMemo(
-    () => agentData ?? (isEdit ? mockAgents.find((a) => String(a.id) === id) : undefined),
-    [agentData, id, isEdit],
-  );
+  const baseAgent = agentData;
+  const { data: promptTemplatesData } = useApiQuery(['prompt-template', 'list'], () => promptApi.list({ size: 200 }));
+  const promptTemplates: PromptTemplateItem[] = promptTemplatesData ?? [];
 
   const saveMut = useApiMutation((vars: { id?: number; data: Parameters<typeof agentApi.create>[0] }) =>
     vars.id ? agentApi.update(vars.id, vars.data) : agentApi.create(vars.data),
@@ -131,6 +171,11 @@ export default function AgentEditor() {
   const [draft, setDraft] = useState<DraftAgent>(
     baseAgent ? agentToDraft(baseAgent) : emptyDraft,
   );
+  // 编辑模式下 API 异步返回，必须在 baseAgent 到位后同步 draft，
+  // 否则 useState 初始值是 emptyDraft，表单一直空（"名称 —" bug）
+  React.useEffect(() => {
+    if (baseAgent && isEdit) setDraft(agentToDraft(baseAgent));
+  }, [baseAgent, isEdit]);
   const [testOpen, setTestOpen] = useState(false);
   const [testInput, setTestInput] = useState('');
   const [testOutput, setTestOutput] = useState('');
@@ -138,6 +183,34 @@ export default function AgentEditor() {
 
   const update = <K extends keyof DraftAgent>(k: K, v: DraftAgent[K]) =>
     setDraft((d) => ({ ...d, [k]: v }));
+
+  const selectedPrompt = useMemo(
+    () => promptTemplates.find((p) => String(p.id) === String(draft.promptTemplateId)),
+    [draft.promptTemplateId, promptTemplates],
+  );
+  const selectedPromptVersion = useMemo(() => {
+    if (!selectedPrompt) return undefined;
+    return selectedPrompt.versions.find((v) => v.version === draft.promptVersion)
+      ?? selectedPrompt.versions.find((v) => v.status === 'active')
+      ?? selectedPrompt.versions[0];
+  }, [draft.promptVersion, selectedPrompt]);
+
+  const applyPromptTemplate = (templateId?: string | number, version?: number) => {
+    const tpl = promptTemplates.find((p) => String(p.id) === String(templateId));
+    const ver = tpl
+      ? (tpl.versions.find((v) => v.version === version)
+          ?? tpl.versions.find((v) => v.status === 'active')
+          ?? tpl.versions[0])
+      : undefined;
+    setDraft((d) => ({
+      ...d,
+      promptTemplateId: tpl?.id,
+      promptVersion: ver?.version,
+      promptOverride: false,
+      systemPrompt: ver?.systemPrompt ?? '',
+      promptTemplate: ver?.content ?? '',
+    }));
+  };
 
   // ─── 占位符提取（{{xxx}}）──────────────────────────
   const placeholders = useMemo(() => {
@@ -166,7 +239,7 @@ export default function AgentEditor() {
   const addTrigger = () => {
     setDraft((d) => ({
       ...d,
-      triggers: [...d.triggers, { id: newTriggerId(), type: 'manual', description: '人工触发', enabled: true }],
+      triggers: [...d.triggers, { id: newTriggerId(), type: 'manual', description: triggerDesc('manual'), enabled: true }],
     }));
   };
   const removeTrigger = (tid: string) => {
@@ -198,18 +271,37 @@ export default function AgentEditor() {
     status,
   });
 
+  const persistAgent = async (status: AgentItem['status']) => {
+    const saved = isEdit && numericId
+      ? await agentApi.update(Number(numericId), buildPayload(status))
+      : await agentApi.create(buildPayload(status));
+    const version = await agentApi.createVersion(saved.id, {
+      model: draft.model,
+      temperature: draft.temperature,
+      maxTokens: draft.maxTokens,
+      promptTemplateId: draft.promptTemplateId,
+      promptInline: `${draft.systemPrompt}\n\n${draft.promptTemplate}`.trim(),
+      inputSchemaJson: draft.inputSchema,
+      outputSchemaJson: draft.outputSchema,
+      toolsJson: JSON.stringify({ skillIds: draft.skillIds }),
+      changeNote: draft.promptTemplateId
+        ? `使用 Prompt 模板：${selectedPrompt?.name ?? draft.promptTemplateId} v${draft.promptVersion ?? ''}`
+        : '手动编辑 Prompt',
+    });
+    if (status === 'active') {
+      await agentApi.publishVersion(saved.id, Number(version.version));
+    }
+    return saved;
+  };
+
   const handleSaveDraft = () => {
     if (!draft.name.trim()) {
       message.warning('请填写智能体名称');
       return;
     }
-    saveMut.mutate(
-      { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload('draft') },
-      {
-        onSuccess: () => message.success(isEdit ? '已保存为新草稿版本' : '草稿已保存'),
-        onError: () => message.error('保存失败'),
-      },
-    );
+    persistAgent('draft')
+      .then(() => message.success(isEdit ? '已保存为新草稿版本' : '草稿已保存'))
+      .catch(() => message.error('保存失败'));
   };
 
   const handlePublish = () => {
@@ -222,36 +314,19 @@ export default function AgentEditor() {
       content: '发布后将创建新版本，并按当前触发规则启用。',
       okText: '发布', cancelText: '取消',
       onOk: () => {
-        saveMut.mutate(
-          { id: isEdit && !Number.isNaN(numericId) ? numericId : undefined, data: buildPayload('active') },
-          {
-            onSuccess: (saved) => {
-              message.success(isEdit ? '已发布新版本' : '智能体已创建并发布');
-              navigate(saved?.id ? `/agents/${saved.id}` : (isEdit ? `/agents/${id}` : '/agents'));
-            },
-            onError: () => message.error('发布失败'),
-          },
-        );
+        return persistAgent('active')
+          .then((saved) => {
+            message.success(isEdit ? '已发布新版本' : '智能体已创建并发布');
+            navigate(saved?.id ? `/agents/${saved.id}` : (isEdit ? `/agents/${id}` : '/agents'));
+          })
+          .catch(() => message.error('发布失败'));
       },
     });
   };
 
   const handleRunTest = () => {
-    setTestRunning(true);
-    setTestOutput('');
-    setTimeout(() => {
-      const sampleOutput = {
-        risk_level: 'medium',
-        findings: [
-          { title: '剂量需按 eGFR 调整', detail: 'eGFR=42 时建议剂量减半', priority: 'P0' },
-          { title: '存在 QT 延长风险叠加', detail: '与氟康唑联用时建议监测心电', priority: 'P1' },
-        ],
-        suggestion: '建议剂量调整为 250mg q12h，3 天后复查 eGFR',
-        require_pharmacist_review: true,
-      };
-      setTestOutput(JSON.stringify(sampleOutput, null, 2));
-      setTestRunning(false);
-    }, 1200);
+    setTestRunning(false);
+    setTestOutput('编辑态不提供本地模拟输出。请先发布智能体，再在详情页用真实患者和后端运行链路执行。');
   };
 
   // ─── Render ────────────────────────────────────────
@@ -356,11 +431,66 @@ export default function AgentEditor() {
           </SectionBox>
 
           {/* Prompt 配置 */}
-          <SectionBox title="Prompt 配置" subtitle="系统 Prompt + 用户 Prompt 模板">
+          <SectionBox title="Prompt 配置" subtitle="优先选择模板版本；必要时开启覆盖编辑">
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message="推荐用法：选择模板和版本，智能体保存时会记录模板引用"
+              description="系统 Prompt 定义角色、边界和输出规范；用户 Prompt 模板定义运行时要填入的患者、医嘱、检验等变量。只有需要在当前智能体上做局部改动时，才开启覆盖编辑。"
+            />
+            <Row2>
+              <Field label="Prompt 模板">
+                <Select
+                  showSearch
+                  allowClear
+                  value={draft.promptTemplateId}
+                  placeholder="选择模板"
+                  optionFilterProp="label"
+                  onChange={(v) => applyPromptTemplate(v)}
+                  options={promptTemplates.map((p) => ({
+                    value: p.id,
+                    label: `${p.name} · ${p.category} · v${p.currentVersion}`,
+                  }))}
+                  style={{ width: '100%' }}
+                />
+              </Field>
+              <Field label="模板版本">
+                <Select
+                  disabled={!selectedPrompt}
+                  value={draft.promptVersion}
+                  placeholder="选择版本"
+                  onChange={(v) => applyPromptTemplate(draft.promptTemplateId, v)}
+                  options={(selectedPrompt?.versions ?? []).map((v) => ({
+                    value: v.version,
+                    label: `v${v.version} · ${v.status}`,
+                  }))}
+                  style={{ width: '100%' }}
+                />
+              </Field>
+            </Row2>
+            {selectedPrompt && (
+              <div style={{
+                marginBottom: 12, padding: '8px 10px', border: '1px solid rgba(37,99,235,0.16)',
+                background: '#eff6ff', borderRadius: 6, fontSize: 12, color: '#1e40af', lineHeight: 1.6,
+              }}>
+                <strong>{selectedPrompt.name}</strong>
+                <span style={{ marginLeft: 8, color: '#64748b' }}>{selectedPrompt.description}</span>
+                <Checkbox
+                  checked={draft.promptOverride}
+                  onChange={(e) => update('promptOverride', e.target.checked)}
+                  style={{ float: 'right' }}
+                >
+                  <span style={{ fontSize: 12 }}>覆盖编辑</span>
+                </Checkbox>
+              </div>
+            )}
+            <PromptUsageCards override={draft.promptOverride} selected={!!selectedPrompt} />
             <Field label="系统 Prompt">
               <TextArea
                 value={draft.systemPrompt}
                 onChange={(e) => update('systemPrompt', e.target.value)}
+                disabled={!!selectedPrompt && !draft.promptOverride}
                 rows={8}
                 placeholder="定义智能体的角色 / 边界 / 输出要求..."
                 style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}
@@ -370,6 +500,7 @@ export default function AgentEditor() {
               <TextArea
                 value={draft.promptTemplate}
                 onChange={(e) => update('promptTemplate', e.target.value)}
+                disabled={!!selectedPrompt && !draft.promptOverride}
                 rows={10}
                 placeholder="使用 {{占位符}} 表示运行时填充的字段，如 {{patientName}}, {{eGFR}}"
                 style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12 }}
@@ -500,36 +631,39 @@ export default function AgentEditor() {
                   background: '#ffffff',
                   border: '1px solid rgba(9,9,11,0.08)', borderRadius: 6,
                 }}>
+                  {(() => {
+                    const meta = triggerMeta(t.type);
+                    return (
+                      <>
                   <Select
                     size="small"
                     value={t.type}
-                    onChange={(v) => updateTrigger(t.id, { type: v })}
+                    onChange={(v) => updateTrigger(t.id, {
+                      type: v,
+                      description: triggerDesc(v),
+                      detail: v === 'manual' ? '' : t.detail,
+                    })}
                     style={{ width: 110 }}
-                    options={[
-                      { value: 'event',  label: '事件' },
-                      { value: 'cron',   label: '定时' },
-                      { value: 'cohort', label: '群组' },
-                      { value: 'manual', label: '人工' },
-                    ]}
+                    options={triggerOptions.map((o) => ({ value: o.value, label: o.label }))}
                   />
                   <Input
                     size="small"
                     value={t.description}
                     onChange={(e) => updateTrigger(t.id, { description: e.target.value })}
-                    placeholder="描述"
+                    placeholder="规则名称"
                     style={{ flex: 1 }}
                   />
                   <Input
                     size="small"
                     value={t.detail ?? ''}
                     onChange={(e) => updateTrigger(t.id, { detail: e.target.value })}
-                    placeholder={
-                      t.type === 'cron' ? 'cron 表达式 0 0 6 * * ?' :
-                      t.type === 'event' ? '事件名 medication_order_created' :
-                      t.type === 'cohort' ? '群组 code cohort:icu' : ''
-                    }
+                    placeholder={`${meta.detailLabel}：${meta.placeholder}`}
+                    disabled={t.type === 'manual'}
                     style={{ width: 220, fontFamily: "'JetBrains Mono'", fontSize: 11 }}
                   />
+                      </>
+                    );
+                  })()}
                   <Checkbox
                     checked={t.enabled}
                     onChange={(e) => updateTrigger(t.id, { enabled: e.target.checked })}
@@ -542,10 +676,28 @@ export default function AgentEditor() {
                 </div>
               ))}
             </div>
+            <TriggerHelp triggers={draft.triggers} />
           </SectionBox>
 
           {/* 输入输出 Schema */}
-          <SectionBox title="输入输出 Schema" subtitle="可选：约束输入字段 + 输出 JSON Schema">
+          <SectionBox
+            title="输入输出 Schema"
+            subtitle="约束输入字段 + 输出 JSON 结构"
+            action={
+              <Space size={6}>
+                <Button size="small" onClick={() => update('inputSchema', schemaExamples.input)}>填入输入示例</Button>
+                <Button size="small" onClick={() => update('outputSchema', schemaExamples.output)}>填入输出示例</Button>
+              </Space>
+            }
+          >
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 12 }}
+              message="Schema 用来让智能体输入可校验、输出可落库"
+              description="Input Schema 约束运行时必须提供哪些字段；Output Schema 约束模型必须返回什么 JSON，方便写入审方、监护、报告等业务表。"
+            />
+            <SchemaUsageCards />
             <Field label="Input Schema (JSON Schema)">
               <TextArea
                 value={draft.inputSchema}
@@ -582,7 +734,7 @@ export default function AgentEditor() {
             }}>
               实时预览
             </div>
-            <div style={{ fontSize: 12, color: '#94a3b8' }}>编辑左侧时即时刷新（mock）</div>
+            <div style={{ fontSize: 12, color: '#94a3b8' }}>编辑左侧时即时刷新</div>
           </div>
 
           {/* 当前配置 */}
@@ -623,10 +775,10 @@ export default function AgentEditor() {
               textTransform: 'uppercase', color: '#71717a', marginBottom: 8,
             }}>测试运行</div>
             <Button block icon={<ExperimentOutlined />} onClick={() => setTestOpen(true)}>
-              模拟输入并运行
+              查看运行入口
             </Button>
             <div style={{ fontSize: 11, color: '#a1a1aa', marginTop: 6, lineHeight: 1.5 }}>
-              用 mock 数据快速验证 prompt 是否能产出符合 schema 的输出。
+              编辑态不执行本地模拟；发布后在详情页选择真实患者运行。
             </div>
           </div>
         </div>
@@ -660,8 +812,7 @@ export default function AgentEditor() {
           </div>
           <div>
             <div style={{ fontSize: 12, fontWeight: 500, color: '#475569', marginBottom: 6, display: 'flex', justifyContent: 'space-between' }}>
-              <span>输出（mock）</span>
-              {testOutput && <StatusPill tone="success" dot>符合 schema</StatusPill>}
+              <span>运行结果</span>
             </div>
             <pre style={{
               margin: 0,
@@ -676,7 +827,7 @@ export default function AgentEditor() {
               overflow: 'auto',
               whiteSpace: 'pre-wrap',
             }}>
-              {testRunning ? '运行中...' : (testOutput || '（点击下方"运行"查看 mock 输出）')}
+              {testRunning ? '运行中...' : (testOutput || '暂无真实运行结果')}
             </pre>
           </div>
         </div>
@@ -709,6 +860,124 @@ function SectionBox({ title, subtitle, action, children }: {
       </header>
       <Surface padding={16}>{children}</Surface>
     </section>
+  );
+}
+
+function PromptUsageCards({ selected, override }: { selected: boolean; override: boolean }) {
+  const rows = [
+    {
+      title: 'Prompt 模板',
+      body: '从模板库选择标准模板，适合大多数智能体。后续模板升级时，可以按版本追踪来源。',
+    },
+    {
+      title: '模板版本',
+      body: '选择 active 或历史版本。保存智能体版本时会记录当前模板版本，方便回滚和审计。',
+    },
+    {
+      title: '覆盖编辑',
+      body: '只在当前智能体需要局部差异时开启。开启后保存的是本智能体版本里的覆盖内容。',
+    },
+    {
+      title: '占位符',
+      body: '用 {{patient.name}}、{{drug}}、{{egfr}} 这类变量，运行时由患者档案、医嘱、检验结果填入。',
+    },
+  ];
+  return (
+    <div style={{ marginBottom: 12 }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 8 }}>
+        {rows.map((r) => (
+          <div key={r.title} style={{
+            padding: '8px 10px',
+            background: '#f8fafc',
+            border: '1px solid rgba(15,23,42,0.06)',
+            borderRadius: 6,
+            fontSize: 11,
+            lineHeight: 1.55,
+            color: '#64748b',
+          }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: '#0f172a', marginBottom: 2 }}>{r.title}怎么用</div>
+            <div>{r.body}</div>
+          </div>
+        ))}
+      </div>
+      {selected && !override && (
+        <div style={{ marginTop: 8, fontSize: 11, color: '#16a34a' }}>
+          当前使用模板内容，Prompt 正文已锁定；如需改动，请开启“覆盖编辑”。
+        </div>
+      )}
+      {selected && override && (
+        <div style={{ marginTop: 8, fontSize: 11, color: '#d97706' }}>
+          当前处于覆盖编辑，保存后会形成智能体自己的 Prompt 版本。
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TriggerHelp({ triggers }: { triggers: AgentTriggerRule[] }) {
+  const activeTypes = new Set(triggers.map((t) => t.type));
+  const visible = triggerOptions.filter((o) => activeTypes.has(o.value));
+  const rows = visible.length > 0 ? visible : triggerOptions;
+  return (
+    <div style={{
+      marginTop: 10,
+      display: 'grid',
+      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+      gap: 8,
+    }}>
+      {rows.map((o) => (
+        <div key={o.value} style={{
+          padding: '8px 10px',
+          background: '#f8fafc',
+          border: '1px solid rgba(15,23,42,0.06)',
+          borderRadius: 6,
+          fontSize: 11,
+          lineHeight: 1.55,
+          color: '#64748b',
+        }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: '#0f172a', marginBottom: 2 }}>{o.label}怎么用</div>
+          <div>{o.help}</div>
+          {o.value !== 'manual' && (
+            <div style={{ marginTop: 4, fontFamily: "'JetBrains Mono'", color: '#2563eb' }}>{o.placeholder}</div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function SchemaUsageCards() {
+  const rows = [
+    {
+      title: 'Input Schema',
+      body: '描述智能体运行时需要哪些输入。比如患者、诊断、医嘱、检验值；缺关键字段时可以提前拦截。',
+    },
+    {
+      title: 'Output Schema',
+      body: '描述模型必须返回的 JSON。比如风险等级、发现项、建议、是否需要药师复核。',
+    },
+    {
+      title: '落库与报告',
+      body: '输出字段稳定后，后端才能把结果写进审方任务、监护任务、报告正文和审计日志。',
+    },
+  ];
+  return (
+    <div style={{ marginBottom: 12, display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))', gap: 8 }}>
+      {rows.map((r) => (
+        <div key={r.title} style={{
+          padding: '8px 10px',
+          background: '#f8fafc',
+          border: '1px solid rgba(15,23,42,0.06)',
+          borderRadius: 6,
+          fontSize: 11,
+          lineHeight: 1.55,
+          color: '#64748b',
+        }}>
+          <div style={{ fontSize: 12, fontWeight: 600, color: '#0f172a', marginBottom: 2 }}>{r.title}怎么用</div>
+          <div>{r.body}</div>
+        </div>
+      ))}
+    </div>
   );
 }
 

@@ -60,30 +60,7 @@ public class KnowledgeDocumentService {
         if (baseMapper.selectById(kbId) == null) {
             throw new BusinessException(ErrorCode.NOT_FOUND, "知识库不存在");
         }
-        KnowledgeDocument d = new KnowledgeDocument();
-        d.setId(idGen.nextId());
-        d.setKbId(kbId);
-        d.setTitle(req.getFilename());
-        d.setSourceType("file");
-        d.setFileUrl(req.getFileUrl());
-        d.setFileSize(req.getSize());
-        d.setMimeType(req.getType());
-        d.setDocType(req.getType());
-        d.setIngestStatus("processing");
-        d.setChunkCount(0);
-        d.setCreatedAt(OffsetDateTime.now());
-        CurrentUser cu = CurrentUserHolder.get();
-        if (cu != null) {
-            d.setCreatedBy(cu.getId());
-            d.setUploadedBy(cu.getId());
-        }
-        if (req.getTags() != null) {
-            try {
-                d.setTagsJson(om.writeValueAsString(req.getTags()));
-            } catch (Exception ignored) {}
-        }
-        docMapper.insert(d);
-        return detail(d.getId());
+        throw new BusinessException(ErrorCode.BUSINESS, "真实文档上传、对象存储与解析链路尚未接入，不能标记为已上传");
     }
 
     @Transactional
@@ -96,8 +73,7 @@ public class KnowledgeDocumentService {
     @Transactional
     public Map<String, Object> reindex(Long id) {
         if (docMapper.selectById(id) == null) throw new BusinessException(ErrorCode.NOT_FOUND);
-        docMapper.updateIngestStatus(id, "processing", null);
-        return Map.of("documentId", id, "scheduled", true);
+        throw new BusinessException(ErrorCode.BUSINESS, "真实文档解析/向量化 worker 尚未接入，不能返回模拟重建成功");
     }
 
     public List<Map<String, Object>> preview(Long id) {

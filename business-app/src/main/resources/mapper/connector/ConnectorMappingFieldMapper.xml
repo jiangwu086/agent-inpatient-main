@@ -5,21 +5,21 @@
     <select id="selectByMapping" resultType="cn.chocwell.inpatient.connector.entity.ConnectorMappingField">
         SELECT
             id,
-            mapping_id     AS mappingId,
-            source_field   AS sourceField,
-            source_type    AS sourceType,
-            target_field   AS targetField,
-            target_type    AS targetType,
-            rule_type      AS ruleType,
+            mapping_id     AS "mappingId",
+            source_field   AS "sourceField",
+            source_type    AS "sourceType",
+            target_field   AS "targetField",
+            target_type    AS "targetType",
+            rule_type      AS "ruleType",
             transformation,
-            default_value  AS defaultValue,
+            default_value  AS "defaultValue",
             required,
             coverage,
             sample,
             note,
-            sort_order     AS sortOrder,
-            created_at     AS createdAt,
-            org_id         AS orgId
+            sort_order     AS "sortOrder",
+            created_at     AS "createdAt",
+            org_id         AS "orgId"
         FROM connector_mapping_field
         WHERE mapping_id = #{mappingId}
         ORDER BY sort_order ASC, id ASC

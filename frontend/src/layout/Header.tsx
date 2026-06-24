@@ -10,7 +10,6 @@ import type { MenuProps } from 'antd';
 import { useNavigate } from 'react-router-dom';
 import { currentHospital } from '@/mock/current-user';
 import { roleProfiles } from '@/mock/roles';
-import { messages as allMessages } from '@/mock/messages';
 import { useRoleStore, useCurrentRole } from '@/stores/role';
 import { useAuthStore } from '@/stores/auth';
 import { authApi, messageApi } from '@/api/auth';
@@ -52,32 +51,19 @@ export function AppHeader() {
     roles: (authUser?.roleNames ?? authUser?.roleIds ?? []) as string[],
   }), [authUser]);
 
-  // 未读计数：真接口，30s 轮询；失败/未登录回退 mock
+  // 未读计数：真接口，30s 轮询。未对接前 byCategory 缺字段时一律记为 0（不再用 mock 假填充）
   const { data: unread } = useQuery({
     queryKey: ['inbox', 'unread-count'],
     queryFn: () => messageApi.unreadCount(),
     refetchInterval: 30_000,
     staleTime: 15_000,
   });
-  const unreadAlerts = unread?.byCategory?.alert
-    ?? allMessages.filter((m) => m.category === 'alert' && m.status === 'unread').length;
-  const unreadTaskChat = (unread?.byCategory?.task ?? 0) + (unread?.byCategory?.chat ?? 0)
-    || allMessages.filter((m) => (m.category === 'task' || m.category === 'chat') && m.status === 'unread').length;
+  const unreadAlerts = unread?.byCategory?.alert ?? 0;
+  const unreadTaskChat = (unread?.byCategory?.task ?? 0) + (unread?.byCategory?.chat ?? 0);
 
-  const alertPreviews = useMemo<MessageItem[]>(
-    () => allMessages
-      .filter((m) => m.category === 'alert')
-      .sort((a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime())
-      .slice(0, 5),
-    [],
-  );
-  const msgPreviews = useMemo<MessageItem[]>(
-    () => allMessages
-      .filter((m) => m.category === 'task' || m.category === 'chat')
-      .sort((a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime())
-      .slice(0, 5),
-    [],
-  );
+  // 顶部铃铛 / 消息预览：未接入真消息流前一律为空数组（不再注入 mock 数据）
+  const alertPreviews = useMemo<MessageItem[]>(() => [], []);
+  const msgPreviews   = useMemo<MessageItem[]>(() => [], []);
 
   const handleLogout = () => {
     Modal.confirm({

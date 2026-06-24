@@ -47,6 +47,10 @@ export const menuConfig: MenuConfig[] = [
     key: 'reports', label: '报告', path: '/reports', icon: ic(FileTextOutlined),
     tooltip: '智能体已生成的结构化报告 · 归档查阅',
   },
+  {
+    key: 'inpatient-reviews', label: '住院诊查', path: '/inpatient-reviews', icon: ic(ProfileOutlined),
+    tooltip: '重点患者六步整体用药分析 · 药师复核',
+  },
 
   {
     key: 'agents-group', label: '智能体', icon: ic(RobotOutlined),
@@ -76,6 +80,7 @@ export const menuConfig: MenuConfig[] = [
           { key: 'dictionaries', label: '字典对齐',  path: '/admin/dictionaries' },
           { key: 'data-quality', label: '数据质量',  path: '/admin/data-quality' },
           { key: 'data-import',  label: '历史回灌',  path: '/admin/data-import' },
+          { key: 'operations',   label: '运营兜底',  path: '/admin/operations' },
         ],
       },
       {
@@ -97,8 +102,7 @@ export const menuConfig: MenuConfig[] = [
       {
         key: 'audit', label: '审计', icon: ic(AuditOutlined),
         children: [
-          { key: 'audit-logs',       label: '审计日志',      path: '/admin/audit-logs' },
-          { key: 'agent-executions', label: 'Agent 执行历史', path: '/admin/agent-executions' },
+          { key: 'audit-logs', label: '审计日志', path: '/admin/audit-logs' },
         ],
       },
       {
