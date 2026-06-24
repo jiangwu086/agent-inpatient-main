@@ -1,6 +1,8 @@
 package cn.chocwell.inpatient.agent.service;
 
 import cn.chocwell.inpatient.aiengine.AiEngineClient;
+import cn.chocwell.inpatient.common.api.BusinessException;
+import cn.chocwell.inpatient.common.api.ErrorCode;
 import cn.chocwell.inpatient.common.util.IdGenerator;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -151,9 +153,9 @@ public class AgentGroupRunner {
         Map<String, Object> rep = jdbc.queryForList(
             "SELECT patient_id, encounter_id, agent_group_id, status FROM inpatient_review_report " +
             "WHERE id = ? AND deleted_at IS NULL", reportId).stream().findFirst()
-            .orElseThrow(() -> new IllegalArgumentException("报告不存在: " + reportId));
+            .orElseThrow(() -> new BusinessException(ErrorCode.NOT_FOUND, "报告不存在: " + reportId));
         if (!"failed".equals(String.valueOf(rep.get("status"))))
-            throw new IllegalStateException("仅「失败」报告可重跑，当前状态: " + rep.get("status"));
+            throw new BusinessException(ErrorCode.BUSINESS, "仅「失败」报告可重跑，当前状态: " + rep.get("status"));
         final Long patientId = ((Number) rep.get("patient_id")).longValue();
         final Long groupId = ((Number) rep.get("agent_group_id")).longValue();
         final Long encounterId = rep.get("encounter_id") == null ? null : ((Number) rep.get("encounter_id")).longValue();

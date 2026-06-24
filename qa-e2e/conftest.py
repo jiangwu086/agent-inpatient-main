@@ -21,13 +21,29 @@ def _client(**kw) -> httpx.Client:
     return httpx.Client(trust_env=False, timeout=15, **kw)
 
 
+def _solve_captcha(c: httpx.Client) -> dict[str, str]:
+    """登录前置：发一个图形验证码，再从 Redis 把答案读出来。
+
+    登录已强制图形验证码（AuthService.login: verifyAndConsume）。验证码答案
+    存在 Redis `iam:captcha:<id>`，TTL 5min。测试无法识图，直接从 Redis 取答案
+    凑成 {captchaId, captcha} 注入登录体。这是 e2e 专用旁路，不影响生产校验逻辑。
+    """
+    r = c.get(f"{API}/api/v1/iam/auth/captcha")
+    r.raise_for_status()
+    cid = r.json()["data"]["captchaId"]
+    out = subprocess.run(
+        ["docker", "exec", "inpatient-redis", "redis-cli", "GET", f"iam:captcha:{cid}"],
+        capture_output=True, text=True, timeout=5,
+    )
+    code = out.stdout.strip()
+    return {"captchaId": cid, "captcha": code}
+
+
 def login(username: str, password: str) -> str:
     """返回 token，失败 raise。"""
     with _client() as c:
-        r = c.post(
-            f"{API}/api/v1/iam/auth/login",
-            json={"username": username, "password": password},
-        )
+        payload = {"username": username, "password": password, **_solve_captcha(c)}
+        r = c.post(f"{API}/api/v1/iam/auth/login", json=payload)
     r.raise_for_status()
     body = r.json()
     if body.get("code") != 0:
@@ -36,12 +52,10 @@ def login(username: str, password: str) -> str:
 
 
 def login_response(username: str, password: str) -> tuple[int, dict[str, Any]]:
-    """返回 (status, body)，不 raise。便于断言失败用例。"""
+    """返回 (status, body)，不 raise。便于断言失败用例（验证码已先过，失败必因凭据）。"""
     with _client() as c:
-        r = c.post(
-            f"{API}/api/v1/iam/auth/login",
-            json={"username": username, "password": password},
-        )
+        payload = {"username": username, "password": password, **_solve_captcha(c)}
+        r = c.post(f"{API}/api/v1/iam/auth/login", json=payload)
     return r.status_code, r.json()
 
 
